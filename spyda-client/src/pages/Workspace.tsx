@@ -328,6 +328,7 @@ export default function Workspace() {
           onSelect={(id) => {
             if (id === 'video') { navigate('/video'); return }
             if (id === 'studio') { navigate('/studio'); return }
+            if (id === 'drive') { navigate('/drive'); return }
             setActiveId(id)
             if (window.innerWidth < 1024) setSidebarOpen(false)
           }}

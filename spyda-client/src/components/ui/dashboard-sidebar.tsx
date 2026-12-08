@@ -15,6 +15,7 @@ import {
   Gift,
   ChevronDown,
   ChevronRight,
+  HardDrive,
 } from './icons';
 import InstallAppButton from '../InstallAppButton';
 import BrandMark from '../brand/BrandMark';
@@ -44,6 +45,7 @@ const spydaNavGroups: NavGroupData[] = [
   {
     items: [
       { id: 'canvas', title: 'Spyda AI', icon: SpydaAiIcon },
+      { id: 'drive', title: 'Spyda Drive', icon: HardDrive },
       { id: 'video', title: 'Video editor', icon: Clapperboard },
       { id: 'studio', title: 'Ebooks & slides', icon: BookOpen },
       { id: 'gallery', title: 'Gallery', icon: Image },

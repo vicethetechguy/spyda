@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { ColorSourcesProvider, ColorSwatch, usePhotoPalettesFromUrls } from '../components/ui/ColorPicker'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   ArrowDown, ArrowLeft, ArrowUp, BookOpen, Clapperboard, Copy, Download, ImagePlus, Loader2, LogOut, Mic, Monitor, Play, Plus, Redo2, Shapes, Sparkles, Trash2, Type, Undo2, Upload, X,
 } from '../components/ui/icons'
@@ -353,6 +353,8 @@ type Selection = { page: number; element: string | null }
 
 function StudioEditor({ initial }: { initial: StudioDoc }) {
   const navigate = useNavigate()
+  // Slides opened from Spyda Drive go back there.
+  const fromDrive = useSearchParams()[0].get('from') === 'drive'
   const download = useDownload()
   const [doc, setDoc] = useState(initial)
   const [selection, setSelection] = useState<Selection>({ page: 0, element: null })
@@ -666,7 +668,7 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
 
       {/* Top bar */}
       <header className="flex h-12 shrink-0 items-center gap-1.5 border-b border-white/[0.06] bg-[#111214] px-2 sm:gap-2">
-        <button type="button" onClick={() => navigate('/studio')} aria-label="All ebooks and presentations" title="All ebooks and presentations" className="flex h-8 w-8 items-center justify-center rounded-md hover:bg-white/[0.08]"><img src="/assets/spyda-logo.png" alt="" className="h-5 w-5 object-contain" /></button>
+        <button type="button" onClick={() => { saveDoc(docRef.current); navigate(fromDrive ? '/drive' : '/studio') }} aria-label={fromDrive ? 'Back to Drive' : 'All ebooks and presentations'} title={fromDrive ? 'Back to Drive' : 'All ebooks and presentations'} className="flex h-8 w-8 items-center justify-center rounded-md hover:bg-white/[0.08]"><img src="/assets/spyda-logo.png" alt="" className="h-5 w-5 object-contain" /></button>
         <span className="hidden h-6 shrink-0 items-center gap-1 rounded-md bg-primary/15 px-2 text-[10px] font-semibold uppercase tracking-wide text-primary sm:inline-flex">{doc.kind === 'ebook' ? <BookOpen className="h-3 w-3" /> : <Monitor className="h-3 w-3" />}{doc.kind === 'ebook' ? 'Ebook' : 'Presentation'}</span>
         <input value={doc.title} onChange={event => change(current => ({ ...current, title: event.target.value }), 'title')} aria-label="Title" className="h-8 min-w-0 flex-1 rounded-md sm:w-56 sm:flex-none bg-transparent px-2 text-[13px] font-semibold outline-none hover:bg-white/[0.05] focus:bg-white/[0.06]" />
         <div className="ml-1 hidden items-center gap-0.5 sm:flex">
@@ -685,7 +687,7 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
             menuWidth={290}
             className="h-8 rounded-md bg-primary px-3 text-[11px] font-semibold text-primary-foreground hover:bg-primary/90 [&_span]:text-primary-foreground"
           />
-          <button type="button" onClick={() => { saveDoc(docRef.current); navigate('/workspace') }} aria-label="Done" title="Save and go back" className="inline-flex h-8 items-center gap-1.5 rounded-md border border-white/[0.1] px-2.5 text-[11px] font-semibold hover:bg-white/[0.08] sm:px-3"><LogOut className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Done</span></button>
+          <button type="button" onClick={() => { saveDoc(docRef.current); navigate(fromDrive ? '/drive' : '/workspace') }} aria-label="Done" title="Save and go back" className="inline-flex h-8 items-center gap-1.5 rounded-md border border-white/[0.1] px-2.5 text-[11px] font-semibold hover:bg-white/[0.08] sm:px-3"><LogOut className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Done</span></button>
         </div>
       </header>
 

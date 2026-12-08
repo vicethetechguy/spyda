@@ -47,6 +47,19 @@ function KeyedEditor() {
 }
 const VideoEditor = lazyRoute(() => import('./pages/VideoEditor'))
 const Studio = lazyRoute(() => import('./pages/Studio'))
+const Drive = lazyRoute(() => import('./pages/Drive'))
+const DocsEditor = lazyRoute(() => import('./pages/DocsEditor'))
+const SheetsEditor = lazyRoute(() => import('./pages/SheetsEditor'))
+
+/** Each Doc or Sheet mounts its own editor. */
+function KeyedDocs() {
+  const { docId } = useParams<{ docId: string }>()
+  return <DocsEditor key={docId} />
+}
+function KeyedSheets() {
+  const { sheetId } = useParams<{ sheetId: string }>()
+  return <SheetsEditor key={sheetId} />
+}
 
 const SPLASH_SEEN_KEY = 'spyda.splashSeen'
 
@@ -170,6 +183,35 @@ function App() {
               <WorkspaceErrorBoundary>
                 <Suspense fallback={<SpydaSplash message="Opening the video editor" />}>
                   <VideoEditor />
+                </Suspense>
+              </WorkspaceErrorBoundary>
+            </ProtectedRoute>
+          } />
+          {['/drive', '/drive/folder/:folderId'].map(path => (
+            <Route key={path} path={path} element={
+              <ProtectedRoute>
+                <WorkspaceErrorBoundary>
+                  <Suspense fallback={<SpydaSplash message="Opening Spyda Drive" />}>
+                    <Drive />
+                  </Suspense>
+                </WorkspaceErrorBoundary>
+              </ProtectedRoute>
+            } />
+          ))}
+          <Route path="/docs/:docId" element={
+            <ProtectedRoute>
+              <WorkspaceErrorBoundary>
+                <Suspense fallback={<SpydaSplash message="Opening Spyda Docs" />}>
+                  <KeyedDocs />
+                </Suspense>
+              </WorkspaceErrorBoundary>
+            </ProtectedRoute>
+          } />
+          <Route path="/sheets/:sheetId" element={
+            <ProtectedRoute>
+              <WorkspaceErrorBoundary>
+                <Suspense fallback={<SpydaSplash message="Opening Spyda Sheets" />}>
+                  <KeyedSheets />
                 </Suspense>
               </WorkspaceErrorBoundary>
             </ProtectedRoute>
