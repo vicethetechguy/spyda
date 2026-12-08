@@ -585,7 +585,7 @@ export default function LayerCanvas({
       {artboardLabel ? (
         <p className="truncate text-[10px] font-medium text-muted-foreground" style={{ height: LABEL_HEIGHT, maxWidth: display.width }}>{artboardLabel}</p>
       ) : null}
-      <div className="relative shadow-[0_0_0_1px_rgba(255,255,255,0.07),0_24px_70px_rgba(0,0,0,0.55)]" style={{ width: display.width, height: display.height }}>
+      <div className="relative rounded-[14px] shadow-[0_0_0_1px_rgba(255,255,255,0.07),0_24px_70px_rgba(0,0,0,0.55)] [&_.konvajs-content]:overflow-hidden [&_.konvajs-content]:rounded-[14px]" style={{ width: display.width, height: display.height }}>
       <Stage
         ref={node => { if (stageRef) stageRef.current = node }}
         width={display.width}

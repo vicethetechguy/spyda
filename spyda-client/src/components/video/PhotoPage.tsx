@@ -288,7 +288,7 @@ export default function PhotoPage({ photos, onSave, onImport }: { photos: MediaI
         </div>
         <div className="relative flex min-h-0 flex-1 items-center justify-center bg-[repeating-conic-gradient(#17181c_0%_25%,#111215_0%_50%)] bg-[length:18px_18px] p-6" onPointerDown={() => setSelected(null)}>
           <div data-stage className="relative max-h-full max-w-full" style={{ aspectRatio: `${frame.width} / ${frame.height}`, height: frame.width / frame.height < 1.4 ? '100%' : undefined, width: frame.width / frame.height >= 1.4 ? '100%' : undefined }}>
-            <canvas ref={display} className="h-full w-full rounded shadow-[0_20px_60px_-20px_rgba(0,0,0,0.8)]" aria-label="Photo being edited" />
+            <canvas ref={display} className="h-full w-full rounded-[14px] shadow-[0_20px_60px_-20px_rgba(0,0,0,0.8)]" aria-label="Photo being edited" />
             {tool === 'crop' ? (
               <>
                 <div className="pointer-events-none absolute inset-0 bg-black/55" style={{ clipPath: `polygon(0 0, 100% 0, 100% 100%, 0 100%, 0 ${crop.y * 100}%, ${crop.x * 100}% ${crop.y * 100}%, ${crop.x * 100}% ${(crop.y + crop.height) * 100}%, ${(crop.x + crop.width) * 100}% ${(crop.y + crop.height) * 100}%, ${(crop.x + crop.width) * 100}% ${crop.y * 100}%, 0 ${crop.y * 100}%)` }} />

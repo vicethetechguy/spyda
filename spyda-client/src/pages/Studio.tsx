@@ -728,7 +728,7 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
             {notice ? <div role="status" className="absolute inset-x-4 top-3 mx-auto flex max-w-lg items-center gap-2 rounded-lg border border-white/[0.1] bg-[#17181b] px-3 py-1.5 text-[11px] text-muted-foreground"><span className="flex-1">{notice}</span><button type="button" onClick={() => setNotice(null)} aria-label="Dismiss"><X className="h-3 w-3" /></button></div> : null}
             </>}>
               {() => (
-            <div ref={stageRef} className="relative h-full w-full shadow-[0_20px_60px_rgba(0,0,0,0.5)]" onPointerDown={event => event.stopPropagation()}>
+            <div ref={stageRef} className="relative h-full w-full overflow-hidden rounded-[14px] shadow-[0_0_0_1px_rgba(255,255,255,0.07),0_20px_60px_rgba(0,0,0,0.5)]" onPointerDown={event => event.stopPropagation()}>
               <PageView
                 doc={doc}
                 page={page}

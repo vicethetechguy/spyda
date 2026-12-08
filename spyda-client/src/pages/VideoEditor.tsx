@@ -2245,7 +2245,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
                     outputRef.current = node
                     if (node && node.width !== format.width) { node.width = format.width; node.height = format.height }
                   }}
-                  className={`block h-full w-full rounded-md bg-black shadow-[0_20px_60px_rgba(0,0,0,0.5)] ${selectedTitle || selection?.kind === 'clip' ? 'cursor-move' : 'cursor-pointer'}`}
+                  className={`block h-full w-full rounded-[14px] bg-black shadow-[0_0_0_1px_rgba(255,255,255,0.07),0_20px_60px_rgba(0,0,0,0.5)] ${selectedTitle || selection?.kind === 'clip' ? 'cursor-move' : 'cursor-pointer'}`}
                   onPointerDown={onPreviewPointerDown}
                 />
               )}
