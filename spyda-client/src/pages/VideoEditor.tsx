@@ -1804,13 +1804,13 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
     >
       {sellOpen ? <SellDesignDialog kind="video" defaultName={`${format.name.split(' · ')[0]} video`} makePreview={makeVideoCover} makePackage={makeVideoPackage} onClose={() => setSellOpen(false)} /> : null}
       {/* Top bar */}
-      <header className="mac-menubar flex h-11 shrink-0 items-center gap-2 border-b border-white/[0.06] bg-[#111214] px-2">
+      <header className="mac-menubar flex h-11 shrink-0 items-center gap-1.5 border-b sm:gap-2 border-white/[0.06] bg-[#111214] px-2">
         <WindowControls onClose={() => navigate('/workspace')} onFit={() => setZoomState(current => ({ ...current, fit: true }))} fitLabel="Fit the whole edit in the timeline" />
-        <button type="button" onClick={() => navigate('/workspace')} aria-label="Back to Spyda AI" className="flex h-8 w-8 items-center justify-center rounded-md hover:bg-white/[0.08]">
+        <button type="button" onClick={() => navigate('/workspace')} aria-label="Back to Spyda AI" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md hover:bg-white/[0.08]">
           <img src="/assets/spyda-logo.png" alt="" className="h-5 w-5 object-contain" />
         </button>
         <div className="flex min-w-0 items-center gap-2">
-          <Clapperboard className="h-4 w-4 shrink-0 text-primary" />
+          <Clapperboard className="hidden h-4 w-4 shrink-0 text-primary sm:block" />
           <input
             value={projectName}
             onChange={event => setProjectName(event.target.value)}
@@ -1818,7 +1818,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
             onKeyDown={event => { event.stopPropagation(); if (event.key === 'Enter') (event.target as HTMLInputElement).blur() }}
             aria-label="Project name"
             title="Click to rename this project"
-            className="w-[170px] min-w-0 rounded-md bg-transparent px-1.5 py-1 text-[13px] font-semibold outline-none hover:bg-white/[0.05] focus:bg-white/[0.07] focus:ring-1 focus:ring-primary/50"
+            className="w-[104px] min-w-0 rounded-md bg-transparent sm:w-[170px] px-1.5 py-1 text-[13px] font-semibold outline-none hover:bg-white/[0.05] focus:bg-white/[0.07] focus:ring-1 focus:ring-primary/50"
           />
           <span className={`hidden shrink-0 text-[10px] md:inline ${saveState === 'failed' ? 'text-amber-300' : 'text-muted-foreground'}`} title={saveState === 'failed' ? 'This device has no room left to save the project' : 'Saved on this device'}>
             {saveState === 'saving' ? 'Saving…' : saveState === 'failed' ? 'Not saved' : 'Saved'}
@@ -1832,7 +1832,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
             <Clapperboard className="h-3 w-3 text-primary" /> Video
           </button>
         </div>
-        <div className="ml-2 flex items-center gap-0.5">
+        <div className="flex shrink-0 items-center gap-0.5 sm:ml-2">
           <button type="button" onClick={undo} disabled={!canUndo} title="Undo (Ctrl+Z)" aria-label="Undo" className="flex h-8 w-8 items-center justify-center rounded-md hover:bg-white/[0.08] disabled:opacity-30"><Undo2 className="h-4 w-4" /></button>
           <button type="button" onClick={redo} disabled={!canRedo} title="Redo (Ctrl+Shift+Z)" aria-label="Redo" className="flex h-8 w-8 items-center justify-center rounded-md hover:bg-white/[0.08] disabled:opacity-30"><Redo2 className="h-4 w-4" /></button>
         </div>
@@ -1842,20 +1842,20 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
           onChange={value => setFormat(FORMATS.find(item => item.id === value) ?? FORMATS[0])}
           options={FORMATS.map(item => ({ value: item.id as string, label: item.name }))}
           menuWidth={200}
-          className="ml-1 h-7 rounded-md bg-white/[0.06] px-2.5 text-[11px] hover:bg-white/[0.1]"
+          className="ml-1 hidden h-7 rounded-md bg-white/[0.06] px-2.5 text-[11px] hover:bg-white/[0.1] sm:inline-flex"
         />
-        <div className="ml-auto flex items-center gap-1.5">
+        <div className="ml-auto flex shrink-0 items-center gap-1.5">
           <SpydaSelect ariaLabel="Frame rate" value={fps} onChange={setFps} options={FRAME_RATES.map(rate => ({ value: rate, label: `${rate} fps` }))} className="hidden h-8 rounded-md bg-white/[0.06] px-2.5 text-[11px] hover:bg-white/[0.1] md:inline-flex" />
           <SpydaSelect ariaLabel="Export quality" value={quality} onChange={setQuality} options={QUALITIES.map(item => ({ value: item.value, label: `${item.label} quality` }))} menuWidth={170} className="hidden h-8 rounded-md bg-white/[0.06] px-2.5 text-[11px] hover:bg-white/[0.1] md:inline-flex" />
-          <button type="button" onClick={() => setSellOpen(true)} disabled={!placed.length} title="Sell this project, editable, on the marketplace" className="inline-flex h-8 items-center gap-1.5 rounded-md border border-primary/30 bg-primary/[0.08] px-3 text-[11px] font-semibold text-primary hover:bg-primary/[0.15] disabled:opacity-40">
-            <Store className="h-3.5 w-3.5" /> Sell
+          <button type="button" onClick={() => setSellOpen(true)} disabled={!placed.length} title="Sell this project, editable, on the marketplace" aria-label="Sell" className="inline-flex h-8 items-center gap-1.5 rounded-md border border-primary/30 bg-primary/[0.08] px-2.5 sm:px-3 text-[11px] font-semibold text-primary hover:bg-primary/[0.15] disabled:opacity-40">
+            <Store className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Sell</span>
           </button>
-          <button type="button" onClick={() => navigate('/workspace')} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-white/[0.1] px-3 text-[11px] font-semibold hover:bg-white/[0.08]">
-            <LogOut className="h-3.5 w-3.5" /> Done
+          <button type="button" onClick={() => navigate('/workspace')} aria-label="Done" title="Save and go back" className="inline-flex h-8 items-center gap-1.5 rounded-md border border-white/[0.1] px-2.5 text-[11px] font-semibold hover:bg-white/[0.08] sm:px-3">
+            <LogOut className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Done</span>
           </button>
-          <button type="button" onClick={() => goToPage('export')} disabled={exporting != null} title="Open the Export page" className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-[11px] font-semibold text-primary-foreground disabled:opacity-50">
+          <button type="button" onClick={() => goToPage('export')} disabled={exporting != null} title="Open the Export page" aria-label="Export video" className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md bg-primary px-2.5 sm:px-3 text-[11px] font-semibold text-primary-foreground disabled:opacity-50">
             {exporting != null ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-            {exporting != null ? `Exporting ${Math.round(exporting * 100)}%` : 'Export video'}
+            {exporting != null ? <><span className="hidden sm:inline">Exporting </span>{Math.round(exporting * 100)}%</> : <>Export<span className="hidden sm:inline"> video</span></>}
           </button>
         </div>
       </header>
@@ -2235,7 +2235,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
         </aside>
 
         {/* Centre: preview and transport */}
-        <section className="mac-window flex min-w-0 flex-1 flex-col">
+        <section className="mac-window flex min-w-0 flex-1 flex-col stage-fit" style={{ ['--stage-h' as string]: `calc(min(62vh, (100vw - 32px) / ${format.width / format.height} + 32px) + 56px)` }}>
           <div ref={previewRef} className="relative flex min-h-0 flex-1 flex-col bg-[#16171a]">
             {/* Zoom into the frame (Ctrl + scroll, or the controls) to check a detail up close. */}
             <ZoomViewport className="flex-1" aspect={format.width / format.height} padding={16} spacePan={false}>
@@ -2266,7 +2266,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
             ) : null}
 
           </div>
-          <div className="video-transport flex h-12 shrink-0 items-center gap-1 overflow-hidden whitespace-nowrap border-t border-white/[0.06] bg-[#111214] px-3">
+          <div className="video-transport flex h-12 shrink-0 items-center gap-1 overflow-x-auto overflow-y-hidden whitespace-nowrap border-t border-white/[0.06] bg-[#111214] px-3">
             {/* Playback: step buttons either side of a round play button, then the time. */}
             <div className="flex shrink-0 items-center gap-0.5">
               <button type="button" onClick={() => seek(0)} aria-label="Go to start" title="Go to start (Home)" className={transportButton}><TransportGlyph name="start" /></button>

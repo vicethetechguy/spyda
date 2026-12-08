@@ -1051,6 +1051,23 @@
   .mac-ui .mac-statusbar { background: transparent !important; border-top-color: transparent !important; }
 }
 
+/*
+ * Phones and small tablets: the editors stack instead of squeezing their
+ * columns side by side. The stage or preview comes first, then each panel at
+ * full width, and the page scrolls as a whole.
+ */
+@media (max-width: 1023px) {
+  .spyda-editor { height: auto !important; min-height: 100dvh; overflow: visible !important; }
+  .spyda-editor .mac-workspace { flex-direction: column; flex: none !important; min-height: 0; }
+  .spyda-editor .mac-workspace > * { width: 100% !important; max-width: 100%; flex: none !important; }
+  .spyda-editor .mac-workspace > :not(.mac-sidebar) { order: -1; height: 58vh; min-height: 300px; }
+  /* The video page switcher stays at the bottom of the screen while the page scrolls. */
+  .spyda-editor .mac-pagebar { position: sticky; bottom: 0; z-index: 40; background: rgba(17, 18, 20, 0.92) !important; backdrop-filter: blur(16px); }
+  /* A stage sized to its page or video shape (set as --stage-h on the element). */
+  .spyda-editor .mac-workspace > .stage-fit { height: var(--stage-h, 58vh); min-height: 0; }
+  .spyda-editor .mac-workspace > .mac-sidebar { border-left-width: 0 !important; border-right-width: 0 !important; border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
+}
+
 /* Video transport: tool labels show only when the bar has room for them. */
 .video-transport { container-type: inline-size; }
 .video-transport .transport-label { display: none; }

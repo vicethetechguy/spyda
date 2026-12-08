@@ -337,8 +337,8 @@ export default function Workspace() {
       {/* Main */}
       <div className="flex-1 flex flex-col min-w-0 min-h-0">
         {/* Top Bar */}
-        <div className="glass glass-strong relative z-50 h-14 shrink-0 border-b border-white/[0.06] flex items-center justify-between px-4">
-          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+        <div className="glass glass-strong relative z-50 h-14 shrink-0 border-b border-white/[0.06] flex items-center justify-between gap-2 px-2 sm:px-4">
+          <div className="flex min-w-0 items-center gap-1 sm:gap-3">
             <button
               type="button"
               onClick={() => setSidebarOpen(!sidebarOpen)}
@@ -354,14 +354,15 @@ export default function Workspace() {
               <span className="truncate font-semibold text-foreground">{activeTitle}</span>
             </div>
           </div>
-          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
             {/* The chat draws its history, new-chat and canvas-mode buttons here. */}
             {activeId === 'canvas' && <div ref={setTopbarSlot} className="contents" />}
             {/* AI Model Switcher */}
             <div className="relative">
               <button
                 onClick={() => setModelMenuOpen(!modelMenuOpen)}
-                className="inline-flex h-8 items-center gap-2 rounded-lg border border-white/[0.08] bg-surface-raised px-3 text-xs font-medium text-muted-foreground hover:bg-white/[0.06] transition-colors"
+                aria-label="AI model"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-surface-raised px-2 text-xs sm:gap-2 sm:px-3 font-medium text-muted-foreground hover:bg-white/[0.06] transition-colors"
               >
                 <Bot className="w-3.5 h-3.5 text-primary" />
                 <span className="hidden sm:inline">{aiModel.label}</span>
@@ -1549,19 +1550,19 @@ function SettingsView({ profilePic, setProfilePic, onManageSubscription }: { pro
   }
 
   return (
-    <div className="p-8 max-w-4xl mx-auto">
+    <div className="mx-auto max-w-4xl p-4 sm:p-8">
       <div className="mb-8 border-b border-white/[0.06] pb-6">
         <h2 className="font-heading text-3xl font-bold mb-2 text-foreground">User Profile & Settings</h2>
         <p className="text-sm text-muted-foreground">Manage your personal information, workspace settings, and AI preferences.</p>
       </div>
       
-      <div className="grid grid-cols-1 lg:grid-cols-[1fr_300px] gap-10">
+      <div className="grid grid-cols-1 gap-6 sm:gap-10 lg:grid-cols-[1fr_300px]">
         <div className="space-y-8">
           {/* Profile Section */}
           <div className="rounded-2xl border border-white/[0.06] bg-surface overflow-hidden">
             <div className="h-24 bg-gradient-to-r from-primary/20 via-primary/5 to-transparent relative">
             </div>
-            <div className="px-8 pb-8 pt-0 relative">
+            <div className="relative px-5 pb-6 pt-0 sm:px-8 sm:pb-8">
               <div className="flex justify-between items-end mb-6">
                 <div className="relative -mt-12 group">
                   <div className="w-24 h-24 rounded-2xl bg-card border-4 border-background flex items-center justify-center overflow-hidden shadow-xl shadow-black/50">
@@ -1623,7 +1624,7 @@ function SettingsView({ profilePic, setProfilePic, onManageSubscription }: { pro
           </div>
 
           {/* Preferences Section */}
-          <div className="rounded-2xl border border-white/[0.06] bg-surface p-8">
+          <div className="rounded-2xl border border-white/[0.06] bg-surface p-5 sm:p-8">
             <h3 className="font-heading text-lg font-bold mb-6">Workspace Preferences</h3>
             <div className="space-y-6">
               <div>

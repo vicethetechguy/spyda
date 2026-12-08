@@ -665,17 +665,17 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
       <input ref={fileRef} type="file" className="hidden" onChange={event => { const file = event.target.files?.[0]; if (file) void onFile(file); event.target.value = '' }} />
 
       {/* Top bar */}
-      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-white/[0.06] bg-[#111214] px-2">
+      <header className="flex h-12 shrink-0 items-center gap-1.5 border-b border-white/[0.06] bg-[#111214] px-2 sm:gap-2">
         <button type="button" onClick={() => navigate('/studio')} aria-label="All ebooks and presentations" title="All ebooks and presentations" className="flex h-8 w-8 items-center justify-center rounded-md hover:bg-white/[0.08]"><img src="/assets/spyda-logo.png" alt="" className="h-5 w-5 object-contain" /></button>
-        <span className="inline-flex h-6 items-center gap-1 rounded-md bg-primary/15 px-2 text-[10px] font-semibold uppercase tracking-wide text-primary">{doc.kind === 'ebook' ? <BookOpen className="h-3 w-3" /> : <Monitor className="h-3 w-3" />}{doc.kind === 'ebook' ? 'Ebook' : 'Presentation'}</span>
-        <input value={doc.title} onChange={event => change(current => ({ ...current, title: event.target.value }), 'title')} aria-label="Title" className="h-8 w-56 rounded-md bg-transparent px-2 text-[13px] font-semibold outline-none hover:bg-white/[0.05] focus:bg-white/[0.06]" />
-        <div className="ml-1 flex items-center gap-0.5">
+        <span className="hidden h-6 shrink-0 items-center gap-1 rounded-md bg-primary/15 px-2 text-[10px] font-semibold uppercase tracking-wide text-primary sm:inline-flex">{doc.kind === 'ebook' ? <BookOpen className="h-3 w-3" /> : <Monitor className="h-3 w-3" />}{doc.kind === 'ebook' ? 'Ebook' : 'Presentation'}</span>
+        <input value={doc.title} onChange={event => change(current => ({ ...current, title: event.target.value }), 'title')} aria-label="Title" className="h-8 min-w-0 flex-1 rounded-md sm:w-56 sm:flex-none bg-transparent px-2 text-[13px] font-semibold outline-none hover:bg-white/[0.05] focus:bg-white/[0.06]" />
+        <div className="ml-1 hidden items-center gap-0.5 sm:flex">
           <button type="button" onClick={undo} disabled={!canUndo} title="Undo (Ctrl+Z)" aria-label="Undo" className="flex h-8 w-8 items-center justify-center rounded-md hover:bg-white/[0.08] disabled:opacity-30"><Undo2 className="h-4 w-4" /></button>
           <button type="button" onClick={redo} disabled={!canRedo} title="Redo (Ctrl+Shift+Z)" aria-label="Redo" className="flex h-8 w-8 items-center justify-center rounded-md hover:bg-white/[0.08] disabled:opacity-30"><Redo2 className="h-4 w-4" /></button>
         </div>
         <SpydaSelect ariaLabel="Page size" value={doc.size.id} onChange={id => { const size = [...SIZES.ebook, ...SIZES.presentation].find(item => item.id === id); if (size) change(current => ({ ...current, size })) }} options={[...SIZES[doc.kind], ...SIZES[doc.kind === 'ebook' ? 'presentation' : 'ebook']].map(size => ({ value: size.id, label: `${size.name} · ${size.width} × ${size.height}` }))} menuWidth={240} className="hidden h-8 rounded-md bg-white/[0.06] px-2.5 text-[11px] hover:bg-white/[0.1] md:inline-flex" />
-        <div className="ml-auto flex items-center gap-1.5">
-          <button type="button" onClick={() => setPresenting(pageIndex)} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-white/[0.1] px-3 text-[11px] font-semibold hover:bg-white/[0.08]" title="Present from this page (F5)"><Play className="h-3.5 w-3.5" /> {doc.kind === 'ebook' ? 'Read' : 'Present'}</button>
+        <div className="ml-auto flex shrink-0 items-center gap-1.5">
+          <button type="button" onClick={() => setPresenting(pageIndex)} aria-label={doc.kind === 'ebook' ? 'Read' : 'Present'} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-white/[0.1] px-2.5 sm:px-3 text-[11px] font-semibold hover:bg-white/[0.08]" title="Present from this page (F5)"><Play className="h-3.5 w-3.5" /> <span className="hidden sm:inline">{doc.kind === 'ebook' ? 'Read' : 'Present'}</span></button>
           <SpydaSelect
             ariaLabel="Download format"
             value={'' as string}
@@ -685,17 +685,17 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
             menuWidth={290}
             className="h-8 rounded-md bg-primary px-3 text-[11px] font-semibold text-primary-foreground hover:bg-primary/90 [&_span]:text-primary-foreground"
           />
-          <button type="button" onClick={() => { saveDoc(docRef.current); navigate('/workspace') }} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-white/[0.1] px-3 text-[11px] font-semibold hover:bg-white/[0.08]"><LogOut className="h-3.5 w-3.5" /> Done</button>
+          <button type="button" onClick={() => { saveDoc(docRef.current); navigate('/workspace') }} aria-label="Done" title="Save and go back" className="inline-flex h-8 items-center gap-1.5 rounded-md border border-white/[0.1] px-2.5 text-[11px] font-semibold hover:bg-white/[0.08] sm:px-3"><LogOut className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Done</span></button>
         </div>
       </header>
 
-      <div className="flex min-h-0 flex-1">
-        {/* Pages */}
-        <aside className="flex w-[190px] shrink-0 flex-col border-r border-white/[0.06] bg-[#111214]">
+      <div className="mac-workspace flex min-h-0 flex-1">
+        {/* Pages: a column on desktop, a sideways strip under the page on phones. */}
+        <aside className="mac-sidebar flex w-[190px] shrink-0 flex-col border-r border-white/[0.06] bg-[#111214]">
           <div className="flex items-center justify-between px-3 py-2.5"><span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">{doc.kind === 'ebook' ? 'Pages' : 'Slides'} · {doc.pages.length}</span><button type="button" onClick={() => addPage()} title="Add a page after this one" aria-label="Add page" className="flex h-7 w-7 items-center justify-center rounded-md bg-primary/15 text-primary hover:bg-primary/25"><Plus className="h-4 w-4" /></button></div>
-          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 pb-3 pt-1.5">
+          <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto px-3 pb-3 pt-1.5 lg:block lg:space-y-3 lg:overflow-y-auto lg:overflow-x-visible">
             {doc.pages.map((item, index) => (
-              <div key={item.id} className="group">
+              <div key={item.id} className="group w-36 shrink-0 lg:w-auto">
                 <button type="button" onClick={() => setSelection({ page: index, element: null })} className={`relative block w-full overflow-hidden rounded-md ring-2 transition-shadow ${index === pageIndex ? 'ring-primary' : 'ring-white/[0.08] hover:ring-white/25'}`} style={{ aspectRatio: `${doc.size.width} / ${doc.size.height}` }}>
                   <PageView doc={doc} page={item} urls={urls} mode="thumb" />
                   <span className="absolute bottom-1 left-1 rounded bg-black/70 px-1.5 font-mono text-[9px] text-white">{index + 1}</span>
@@ -714,7 +714,7 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
         </aside>
 
         {/* Stage */}
-        <section className="flex min-w-0 flex-1 flex-col">
+        <section className="flex min-w-0 flex-1 flex-col stage-fit" style={{ ['--stage-h' as string]: `calc(48px + min(66vh, (100vw - 32px) / ${doc.size.width / doc.size.height} + 96px))` }}>
           <div className="flex h-12 shrink-0 items-center gap-1.5 overflow-x-auto border-b border-white/[0.06] bg-[#0f1012] px-3">
             {insertButtons.map(button => (
               <button key={button.label} type="button" onClick={button.onClick} className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-white/[0.08] bg-white/[0.04] px-3 text-[11px] font-semibold hover:border-primary/40 hover:bg-primary/10"><button.icon className="h-3.5 w-3.5 text-primary" /> {button.label}</button>
@@ -764,7 +764,7 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
         </section>
 
         {/* Inspector */}
-        <aside className="w-[300px] shrink-0 overflow-y-auto border-l border-white/[0.06] bg-[#111214]">
+        <aside className="mac-sidebar w-[300px] shrink-0 overflow-y-auto border-l border-white/[0.06] bg-[#111214]">
           {selected ? (
             <>
               <div className="flex items-center gap-2 border-b border-white/[0.06] px-3 py-3">

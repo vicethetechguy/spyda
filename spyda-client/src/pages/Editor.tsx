@@ -1829,9 +1829,10 @@ export default function Editor() {
           type="button"
           onClick={openCreate}
           title="Create a new design"
+          aria-label="Create a new design"
           className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md bg-primary/15 px-2.5 text-[11px] font-semibold text-primary ring-1 ring-inset ring-primary/30 transition-colors hover:bg-primary/25"
         >
-          <Plus className="h-3.5 w-3.5" aria-hidden /> Create
+          <Plus className="h-3.5 w-3.5" aria-hidden /><span className="hidden sm:inline">Create</span>
         </button>
         <div className="hidden lg:block"><EditorMenuBar menus={menus} /></div>
         <div className="min-w-0 flex-1 px-2 lg:hidden">
@@ -1849,13 +1850,13 @@ export default function Editor() {
           <button type="button" onClick={() => { void sendToVideo() }} disabled={!design || sending} title="Put this design into the video studio as a clip (Photo page)" className="hidden h-7 items-center gap-1.5 rounded-md border border-primary/30 bg-primary/[0.08] px-2.5 text-[11px] font-semibold text-primary transition-colors hover:bg-primary/[0.15] disabled:opacity-40 md:inline-flex">
             {sending ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden /> : <Clapperboard className="h-3 w-3" aria-hidden />} Send to video
           </button>
-          <button type="button" onClick={exitCanvas} title="Save and leave canvas mode" className="inline-flex h-7 items-center gap-1.5 rounded-md border border-white/[0.1] px-2.5 text-[11px] font-semibold text-foreground/90 transition-colors hover:bg-white/[0.08]">
-            <LogOut className="h-3 w-3" aria-hidden /> Done
+          <button type="button" onClick={exitCanvas} title="Save and leave canvas mode" aria-label="Save and leave canvas mode" className="inline-flex h-7 items-center gap-1.5 rounded-md border border-white/[0.1] px-2.5 text-[11px] font-semibold text-foreground/90 transition-colors hover:bg-white/[0.08]">
+            <LogOut className="h-3 w-3" aria-hidden /><span className="hidden sm:inline">Done</span>
           </button>
           <div className="flex h-7 overflow-hidden rounded-md bg-primary text-primary-foreground">
-            <button type="button" onClick={() => handleExport(delivery)} disabled={exporting || !design} className="inline-flex items-center gap-1.5 pl-3 pr-2 text-[11px] font-semibold disabled:opacity-50">
+            <button type="button" onClick={() => handleExport(delivery)} disabled={exporting || !design} aria-label={`Export ${delivery.format.toUpperCase()}`} className="inline-flex items-center gap-1.5 pl-3 pr-2 text-[11px] font-semibold disabled:opacity-50">
               {exporting ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden /> : <Download className="h-3 w-3" aria-hidden />}
-              Export {delivery.format.toUpperCase()}
+              <span className="hidden sm:inline">Export</span> {delivery.format.toUpperCase()}
             </button>
             <button type="button" onClick={() => setPage('deliver')} aria-label="Export settings" title="Export settings" className="flex w-6 items-center justify-center border-l border-black/15 hover:bg-black/10">
               <ChevronDown className="h-3 w-3" />

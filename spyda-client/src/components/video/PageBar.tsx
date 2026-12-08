@@ -20,8 +20,8 @@ const PAGES: Array<{ id: StudioPage; label: string; icon: LucideIcon; key: strin
 
 export default function PageBar({ page, onChange }: { page: StudioPage; onChange: (page: StudioPage) => void }) {
   return (
-    <nav aria-label="Studio pages" className="mac-pagebar flex h-12 shrink-0 items-center justify-center border-t border-white/[0.06] bg-[#111214] px-3">
-      <div role="tablist" aria-label="Pages" className="flex items-center gap-1 rounded-full bg-white/[0.04] p-1 ring-1 ring-inset ring-white/[0.07]">
+    <nav aria-label="Studio pages" className="mac-pagebar flex h-12 shrink-0 items-center overflow-x-auto border-t border-white/[0.06] bg-[#111214] px-2 sm:px-3">
+      <div role="tablist" aria-label="Pages" className="mx-auto flex shrink-0 items-center gap-0.5 sm:gap-1 rounded-full bg-white/[0.04] p-1 ring-1 ring-inset ring-white/[0.07]">
         {PAGES.map(item => {
           const active = page === item.id
           return (
@@ -33,10 +33,10 @@ export default function PageBar({ page, onChange }: { page: StudioPage; onChange
               disabled={Boolean(item.soon)}
               onClick={() => onChange(item.id)}
               title={item.soon ? `${item.label}, coming soon: ${item.soon}` : `${item.label}: ${item.hint} (Shift+${item.key})`}
-              className={`relative inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[11px] font-semibold transition-colors ${active ? 'bg-white/[0.14] text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_1px_3px_rgba(0,0,0,0.35)]' : item.soon ? 'cursor-default text-muted-foreground/45' : 'text-muted-foreground hover:bg-white/[0.06] hover:text-foreground'}`}
+              className={`relative inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[11px] font-semibold sm:px-3.5 transition-colors ${active ? 'bg-white/[0.14] text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_1px_3px_rgba(0,0,0,0.35)]' : item.soon ? 'cursor-default text-muted-foreground/45' : 'text-muted-foreground hover:bg-white/[0.06] hover:text-foreground'}`}
             >
               <item.icon className={`h-3.5 w-3.5 ${active ? 'text-primary' : ''}`} />
-              {item.label}
+              <span className={active ? '' : 'hidden sm:inline'}>{item.label}</span>
               {item.soon ? <span className="rounded-full bg-white/[0.06] px-1.5 py-px text-[8px] font-medium uppercase tracking-wider">Soon</span> : null}
             </button>
           )
