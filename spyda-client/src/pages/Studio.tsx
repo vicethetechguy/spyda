@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { ColorSourcesProvider, ColorSwatch, usePhotoPalettesFromUrls } from '../components/ui/ColorPicker'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
   ArrowDown, ArrowLeft, ArrowUp, BookOpen, Clapperboard, Copy, Download, ImagePlus, Loader2, LogOut, Mic, Monitor, Play, Plus, Redo2, Shapes, Sparkles, Trash2, Type, Undo2, Upload, X,
@@ -146,14 +147,12 @@ function Slider({ label, value, min, max, step, onChange, format, reset }: { lab
 
 function ColorField({ label, value, onChange, allowNone }: { label: string; value: string; onChange: (value: string) => void; allowNone?: boolean }) {
   return (
-    <label className="flex items-center gap-2 text-[10px] text-muted-foreground">
+    <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
       <span className="w-[70px] shrink-0">{label}</span>
-      <span className="relative h-7 w-9 overflow-hidden rounded-md ring-1 ring-inset ring-white/15" style={{ background: value || 'repeating-conic-gradient(#555 0% 25%, #333 0% 50%) 50% / 8px 8px' }}>
-        <input type="color" aria-label={label} value={/^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : '#000000'} onChange={event => onChange(event.target.value.toUpperCase())} className="absolute inset-0 cursor-pointer opacity-0" />
-      </span>
+      <ColorSwatch label={label} value={value || null} allowNone={allowNone} size={28} className="!w-9" onChange={hex => onChange(hex ?? '')} />
       <span className="font-mono text-foreground/80">{value || 'None'}</span>
       {allowNone && value ? <button type="button" onClick={() => onChange('')} className="ml-auto text-[10px] text-muted-foreground hover:text-foreground">Clear</button> : null}
-    </label>
+    </div>
   )
 }
 
@@ -634,10 +633,34 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
     { label: 'Shape', icon: Shapes, onClick: () => addElement(makeElement('shape')) },
   ]
 
+  // Colours for the colour card: every colour in the document, and the palettes of its pictures.
+  const docColors = useMemo(() => {
+    const found: string[] = []
+    for (const page of doc.pages) {
+      found.push(page.background.color, page.background.gradient?.from ?? '', page.background.gradient?.to ?? '')
+      for (const element of page.elements) found.push(element.style.color, element.style.fill, element.style.borderColor)
+    }
+    return [...new Set(found.filter(color => /^#[0-9a-f]{6}$/i.test(color)).map(color => color.toUpperCase()))]
+  }, [doc.pages])
+  const pictureItems = useMemo(() => {
+    const items: Array<{ id: string; name: string; url: string | undefined }> = []
+    doc.pages.forEach((page, index) => {
+      if (page.background.image) items.push({ id: `bg-${page.id}`, name: `Page ${index + 1} background`, url: urls.get(page.background.image) })
+      for (const element of page.elements) {
+        const ref = element.type === 'image' ? element.src : element.type === 'video' ? element.poster : null
+        if (ref) items.push({ id: element.id, name: element.name, url: urls.get(ref) })
+      }
+    })
+    return items
+  }, [doc.pages, urls])
+  const photoPalettes = usePhotoPalettesFromUrls(pictureItems)
+  const colorSources = useMemo(() => ({ design: docColors, photos: photoPalettes }), [docColors, photoPalettes])
+
   const canUndo = history.current.past.length > 0
   const canRedo = history.current.future.length > 0
 
   return (
+    <ColorSourcesProvider value={colorSources}>
     <main className="spyda-editor flex h-[100dvh] flex-col overflow-hidden bg-[#0b0c0e] text-foreground">
       <input ref={fileRef} type="file" className="hidden" onChange={event => { const file = event.target.files?.[0]; if (file) void onFile(file); event.target.value = '' }} />
 
@@ -885,6 +908,7 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
       </div>
       {presenting != null ? <Presenter doc={doc} urls={urls} start={presenting} onClose={() => setPresenting(null)} /> : null}
     </main>
+    </ColorSourcesProvider>
   )
 }
 

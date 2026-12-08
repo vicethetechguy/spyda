@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { ColorSwatch } from '../ui/ColorPicker'
 import type { DesignEditIntent } from '../../core/constraint-engine'
 import type { DesignObject, PercentBox } from '../../core/design-document'
 import { BUNDLED_FAMILIES, loadFontPreviews, previewFamily } from '../../lib/fonts'
@@ -162,15 +163,7 @@ function ColourField({ value, onCommit, disabled, allowNone = true }: { value: s
 
   return (
     <div className={`flex items-center gap-1.5 ${disabled ? 'pointer-events-none opacity-40' : ''}`}>
-      <span className="relative h-7 w-7 shrink-0 overflow-hidden rounded-md border border-white/15" style={{ background: hex ?? 'repeating-conic-gradient(#2a2b2f 0 25%, #1a1b1e 0 50%) 50% / 8px 8px' }}>
-        <input
-          type="color"
-          aria-label="Pick a colour"
-          value={hex && hex.length === 7 ? hex.toLowerCase() : '#ffffff'}
-          onChange={event => onCommit(event.target.value.toUpperCase())}
-          className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-        />
-      </span>
+      <ColorSwatch label="Pick a colour" value={hex} allowNone={allowNone} onChange={next => { if (next !== hex) onCommit(next) }} />
       <label className={`flex h-7 min-w-0 flex-1 items-center rounded-md bg-white/[0.04] px-2 focus-within:ring-1 ${invalid ? 'ring-1 ring-red-400/70' : 'focus-within:ring-primary/60'}`}>
         <span className="sr-only">Hex colour</span>
         <input

@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { ColorSwatch } from '../ui/ColorPicker'
 import type { ObjectEffects } from '../../core/design-document'
 import { DUOTONE_PRESETS, extractPalette, type ColorSwap } from '../../lib/image-colors'
 
@@ -14,13 +15,13 @@ type Patch = Record<string, unknown>
 function ColorButton({ value, original, label, share, onChange, disabled }: { value: string; original?: string; label: string; share?: number; onChange: (hex: string) => void; disabled?: boolean }) {
   const changed = Boolean(original && original.toUpperCase() !== value.toUpperCase())
   return (
-    <label title={changed ? `${original} → ${value}` : `${value}${share ? ` · ${Math.round(share * 100)}% of the picture` : ''}`} className={`group relative block cursor-pointer ${disabled ? 'pointer-events-none opacity-40' : ''}`}>
+    <div title={changed ? `${original} → ${value}` : `${value}${share ? ` · ${Math.round(share * 100)}% of the picture` : ''}`} className={`group relative block cursor-pointer ${disabled ? 'pointer-events-none opacity-40' : ''}`}>
       <span className="relative block h-9 overflow-hidden rounded-md ring-1 ring-inset ring-white/15 transition-transform group-hover:scale-[1.04] group-active:scale-95" style={{ background: value }}>
         {changed ? <span className="absolute bottom-0 right-0 h-3.5 w-3.5 rounded-tl-md ring-1 ring-black/30" style={{ background: original }} aria-hidden="true" /> : null}
       </span>
       <span className="mt-1 block truncate text-center font-mono text-[9px] text-muted-foreground">{share != null ? `${Math.round(share * 100)}%` : value}</span>
-      <input type="color" aria-label={label} value={/^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : '#000000'} onChange={event => onChange(event.target.value.toUpperCase())} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
-    </label>
+      <ColorSwatch label={label} value={value} onChange={hex => hex && onChange(hex)} className="!absolute inset-0 !h-9 !w-full cursor-pointer opacity-0" />
+    </div>
   )
 }
 

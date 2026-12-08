@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { ColorSwatch } from '../ui/ColorPicker'
 import { BLEND_MODES, ENTER_ANIMATIONS, LOOP_ANIMATIONS, type DesignObject, type ObjectEffects } from '../../core/design-document'
 import { SHADOW_PRESETS, type ShadowPreset } from '../../lib/canvas-fx'
 import { Play } from '../ui/icons'
@@ -57,9 +58,7 @@ function Chip({ active, onClick, children, title, disabled }: { active?: boolean
 
 function Swatch({ value, onChange, label }: { value: string; onChange: (value: string) => void; label: string }) {
   return (
-    <span className="relative h-7 w-7 shrink-0 overflow-hidden rounded-md border border-white/15" style={{ background: value }}>
-      <input type="color" aria-label={label} value={/^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : '#000000'} onChange={event => onChange(event.target.value.toUpperCase())} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
-    </span>
+    <ColorSwatch label={label} value={value} onChange={hex => hex && onChange(hex)} />
   )
 }
 

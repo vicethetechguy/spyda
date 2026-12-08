@@ -55,6 +55,7 @@ import EditorMenuBar, { type EditorMenu } from '../components/editor/EditorMenuB
 import WindowControls from '../components/editor/WindowControls'
 import SellDesignDialog from '../components/marketplace/SellDesignDialog'
 import { packFlyer } from '../lib/design-package'
+import { ColorSourcesProvider, ColorSwatch, usePhotoPalettes } from '../components/ui/ColorPicker'
 import { hasMotion, magicAnimation, playLength } from '../lib/canvas-fx'
 
 /**
@@ -1202,6 +1203,17 @@ export default function Editor() {
     setPage(current => (current === 'animate' ? current : 'design'))
   }
 
+  // Colours for the colour card: every colour in the design, and the palettes of its pictures.
+  const liveObjects = (design?.objects ?? []).filter(object => !object.status.removed)
+  const designColours = [...new Set(liveObjects.flatMap(object => [object.style.fill, object.style.stroke, object.style.fx?.gradient?.from, object.style.fx?.gradient?.to, ...(object.style.fx?.recolor ?? []).map(swap => swap.to)])
+    .filter((value): value is string => typeof value === 'string' && /^#[0-9a-f]{3,8}$/i.test(value))
+    .map(value => value.toUpperCase()))].slice(0, 18)
+  const photoPalettes = usePhotoPalettes(useMemo(() => liveObjects
+    .filter(object => (object.kind === 'image' || object.kind === 'background' || object.kind === 'logo') && object.content.assetRef)
+    .map(object => ({ id: object.id, name: object.name, image: images[object.content.assetRef!] })), // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by the pictures in use
+  [liveObjects.map(object => `${object.id}:${object.content.assetRef ?? ''}:${object.name}`).join('|'), images]))
+  const colorSources = useMemo(() => ({ design: designColours, photos: photoPalettes }), [designColours.join(), photoPalettes]) // eslint-disable-line react-hooks/exhaustive-deps
+
   if (!project) {
     return (
       <main className="mx-auto flex min-h-[70vh] max-w-lg flex-col items-center justify-center gap-4 px-6 text-center">
@@ -1234,9 +1246,6 @@ export default function Editor() {
   const background = live.find(object => object.kind === 'background')
   const textLayers = live.filter(object => matchesFilter(object, 'text')).sort((left, right) => right.zIndex - left.zIndex)
   const imageLayers = live.filter(object => object.kind !== 'background' && (matchesFilter(object, 'pictures') || matchesFilter(object, 'logos')))
-  const designColours = [...new Set(live.flatMap(object => [object.style.fill, object.style.stroke])
-    .filter((value): value is string => typeof value === 'string' && /^#[0-9a-f]{3,8}$/i.test(value))
-    .map(value => value.toUpperCase()))].slice(0, 18)
   const selectedFillable = selectedObject && !selectedObject.protection.locked && selectedObject.protection.editableProperties.includes('fill')
   const blankCanvas = live.every(object => object.kind === 'background')
 
@@ -1305,18 +1314,13 @@ export default function Editor() {
   )
 
   const backgroundControl = background && !background.protection.locked && background.protection.editableProperties.includes('fill') ? (
-    <label className="flex items-center justify-between gap-2 rounded-md bg-white/[0.03] px-2 py-1.5">
+    <div className="flex items-center justify-between gap-2 rounded-md bg-white/[0.03] px-2 py-1.5">
       <span className="text-[11px] text-muted-foreground">Background</span>
       <span className="flex items-center gap-1.5">
         <span className="font-mono text-[10px] text-muted-foreground">{background.style.fill || '#FFFFFF'}</span>
-        <input
-          type="color"
-          value={/^#[0-9a-f]{6}$/i.test(background.style.fill || '') ? background.style.fill! : '#ffffff'}
-          onChange={event => applyIntent({ objectId: background.id, property: 'fill', value: event.target.value })}
-          className="h-6 w-8 cursor-pointer rounded border border-white/10 bg-transparent"
-        />
+        <ColorSwatch label="Background colour" size={24} value={background.style.fill || '#FFFFFF'} onChange={hex => hex && applyIntent({ objectId: background.id, property: 'fill', value: hex })} />
       </span>
-    </label>
+    </div>
   ) : null
 
   const panels: Record<EditorPage, React.ReactNode> = {
@@ -1407,15 +1411,10 @@ export default function Editor() {
           </p>
         </div>
         {selectedFillable ? (
-          <label className="flex items-center justify-between gap-2 rounded-md bg-white/[0.03] px-2 py-1.5">
+          <div className="flex items-center justify-between gap-2 rounded-md bg-white/[0.03] px-2 py-1.5">
             <span className="truncate text-[11px] text-muted-foreground">{selectedObject!.name} fill</span>
-            <input
-              type="color"
-              value={/^#[0-9a-f]{6}$/i.test(selectedObject!.style.fill || '') ? selectedObject!.style.fill! : '#ffffff'}
-              onChange={event => applyIntent({ objectId: selectedObject!.id, property: 'fill', value: event.target.value })}
-              className="h-6 w-8 cursor-pointer rounded border border-white/10 bg-transparent"
-            />
-          </label>
+            <ColorSwatch label={`${selectedObject!.name} fill`} size={24} value={selectedObject!.style.fill || '#FFFFFF'} onChange={hex => hex && applyIntent({ objectId: selectedObject!.id, property: 'fill', value: hex })} />
+          </div>
         ) : null}
         <div>
           {sectionLabel('Ask Spyda AI')}
@@ -1810,6 +1809,7 @@ export default function Editor() {
   const iconButton = 'flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-white/[0.08] hover:text-foreground disabled:opacity-30'
 
   return (
+    <ColorSourcesProvider value={colorSources}>
     <main className="figma-editor mac-ui flex min-h-[100dvh] flex-col bg-[#0b0c0e] text-foreground lg:h-[100dvh] lg:overflow-hidden">
       {sellOpen ? <SellDesignDialog kind="flyer" defaultName={project.name} makePreview={() => makeCover()} makePackage={makePackage} onClose={() => setSellOpen(false)} /> : null}
       <CreateDesignDialog open={createOpen} onClose={() => setCreateOpen(false)} current={null} onChat={() => { setCreateOpen(false); exitCanvas() }} />
@@ -2287,5 +2287,6 @@ export default function Editor() {
         </div>
       ) : null}
     </main>
+    </ColorSourcesProvider>
   )
 }
