@@ -315,8 +315,66 @@ const GUIDE_SECTIONS: GuideSection[] = [
     ],
   },
   {
-    id: 'downloads',
+    id: 'studio',
     number: '05',
+    title: 'Ebooks & Presentations',
+    tagline: 'Pages and slides with video, audio, effects and transitions.',
+    badgeName: 'Page Spinner',
+    accent: '#f3dc9a',
+    guides: [
+      {
+        id: 'studio-make',
+        title: 'Make an Ebook or a Presentation',
+        summary: 'Start a book or a deck, then fill its pages with text, pictures, video, audio and shapes.',
+        minutes: 5,
+        xp: 30,
+        difficulty: 'Starter',
+        icon: BookOpen,
+        steps: [
+          'Open Ebooks & slides from the sidebar (or Create a design → Ebook / Presentation) and pick a size.',
+          'Use the toolbar above the page to add a heading, text, a picture, a video, audio or a shape.',
+          'Drag to move, pull the green handles to resize; double-click text to type on the page.',
+          'Add, duplicate, reorder or delete pages in the left column; undo and redo with Ctrl+Z / Ctrl+Shift+Z.',
+          'Videos get a cover frame automatically; set autoplay, loop, muted and player controls for video and audio.',
+        ],
+      },
+      {
+        id: 'studio-effects',
+        title: 'Effects, Transitions and Present Mode',
+        summary: 'Give every element an entrance and every page a transition, then present or read it.',
+        minutes: 4,
+        xp: 30,
+        difficulty: 'Core',
+        icon: Sparkles,
+        steps: [
+          'Select an element and choose one of 15 entrance effects (fade, rise, pop, blur in, typewriter and more) with its duration and delay.',
+          'With nothing selected, choose one of 12 page transitions (fade, push, cube, flip, page turn, iris…) and its speed; use it on every page in one click.',
+          'Set a page background colour, gradient or picture, and write speaker notes.',
+          'Press Present (or Read for ebooks, F5) for full-screen playback with arrows, clicks or swipes.',
+        ],
+      },
+      {
+        id: 'studio-export',
+        title: 'Download Your Book or Deck',
+        summary: 'Five formats, each through the Spyda download card.',
+        minutes: 3,
+        xp: 20,
+        difficulty: 'Starter',
+        icon: Download,
+        steps: [
+          'Interactive web book (HTML): one file that plays video, audio, effects and transitions in any browser.',
+          'Ebook (EPUB 3): for Apple Books, Kobo, Google Play Books and Thorium, with video and audio inside.',
+          'PDF and PNG images: print-ready pages; videos show their cover frame.',
+          'PowerPoint (PPTX): editable slides with embedded video, audio and speaker notes.',
+          'Each download costs 100 Spyda credits, like every Spyda download.',
+        ],
+        proTip: 'Kindle does not play video in ebooks; send Kindle readers the HTML web book instead.',
+      },
+    ],
+  },
+  {
+    id: 'downloads',
+    number: '06',
     title: 'Downloads & the Compressor',
     tagline: 'What a download costs, and how to make files far smaller.',
     badgeName: 'Silk Saver',
@@ -357,7 +415,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
   },
   {
     id: 'templates-marketplace',
-    number: '06',
+    number: '07',
     title: 'Templates & Marketplace',
     tagline: 'Start from a template, or sell your own designs for credits.',
     badgeName: 'Web Trader',
@@ -396,7 +454,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
   },
   {
     id: 'wallet-economics',
-    number: '07',
+    number: '08',
     title: 'Wallet, Credits & Rewards',
     tagline: 'Recharge from $1, see where credits go, and earn SPYDA.',
     badgeName: 'Credit Keeper',
@@ -451,7 +509,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
   },
   {
     id: 'account-security',
-    number: '08',
+    number: '09',
     title: 'Account & Security',
     tagline: 'Protect your account and take Spyda anywhere.',
     badgeName: 'Silk Shield',
@@ -677,7 +735,7 @@ export function GuidesView() {
               </div>
               <h1 className="mt-5 max-w-2xl font-heading text-3xl font-semibold leading-tight sm:text-4xl">Everything Spyda can do, one thread at a time.</h1>
               <p className="mt-3 max-w-xl text-sm leading-7 text-muted-foreground">
-                {ALL_GUIDES.length} short guides cover Spyda AI, Canvas mode, the Video editor, downloads and the compressor, the marketplace and your wallet.
+                {ALL_GUIDES.length} short guides cover Spyda AI, Canvas mode, the Video editor, ebooks and presentations, downloads and the compressor, the marketplace and your wallet.
                 Spyda is free to use, with no subscriptions: you only spend credits when you download or run AI, from a $1 recharge.
                 Mark guides done to earn XP, climb ranks and collect a badge for every track.
               </p>

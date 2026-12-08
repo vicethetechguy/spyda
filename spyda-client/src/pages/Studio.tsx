@@ -1,0 +1,837 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
+import {
+  ArrowDown, ArrowLeft, ArrowUp, BookOpen, Clapperboard, Copy, Download, ImagePlus, Loader2, LogOut, Mic, Monitor, Play, Plus, Redo2, Shapes, Sparkles, Trash2, Type, Undo2, Upload, X,
+} from '../components/ui/icons'
+import SpydaSelect from '../components/ui/SpydaSelect'
+import { useDownload } from '../components/DownloadProvider'
+import { putAsset, resolveAssetRef, assetIdToRef } from '../lib/asset-store'
+import { loadFontPreviews, previewFamily } from '../lib/fonts'
+import {
+  EFFECTS, FONTS, SIZES, TRANSITIONS, deleteDoc, makeDoc, makeElement, makePage, newStudioId, readDoc, readDocs, saveDoc,
+  type EffectId, type ElementType, type StudioDoc, type StudioElement, type StudioKind, type StudioPage, type TransitionId,
+} from '../lib/studio/model'
+import { STUDIO_CSS, animationStyle, elementBoxStyle, elementContentStyle, pageBackgroundStyle } from '../lib/studio/style'
+import { EXPORT_FORMATS, exportDoc, type ExportFormat } from '../lib/studio/export'
+import { videoStill } from '../lib/studio/render'
+
+/**
+ * Spyda Studio: an ebook maker and a presentation maker in one. Pages hold
+ * text, pictures, video, audio and shapes; every element can make an entrance
+ * and every page arrives with a transition. Present mode plays it all, and
+ * exports cover interactive HTML, EPUB 3, PDF, PowerPoint and PNG.
+ */
+
+const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
+const FONT_OPTIONS = FONTS.map(font => ({ value: font, label: font, style: { fontFamily: previewFamily(font) } }))
+const WEIGHTS = [300, 400, 500, 600, 700, 800].map(weight => ({ value: weight, label: ({ 300: 'Light', 400: 'Regular', 500: 'Medium', 600: 'Semibold', 700: 'Bold', 800: 'Extra bold' } as Record<number, string>)[weight] }))
+
+/** Media references resolved to object URLs, loaded as they appear. */
+function useMediaUrls(doc: StudioDoc | null) {
+  const [urls, setUrls] = useState<Map<string, string>>(new Map())
+  useEffect(() => {
+    if (!doc) return
+    const refs = new Set<string>()
+    for (const page of doc.pages) {
+      if (page.background.image) refs.add(page.background.image)
+      for (const element of page.elements) { if (element.src) refs.add(element.src); if (element.poster) refs.add(element.poster) }
+    }
+    const missing = [...refs].filter(ref => !urls.has(ref))
+    if (!missing.length) return
+    let active = true
+    void Promise.all(missing.map(async ref => [ref, await resolveAssetRef(ref)] as const)).then(entries => {
+      if (!active) return
+      setUrls(current => { const next = new Map(current); for (const [ref, url] of entries) if (url) next.set(ref, url); return next })
+    })
+    return () => { active = false }
+  }, [doc, urls])
+  return urls
+}
+
+/* ── one page (editor, thumbnail and present mode) ─────────────────── */
+
+type PageViewProps = {
+  doc: StudioDoc
+  page: StudioPage
+  urls: Map<string, string>
+  mode: 'edit' | 'thumb' | 'present'
+  play?: boolean
+  playKey?: number
+  selectedId?: string | null
+  editingId?: string | null
+  onElementPointerDown?: (event: ReactPointerEvent, element: StudioElement) => void
+  onElementDoubleClick?: (element: StudioElement) => void
+  onTextCommit?: (element: StudioElement, text: string) => void
+  children?: ReactNode
+}
+
+function PageView({ doc, page, urls, mode, play, playKey, selectedId, editingId, onElementPointerDown, onElementDoubleClick, onTextCommit, children }: PageViewProps) {
+  return (
+    <div className={`sp-page ${play ? 'sp-play' : ''}`} style={pageBackgroundStyle(page, page.background.image ? urls.get(page.background.image) : null)}>
+      {page.elements.map(element => {
+        const content = elementContentStyle(element, doc)
+        const src = element.src ? urls.get(element.src) : undefined
+        const poster = element.poster ? urls.get(element.poster) : undefined
+        const editing = editingId === element.id
+        let body: ReactNode = null
+        if (element.type === 'text') {
+          body = editing ? (
+            <div
+              contentEditable
+              suppressContentEditableWarning
+              autoFocus
+              ref={node => { if (node && document.activeElement !== node) { node.focus(); const range = document.createRange(); range.selectNodeContents(node); const selection = window.getSelection(); selection?.removeAllRanges(); selection?.addRange(range) } }}
+              onBlur={event => onTextCommit?.(element, event.currentTarget.innerText.replace(/\n$/, ''))}
+              onKeyDown={event => { event.stopPropagation(); if (event.key === 'Escape') (event.currentTarget as HTMLDivElement).blur() }}
+              style={{ ...content, outline: 'none', cursor: 'text' }}
+            >{element.text}</div>
+          ) : <div style={content}>{element.text || (mode === 'edit' ? ' ' : '')}</div>
+        } else if (element.type === 'shape') body = <div style={content} />
+        else if (element.type === 'image') body = src ? <img src={src} alt={element.name} draggable={false} style={content} /> : <div style={{ ...content, background: '#e9e9e9', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#888', fontSize: '2cqw' }}>Picture</div>
+        else if (element.type === 'video') {
+          body = src ? (
+            <video src={src} poster={poster} style={content} playsInline muted={mode !== 'present' || element.media.muted} loop={element.media.loop} controls={mode === 'present' && element.media.controls} data-autoplay={element.media.autoplay ? 1 : 0} preload="metadata" />
+          ) : <div style={{ ...content, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#aaa', fontSize: '2cqw' }}>Video</div>
+        } else if (element.type === 'audio') {
+          body = (
+            <div style={content}>
+              <span style={{ flex: 'none', color: '#9DFAB0' }}>♪</span>
+              <span style={{ flex: 'none', maxWidth: '35%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{element.name}</span>
+              {src ? <audio src={src} controls={mode === 'present' ? element.media.controls : true} loop={element.media.loop} data-autoplay={element.media.autoplay ? 1 : 0} style={{ flex: 1, minWidth: 0, height: '70%', pointerEvents: mode === 'edit' ? 'none' : undefined }} preload="metadata" /> : null}
+            </div>
+          )
+        }
+        const anim = element.animation.type !== 'none' ? `sp-fx-${element.animation.type}` : ''
+        return (
+          <div
+            key={`${element.id}-${playKey ?? 0}`}
+            className="sp-el"
+            data-element={element.id}
+            style={{ ...elementBoxStyle(element), cursor: mode === 'edit' && !editing ? 'move' : undefined, pointerEvents: mode === 'thumb' ? 'none' : undefined } as CSSProperties}
+            onPointerDown={mode === 'edit' && !editing ? event => onElementPointerDown?.(event, element) : undefined}
+            onDoubleClick={mode === 'edit' ? () => onElementDoubleClick?.(element) : undefined}
+          >
+            <div className={`sp-anim ${anim}`} style={{ ...animationStyle(element), pointerEvents: mode === 'edit' && element.type !== 'text' ? 'none' : undefined }}>{body}</div>
+            {mode === 'edit' && selectedId === element.id ? <div className="pointer-events-none absolute -inset-px rounded-[2px] ring-2 ring-[#9dfab0]" /> : null}
+          </div>
+        )
+      })}
+      {children}
+    </div>
+  )
+}
+
+/* ── small controls ─────────────────────────────────────────────────── */
+
+function Section({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
+  return (
+    <section className="border-b border-white/[0.06] px-3 py-3">
+      <div className="mb-2 flex items-center justify-between"><h3 className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">{title}</h3>{action}</div>
+      <div className="space-y-2">{children}</div>
+    </section>
+  )
+}
+
+function Slider({ label, value, min, max, step, onChange, format, reset }: { label: string; value: number; min: number; max: number; step: number; onChange: (value: number) => void; format?: (value: number) => string; reset?: number }) {
+  return (
+    <label className="flex items-center gap-2 text-[10px] text-muted-foreground">
+      <span className="w-[70px] shrink-0">{label}</span>
+      <input type="range" min={min} max={max} step={step} value={value} onChange={event => onChange(Number(event.target.value))} onDoubleClick={() => reset != null && onChange(reset)} aria-label={label} className="min-w-0 flex-1 accent-[#9dfab0]" />
+      <span className="w-10 text-right font-mono text-foreground/80">{format ? format(value) : Math.round(value * 100) / 100}</span>
+    </label>
+  )
+}
+
+function ColorField({ label, value, onChange, allowNone }: { label: string; value: string; onChange: (value: string) => void; allowNone?: boolean }) {
+  return (
+    <label className="flex items-center gap-2 text-[10px] text-muted-foreground">
+      <span className="w-[70px] shrink-0">{label}</span>
+      <span className="relative h-7 w-9 overflow-hidden rounded-md ring-1 ring-inset ring-white/15" style={{ background: value || 'repeating-conic-gradient(#555 0% 25%, #333 0% 50%) 50% / 8px 8px' }}>
+        <input type="color" aria-label={label} value={/^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : '#000000'} onChange={event => onChange(event.target.value.toUpperCase())} className="absolute inset-0 cursor-pointer opacity-0" />
+      </span>
+      <span className="font-mono text-foreground/80">{value || 'None'}</span>
+      {allowNone && value ? <button type="button" onClick={() => onChange('')} className="ml-auto text-[10px] text-muted-foreground hover:text-foreground">Clear</button> : null}
+    </label>
+  )
+}
+
+function Toggle({ label, active, onClick, children }: { label: string; active: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button type="button" title={label} aria-label={label} aria-pressed={active} onClick={onClick} className={`flex h-8 min-w-0 flex-1 items-center justify-center rounded-md border text-[11px] transition-colors ${active ? 'border-primary/50 bg-primary/15 text-primary' : 'border-white/[0.08] bg-white/[0.04] text-muted-foreground hover:border-white/20 hover:text-foreground'}`}>
+      {children}
+    </button>
+  )
+}
+
+/* ── present mode ──────────────────────────────────────────────────── */
+
+function Presenter({ doc, urls, start, onClose }: { doc: StudioDoc; urls: Map<string, string>; start: number; onClose: () => void }) {
+  const [index, setIndex] = useState(start)
+  const [previous, setPrevious] = useState<number | null>(null)
+  const [playKey, setPlayKey] = useState(0)
+  const busy = useRef(false)
+  const root = useRef<HTMLDivElement | null>(null)
+
+  const go = useCallback((next: number) => {
+    if (busy.current || next < 0 || next >= doc.pages.length || next === index) return
+    const transition = doc.pages[next].transition
+    if (transition.type !== 'none') {
+      busy.current = true
+      setPrevious(index)
+      window.setTimeout(() => { setPrevious(null); busy.current = false }, transition.duration * 1000 + 60)
+    }
+    setIndex(next)
+    setPlayKey(key => key + 1)
+  }, [doc.pages, index])
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (['ArrowRight', 'PageDown', ' '].includes(event.key)) { event.preventDefault(); go(index + 1) }
+      if (['ArrowLeft', 'PageUp'].includes(event.key)) { event.preventDefault(); go(index - 1) }
+      if (event.key === 'Home') go(0)
+      if (event.key === 'End') go(doc.pages.length - 1)
+      if (event.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [doc.pages.length, go, index, onClose])
+
+  // Media: the arriving page plays what is set to autoplay; everything else pauses.
+  useEffect(() => {
+    const node = root.current
+    if (!node) return
+    const timer = window.setTimeout(() => {
+      node.querySelectorAll<HTMLMediaElement>('[data-layer="current"] video, [data-layer="current"] audio').forEach(media => {
+        if (media.dataset.autoplay === '1') { media.currentTime = 0; void media.play().catch(() => undefined) }
+      })
+      node.querySelectorAll<HTMLMediaElement>('[data-layer="previous"] video, [data-layer="previous"] audio').forEach(media => media.pause())
+    }, 50)
+    return () => window.clearTimeout(timer)
+  }, [index])
+
+  useEffect(() => { void root.current?.requestFullscreen?.().catch(() => undefined); return () => { if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined) } }, [])
+
+  const transition = doc.pages[index].transition
+  const layerStyle = { ['--td' as string]: `${transition.duration}s` } as CSSProperties
+  return (
+    <div ref={root} className="fixed inset-0 z-[950] flex flex-col bg-black text-white">
+      <div className="flex min-h-0 flex-1 items-center justify-center p-4" onClick={() => go(index + 1)}>
+        <div className="sp-stage w-full" style={{ maxWidth: `calc((100vh - 96px) * ${doc.size.width} / ${doc.size.height})`, aspectRatio: `${doc.size.width} / ${doc.size.height}` }}>
+          {previous != null ? (
+            <div data-layer="previous" className={`sp-layer sp-tr-${transition.type}-out`} style={layerStyle}><PageView doc={doc} page={doc.pages[previous]} urls={urls} mode="present" /></div>
+          ) : null}
+          <div key={index} data-layer="current" className={`sp-layer ${previous != null ? `sp-tr-${transition.type}-in` : ''}`} style={layerStyle} onClick={event => { if ((event.target as HTMLElement).closest('video,audio')) event.stopPropagation() }}>
+            <PageView doc={doc} page={doc.pages[index]} urls={urls} mode="present" play playKey={playKey} />
+          </div>
+        </div>
+      </div>
+      <div className="flex h-16 shrink-0 items-center justify-center gap-3">
+        <button type="button" onClick={() => go(index - 1)} disabled={index === 0} aria-label="Previous page" className="h-11 w-11 rounded-full border border-white/20 bg-white/[0.08] text-lg hover:bg-primary/20 disabled:opacity-30">‹</button>
+        <span className="min-w-[70px] text-center text-[13px] font-semibold text-white/80">{index + 1} / {doc.pages.length}</span>
+        <button type="button" onClick={() => go(index + 1)} disabled={index === doc.pages.length - 1} aria-label="Next page" className="h-11 w-11 rounded-full border border-white/20 bg-white/[0.08] text-lg hover:bg-primary/20 disabled:opacity-30">›</button>
+        <button type="button" onClick={onClose} className="ml-4 inline-flex h-11 items-center gap-1.5 rounded-full border border-white/20 bg-white/[0.08] px-4 text-[12px] font-semibold hover:bg-white/[0.15]"><X className="h-4 w-4" /> Exit</button>
+      </div>
+      {doc.pages[index].notes ? <p className="pointer-events-none absolute bottom-20 left-1/2 max-w-2xl -translate-x-1/2 rounded-lg bg-black/70 px-4 py-2 text-center text-[12px] text-white/70">{doc.pages[index].notes}</p> : null}
+      <div className="absolute bottom-0 left-0 h-[3px] bg-primary transition-[width] duration-500" style={{ width: `${((index + 1) / doc.pages.length) * 100}%` }} />
+    </div>
+  )
+}
+
+/* ── home: your ebooks and presentations ───────────────────────────── */
+
+function StudioHome() {
+  const navigate = useNavigate()
+  const [docs, setDocs] = useState(readDocs)
+  const create = (kind: StudioKind, sizeId?: string) => {
+    const doc = makeDoc(kind, SIZES[kind].find(size => size.id === sizeId) ?? SIZES[kind][0])
+    saveDoc(doc)
+    navigate(`/studio/${doc.id}`)
+  }
+  return (
+    <main className="min-h-[100dvh] bg-[#0b0c0e] text-foreground">
+      <header className="flex h-14 items-center gap-3 border-b border-white/[0.06] px-4">
+        <button type="button" onClick={() => navigate('/workspace')} aria-label="Back to Spyda" className="flex h-9 w-9 items-center justify-center rounded-lg hover:bg-white/[0.08]"><ArrowLeft className="h-4 w-4" /></button>
+        <h1 className="font-heading text-[15px] font-semibold">Ebooks &amp; presentations</h1>
+      </header>
+      <div className="mx-auto max-w-6xl px-5 py-8">
+        <div className="grid gap-4 md:grid-cols-2">
+          {([['ebook', BookOpen, 'Make an ebook', 'Pages with text, pictures, video and audio. Export as EPUB 3, an interactive web book, PDF or images.', 'from-[#f7f3ea] to-[#e8dcc4]', '#1b1b1b'], ['presentation', Monitor, 'Make a presentation', 'Slides with entrance effects and transitions, video and sound. Present here, or export to PowerPoint, PDF or HTML.', 'from-[#0b1210] to-[#173a2c]', '#ffffff']] as const).map(([kind, Icon, title, copy, gradient, ink]) => (
+            <div key={kind} className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#111214]">
+              <div className={`flex h-36 items-center justify-center bg-gradient-to-br ${gradient}`}><Icon className="h-12 w-12" style={{ color: ink }} /></div>
+              <div className="p-5">
+                <h2 className="font-heading text-lg font-semibold">{title}</h2>
+                <p className="mt-1 text-[13px] leading-6 text-muted-foreground">{copy}</p>
+                <div className="mt-4 flex flex-wrap gap-2">
+                  {SIZES[kind].map((size, index) => (
+                    <button key={size.id} type="button" onClick={() => create(kind, size.id)} className={`h-9 rounded-lg px-3 text-[12px] font-semibold transition-colors ${index === 0 ? 'bg-primary text-primary-foreground' : 'border border-white/[0.1] bg-white/[0.04] hover:bg-white/[0.08]'}`}>{size.name}</button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+        <h2 className="mt-10 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">Your work</h2>
+        {docs.length ? (
+          <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {docs.map(doc => (
+              <div key={doc.id} className="group rounded-xl border border-white/[0.08] bg-[#111214] p-3 transition-colors hover:border-primary/40">
+                <button type="button" onClick={() => navigate(`/studio/${doc.id}`)} className="block w-full text-left">
+                  <span className="flex aspect-video items-center justify-center rounded-lg bg-white/[0.04]">{doc.kind === 'ebook' ? <BookOpen className="h-7 w-7 text-primary" /> : <Monitor className="h-7 w-7 text-primary" />}</span>
+                  <span className="mt-2 block truncate text-[13px] font-semibold">{doc.title}</span>
+                  <span className="text-[11px] text-muted-foreground">{doc.kind === 'ebook' ? 'Ebook' : 'Presentation'} · {doc.pages.length} page{doc.pages.length === 1 ? '' : 's'} · {new Date(doc.updatedAt).toLocaleDateString()}</span>
+                </button>
+                <button type="button" onClick={() => { if (window.confirm(`Delete “${doc.title}”?`)) { deleteDoc(doc.id); setDocs(readDocs()) } }} className="mt-2 inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-red-300"><Trash2 className="h-3 w-3" /> Delete</button>
+              </div>
+            ))}
+          </div>
+        ) : <p className="mt-3 text-[13px] text-muted-foreground">Nothing yet. Pick an ebook or presentation size above to start.</p>}
+      </div>
+    </main>
+  )
+}
+
+/* ── the editor ────────────────────────────────────────────────────── */
+
+type Selection = { page: number; element: string | null }
+
+function StudioEditor({ initial }: { initial: StudioDoc }) {
+  const navigate = useNavigate()
+  const download = useDownload()
+  const [doc, setDoc] = useState(initial)
+  const [selection, setSelection] = useState<Selection>({ page: 0, element: null })
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [presenting, setPresenting] = useState<number | null>(null)
+  const [playKey, setPlayKey] = useState(0)
+  const [importing, setImporting] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [guides, setGuides] = useState<{ v: boolean; h: boolean }>({ v: false, h: false })
+  const [, setTick] = useState(0)
+  const docRef = useRef(doc)
+  docRef.current = doc
+  const history = useRef({ past: [] as StudioDoc[], future: [] as StudioDoc[], key: '', at: 0 })
+  const stageRef = useRef<HTMLDivElement | null>(null)
+  const fileRef = useRef<HTMLInputElement | null>(null)
+  const pendingInsert = useRef<{ type: ElementType | 'background'; replace?: string } | null>(null)
+  const urls = useMediaUrls(doc)
+
+  useEffect(() => { loadFontPreviews() }, [])
+
+  // Autosave.
+  useEffect(() => {
+    const timer = window.setTimeout(() => saveDoc(doc), 500)
+    return () => window.clearTimeout(timer)
+  }, [doc])
+
+  const change = useCallback((update: (current: StudioDoc) => StudioDoc, key = '') => {
+    const current = docRef.current
+    const next = update(current)
+    if (next === current) return
+    const memory = history.current
+    const now = performance.now()
+    if (!(key && key === memory.key && now - memory.at < 900)) {
+      memory.past.push(current)
+      if (memory.past.length > 150) memory.past.shift()
+    }
+    memory.key = key
+    memory.at = now
+    memory.future = []
+    docRef.current = next
+    setDoc(next)
+    setTick(n => n + 1)
+  }, [])
+
+  const undo = useCallback(() => {
+    const previous = history.current.past.pop()
+    if (!previous) return
+    history.current.future.push(docRef.current)
+    history.current.key = ''
+    docRef.current = previous
+    setDoc(previous)
+    setSelection(current => ({ page: Math.min(current.page, previous.pages.length - 1), element: null }))
+  }, [])
+  const redo = useCallback(() => {
+    const following = history.current.future.pop()
+    if (!following) return
+    history.current.past.push(docRef.current)
+    history.current.key = ''
+    docRef.current = following
+    setDoc(following)
+  }, [])
+
+  const pageIndex = clamp(selection.page, 0, doc.pages.length - 1)
+  const page = doc.pages[pageIndex]
+  const selected = page.elements.find(element => element.id === selection.element) ?? null
+
+  const updatePage = (patch: Partial<StudioPage> | ((page: StudioPage) => Partial<StudioPage>), key?: string, index = pageIndex) => change(current => ({
+    ...current,
+    pages: current.pages.map((item, i) => (i === index ? { ...item, ...(typeof patch === 'function' ? patch(item) : patch) } : item)),
+  }), key ?? `page:${index}:${typeof patch === 'function' ? 'fn' : Object.keys(patch).join(',')}`)
+
+  const updateElement = (id: string, patch: Partial<StudioElement> | ((element: StudioElement) => Partial<StudioElement>), key?: string) => updatePage(current => ({
+    elements: current.elements.map(element => (element.id === id ? { ...element, ...(typeof patch === 'function' ? patch(element) : patch) } : element)),
+  }), key ?? `el:${id}:${typeof patch === 'function' ? 'fn' : Object.keys(patch).join(',')}`)
+
+  const updateStyle = (id: string, patch: Partial<StudioElement['style']>) => updateElement(id, element => ({ style: { ...element.style, ...patch } }), `style:${id}:${Object.keys(patch).join(',')}`)
+
+  const addElement = (element: StudioElement) => {
+    // New items cascade instead of landing exactly on top of one another.
+    let placed = element
+    for (let step = 0; step < 12 && page.elements.some(other => Math.abs(other.x - placed.x) < 0.6 && Math.abs(other.y - placed.y) < 0.6); step++) {
+      placed = { ...placed, x: clamp(placed.x + 3, 0, 100 - Math.min(placed.w, 95)), y: clamp(placed.y + 3, 0, 100 - Math.min(placed.h, 95)) }
+    }
+    element = placed
+    updatePage(current => ({ elements: [...current.elements, element] }), `add:${element.id}`)
+    setSelection({ page: pageIndex, element: element.id })
+  }
+
+  const removeSelected = () => {
+    if (!selected) return
+    updatePage(current => ({ elements: current.elements.filter(element => element.id !== selected.id) }))
+    setSelection({ page: pageIndex, element: null })
+  }
+
+  const duplicateSelected = () => {
+    if (!selected) return
+    const copy = { ...structuredClone(selected), id: newStudioId('el'), x: clamp(selected.x + 3, 0, 95), y: clamp(selected.y + 3, 0, 95) }
+    addElement(copy)
+  }
+
+  const reorder = (direction: 1 | -1) => {
+    if (!selected) return
+    updatePage(current => {
+      const list = [...current.elements]
+      const from = list.findIndex(element => element.id === selected.id)
+      const to = clamp(from + direction, 0, list.length - 1)
+      const [moved] = list.splice(from, 1)
+      list.splice(to, 0, moved)
+      return { elements: list }
+    })
+  }
+
+  /* pages */
+  const addPage = () => {
+    const blank = makePage(doc.kind, { background: { ...page.background }, transition: { ...page.transition } })
+    change(current => { const pages = [...current.pages]; pages.splice(pageIndex + 1, 0, blank); return { ...current, pages } })
+    setSelection({ page: pageIndex + 1, element: null })
+  }
+  const duplicatePage = (index: number) => {
+    const copy = structuredClone(doc.pages[index])
+    copy.id = newStudioId('page')
+    copy.elements = copy.elements.map(element => ({ ...element, id: newStudioId('el') }))
+    change(current => { const pages = [...current.pages]; pages.splice(index + 1, 0, copy); return { ...current, pages } })
+    setSelection({ page: index + 1, element: null })
+  }
+  const deletePage = (index: number) => {
+    if (doc.pages.length <= 1) return
+    change(current => ({ ...current, pages: current.pages.filter((_, i) => i !== index) }))
+    setSelection({ page: Math.max(0, index - 1), element: null })
+  }
+  const movePage = (index: number, direction: 1 | -1) => {
+    const to = index + direction
+    if (to < 0 || to >= doc.pages.length) return
+    change(current => { const pages = [...current.pages]; const [moved] = pages.splice(index, 1); pages.splice(to, 0, moved); return { ...current, pages } })
+    setSelection({ page: to, element: null })
+  }
+
+  /* media */
+  const pickFile = (type: ElementType | 'background', replace?: string) => {
+    pendingInsert.current = { type, replace }
+    const accept = type === 'video' ? 'video/*' : type === 'audio' ? 'audio/*' : 'image/*'
+    if (fileRef.current) { fileRef.current.accept = accept; fileRef.current.click() }
+  }
+
+  const onFile = async (file: File) => {
+    const target = pendingInsert.current
+    pendingInsert.current = null
+    if (!target) return
+    setImporting(true)
+    try {
+      const ref = assetIdToRef(await putAsset(file))
+      if (target.type === 'background') { updatePage(current => ({ background: { ...current.background, image: ref } })); return }
+      const url = URL.createObjectURL(file)
+      let aspect = 16 / 9
+      let poster: string | null = null
+      if (target.type === 'image') {
+        aspect = await new Promise<number>(resolve => { const image = new Image(); image.onload = () => resolve(image.naturalWidth / image.naturalHeight); image.onerror = () => resolve(4 / 3); image.src = url })
+      } else if (target.type === 'video') {
+        const still = await videoStill(url)
+        if (still) {
+          poster = assetIdToRef(await putAsset(await (await fetch(still)).blob()))
+          aspect = await new Promise<number>(resolve => { const image = new Image(); image.onload = () => resolve(image.naturalWidth / image.naturalHeight); image.onerror = () => resolve(16 / 9); image.src = still })
+        }
+      }
+      const name = file.name.replace(/\.[a-z0-9]+$/i, '')
+      if (target.replace) {
+        updateElement(target.replace, { src: ref, poster: target.type === 'video' ? poster : null, name })
+        return
+      }
+      const pageAspect = doc.size.width / doc.size.height
+      const w = target.type === 'audio' ? 56 : 60
+      const h = target.type === 'audio' ? clamp((90 / doc.size.height) * 100, 5, 12) : clamp((w / aspect) * pageAspect, 5, 90)
+      addElement(makeElement(target.type as ElementType, { src: ref, poster, name, w, h, x: (100 - w) / 2, y: clamp((100 - h) / 2, 0, 100 - h) }))
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'That file could not be added.')
+    } finally {
+      setImporting(false)
+    }
+  }
+
+  /* dragging and resizing on the stage */
+  const startMove = (event: ReactPointerEvent, element: StudioElement) => {
+    event.stopPropagation()
+    setSelection({ page: pageIndex, element: element.id })
+    const stage = stageRef.current?.getBoundingClientRect()
+    if (!stage) return
+    const x0 = event.clientX, y0 = event.clientY, start = { x: element.x, y: element.y }
+    history.current.key = ''
+    const move = (moveEvent: PointerEvent) => {
+      let x = start.x + ((moveEvent.clientX - x0) / stage.width) * 100
+      let y = start.y + ((moveEvent.clientY - y0) / stage.height) * 100
+      // Snap the element's centre to the page's centre lines.
+      const snapX = Math.abs(x + element.w / 2 - 50) < 1.2, snapY = Math.abs(y + element.h / 2 - 50) < 1.2
+      if (snapX) x = 50 - element.w / 2
+      if (snapY) y = 50 - element.h / 2
+      setGuides({ v: snapX, h: snapY })
+      updateElement(element.id, { x: clamp(x, -element.w + 2, 98), y: clamp(y, -element.h + 2, 98) }, `move:${element.id}`)
+    }
+    const up = () => { setGuides({ v: false, h: false }); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); history.current.key = '' }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
+
+  const startResize = (event: ReactPointerEvent, corner: 'nw' | 'ne' | 'sw' | 'se' | 'n' | 's' | 'e' | 'w') => {
+    event.stopPropagation()
+    event.preventDefault()
+    if (!selected) return
+    const stage = stageRef.current?.getBoundingClientRect()
+    if (!stage) return
+    const x0 = event.clientX, y0 = event.clientY
+    const start = { x: selected.x, y: selected.y, w: selected.w, h: selected.h }
+    const keepRatio = selected.type === 'image' || selected.type === 'video'
+    history.current.key = ''
+    const move = (moveEvent: PointerEvent) => {
+      const dx = ((moveEvent.clientX - x0) / stage.width) * 100, dy = ((moveEvent.clientY - y0) / stage.height) * 100
+      let { x, y, w, h } = start
+      if (corner.includes('e')) w = start.w + dx
+      if (corner.includes('w')) { w = start.w - dx; x = start.x + dx }
+      if (corner.includes('s')) h = start.h + dy
+      if (corner.includes('n')) { h = start.h - dy; y = start.y + dy }
+      if (keepRatio && corner.length === 2) {
+        const ratio = start.h / start.w
+        h = w * ratio
+        if (corner.includes('n')) y = start.y + start.h - h
+      }
+      updateElement(selected.id, { x, y, w: Math.max(2, w), h: Math.max(2, h) }, `resize:${selected.id}`)
+    }
+    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); history.current.key = '' }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
+
+  /* keyboard */
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (presenting != null || editingId) return
+      const target = event.target as HTMLElement | null
+      if (target && (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable || target.getAttribute('role') === 'combobox')) return
+      const mod = event.metaKey || event.ctrlKey
+      if (mod && event.key.toLowerCase() === 'z') { event.preventDefault(); if (event.shiftKey) redo(); else undo(); return }
+      if (mod && event.key.toLowerCase() === 'y') { event.preventDefault(); redo(); return }
+      if (mod && event.key.toLowerCase() === 'd') { event.preventDefault(); duplicateSelected(); return }
+      if (event.key === 'Delete' || event.key === 'Backspace') { if (selected) { event.preventDefault(); removeSelected() } }
+      if (event.key === 'Escape') setSelection(current => ({ ...current, element: null }))
+      if (selected && event.key.startsWith('Arrow')) {
+        event.preventDefault()
+        const step = event.shiftKey ? 2 : 0.25
+        const dx = event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0
+        const dy = event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : 0
+        updateElement(selected.id, { x: selected.x + dx, y: selected.y + dy }, `nudge:${selected.id}`)
+      }
+      if (event.key === 'F5') { event.preventDefault(); setPresenting(pageIndex) }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
+
+  const exportAs = (format: ExportFormat) => {
+    const info = EXPORT_FORMATS.find(item => item.id === format)!
+    const slug = doc.title.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || 'spyda'
+    void download({
+      name: `${slug}.${info.ext}`,
+      kind: 'file',
+      compressible: false,
+      title: `Download as ${info.name}`,
+      produce: report => exportDoc(docRef.current, format, progress => report(progress, 'Building your file…')),
+    })
+  }
+
+  const insertButtons: Array<{ label: string; icon: typeof Type; onClick: () => void }> = [
+    { label: 'Heading', icon: Type, onClick: () => addElement(makeElement('text', { name: 'Heading', text: 'Heading', y: 10, h: 12, style: { ...makeElement('text').style, size: 96, weight: 800, color: page.background.gradient || /^#[0-3]/.test(page.background.color) ? '#FFFFFF' : '#111111' }, animation: { type: 'rise', duration: 0.7, delay: 0 } })) },
+    { label: 'Text', icon: Type, onClick: () => addElement(makeElement('text', { name: 'Paragraph', text: 'Write your text here.', y: 30, h: 20, style: { ...makeElement('text').style, size: 44, weight: 400, lineHeight: 1.5, color: page.background.gradient || /^#[0-3]/.test(page.background.color) ? '#E8EFEC' : '#333333' } })) },
+    { label: 'Picture', icon: ImagePlus, onClick: () => pickFile('image') },
+    { label: 'Video', icon: Clapperboard, onClick: () => pickFile('video') },
+    { label: 'Audio', icon: Mic, onClick: () => pickFile('audio') },
+    { label: 'Shape', icon: Shapes, onClick: () => addElement(makeElement('shape')) },
+  ]
+
+  const canUndo = history.current.past.length > 0
+  const canRedo = history.current.future.length > 0
+
+  return (
+    <main className="spyda-editor flex h-[100dvh] flex-col overflow-hidden bg-[#0b0c0e] text-foreground">
+      <input ref={fileRef} type="file" className="hidden" onChange={event => { const file = event.target.files?.[0]; if (file) void onFile(file); event.target.value = '' }} />
+
+      {/* Top bar */}
+      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-white/[0.06] bg-[#111214] px-2">
+        <button type="button" onClick={() => navigate('/studio')} aria-label="All ebooks and presentations" title="All ebooks and presentations" className="flex h-8 w-8 items-center justify-center rounded-md hover:bg-white/[0.08]"><img src="/assets/spyda-logo.png" alt="" className="h-5 w-5 object-contain" /></button>
+        <span className="inline-flex h-6 items-center gap-1 rounded-md bg-primary/15 px-2 text-[10px] font-semibold uppercase tracking-wide text-primary">{doc.kind === 'ebook' ? <BookOpen className="h-3 w-3" /> : <Monitor className="h-3 w-3" />}{doc.kind === 'ebook' ? 'Ebook' : 'Presentation'}</span>
+        <input value={doc.title} onChange={event => change(current => ({ ...current, title: event.target.value }), 'title')} aria-label="Title" className="h-8 w-56 rounded-md bg-transparent px-2 text-[13px] font-semibold outline-none hover:bg-white/[0.05] focus:bg-white/[0.06]" />
+        <div className="ml-1 flex items-center gap-0.5">
+          <button type="button" onClick={undo} disabled={!canUndo} title="Undo (Ctrl+Z)" aria-label="Undo" className="flex h-8 w-8 items-center justify-center rounded-md hover:bg-white/[0.08] disabled:opacity-30"><Undo2 className="h-4 w-4" /></button>
+          <button type="button" onClick={redo} disabled={!canRedo} title="Redo (Ctrl+Shift+Z)" aria-label="Redo" className="flex h-8 w-8 items-center justify-center rounded-md hover:bg-white/[0.08] disabled:opacity-30"><Redo2 className="h-4 w-4" /></button>
+        </div>
+        <SpydaSelect ariaLabel="Page size" value={doc.size.id} onChange={id => { const size = [...SIZES.ebook, ...SIZES.presentation].find(item => item.id === id); if (size) change(current => ({ ...current, size })) }} options={[...SIZES[doc.kind], ...SIZES[doc.kind === 'ebook' ? 'presentation' : 'ebook']].map(size => ({ value: size.id, label: `${size.name} · ${size.width} × ${size.height}` }))} menuWidth={240} className="hidden h-8 rounded-md bg-white/[0.06] px-2.5 text-[11px] hover:bg-white/[0.1] md:inline-flex" />
+        <div className="ml-auto flex items-center gap-1.5">
+          <button type="button" onClick={() => setPresenting(pageIndex)} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-white/[0.1] px-3 text-[11px] font-semibold hover:bg-white/[0.08]" title="Present from this page (F5)"><Play className="h-3.5 w-3.5" /> {doc.kind === 'ebook' ? 'Read' : 'Present'}</button>
+          <SpydaSelect
+            ariaLabel="Download format"
+            value={'' as string}
+            placeholder="Download"
+            onChange={value => exportAs(value as ExportFormat)}
+            options={EXPORT_FORMATS.map(format => ({ value: format.id as string, label: format.name, hint: format.ext.toUpperCase() }))}
+            menuWidth={290}
+            className="h-8 rounded-md bg-primary px-3 text-[11px] font-semibold text-primary-foreground hover:bg-primary/90 [&_span]:text-primary-foreground"
+          />
+          <button type="button" onClick={() => { saveDoc(docRef.current); navigate('/workspace') }} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-white/[0.1] px-3 text-[11px] font-semibold hover:bg-white/[0.08]"><LogOut className="h-3.5 w-3.5" /> Done</button>
+        </div>
+      </header>
+
+      <div className="flex min-h-0 flex-1">
+        {/* Pages */}
+        <aside className="flex w-[190px] shrink-0 flex-col border-r border-white/[0.06] bg-[#111214]">
+          <div className="flex items-center justify-between px-3 py-2.5"><span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">{doc.kind === 'ebook' ? 'Pages' : 'Slides'} · {doc.pages.length}</span><button type="button" onClick={addPage} title="Add a page after this one" aria-label="Add page" className="flex h-7 w-7 items-center justify-center rounded-md bg-primary/15 text-primary hover:bg-primary/25"><Plus className="h-4 w-4" /></button></div>
+          <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto px-3 pb-3">
+            {doc.pages.map((item, index) => (
+              <div key={item.id} className="group">
+                <button type="button" onClick={() => setSelection({ page: index, element: null })} className={`relative block w-full overflow-hidden rounded-md ring-2 transition-shadow ${index === pageIndex ? 'ring-primary' : 'ring-white/[0.08] hover:ring-white/25'}`} style={{ aspectRatio: `${doc.size.width} / ${doc.size.height}` }}>
+                  <PageView doc={doc} page={item} urls={urls} mode="thumb" />
+                  <span className="absolute bottom-1 left-1 rounded bg-black/70 px-1.5 font-mono text-[9px] text-white">{index + 1}</span>
+                  {item.transition.type !== 'none' ? <span className="absolute right-1 top-1 rounded bg-black/70 px-1 text-[8px] text-primary">{TRANSITIONS.find(t => t.id === item.transition.type)?.name}</span> : null}
+                </button>
+                <div className="mt-1 hidden gap-1 group-hover:flex">
+                  <button type="button" onClick={() => movePage(index, -1)} disabled={index === 0} aria-label="Move page up" className="flex h-6 flex-1 items-center justify-center rounded border border-white/[0.08] bg-white/[0.04] disabled:opacity-30"><ArrowUp className="h-3 w-3" /></button>
+                  <button type="button" onClick={() => movePage(index, 1)} disabled={index === doc.pages.length - 1} aria-label="Move page down" className="flex h-6 flex-1 items-center justify-center rounded border border-white/[0.08] bg-white/[0.04] disabled:opacity-30"><ArrowDown className="h-3 w-3" /></button>
+                  <button type="button" onClick={() => duplicatePage(index)} aria-label="Duplicate page" className="flex h-6 flex-1 items-center justify-center rounded border border-white/[0.08] bg-white/[0.04]"><Copy className="h-3 w-3" /></button>
+                  <button type="button" onClick={() => deletePage(index)} disabled={doc.pages.length <= 1} aria-label="Delete page" className="flex h-6 flex-1 items-center justify-center rounded border border-white/[0.08] bg-white/[0.04] hover:bg-red-500/20 disabled:opacity-30"><Trash2 className="h-3 w-3" /></button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </aside>
+
+        {/* Stage */}
+        <section className="flex min-w-0 flex-1 flex-col">
+          <div className="flex h-12 shrink-0 items-center gap-1.5 overflow-x-auto border-b border-white/[0.06] bg-[#0f1012] px-3">
+            {insertButtons.map(button => (
+              <button key={button.label} type="button" onClick={button.onClick} className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-white/[0.08] bg-white/[0.04] px-3 text-[11px] font-semibold hover:border-primary/40 hover:bg-primary/10"><button.icon className="h-3.5 w-3.5 text-primary" /> {button.label}</button>
+            ))}
+            <span className="mx-1 h-5 w-px shrink-0 bg-white/10" />
+            <button type="button" onClick={() => { setPlayKey(key => key + 1) }} className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-3 text-[11px] font-semibold text-muted-foreground hover:bg-white/[0.06] hover:text-foreground" title="Play this page's effects"><Sparkles className="h-3.5 w-3.5" /> Preview effects</button>
+            {importing ? <span className="ml-auto inline-flex shrink-0 items-center gap-1.5 text-[11px] text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Adding…</span> : null}
+          </div>
+          <div className="relative flex min-h-0 flex-1 items-center justify-center bg-[#16171a] p-6" onPointerDown={() => { setSelection(current => ({ ...current, element: null })); setEditingId(null) }}>
+            <div ref={stageRef} className="relative shadow-[0_20px_60px_rgba(0,0,0,0.5)]" style={{ aspectRatio: `${doc.size.width} / ${doc.size.height}`, width: `min(100%, calc((100dvh - 190px) * ${doc.size.width} / ${doc.size.height}))` }} onPointerDown={event => event.stopPropagation()}>
+              <PageView
+                doc={doc}
+                page={page}
+                urls={urls}
+                mode="edit"
+                play={playKey > 0}
+                playKey={playKey}
+                selectedId={selection.element}
+                editingId={editingId}
+                onElementPointerDown={startMove}
+                onElementDoubleClick={element => { if (element.type === 'text') setEditingId(element.id) }}
+                onTextCommit={(element, text) => { setEditingId(null); if (text !== element.text) updateElement(element.id, { text }) }}
+              >
+                {guides.v ? <div className="pointer-events-none absolute inset-y-0 left-1/2 w-px bg-[#ff4fd8]" /> : null}
+                {guides.h ? <div className="pointer-events-none absolute inset-x-0 top-1/2 h-px bg-[#ff4fd8]" /> : null}
+              </PageView>
+              {selected && !editingId ? (
+                <div className="pointer-events-none absolute" style={{ left: `${selected.x}%`, top: `${selected.y}%`, width: `${selected.w}%`, height: `${selected.h}%`, transform: selected.rotation ? `rotate(${selected.rotation}deg)` : undefined }}>
+                  {(['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] as const).map(corner => (
+                    <span
+                      key={corner}
+                      onPointerDown={event => startResize(event, corner)}
+                      className="pointer-events-auto absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-sm border border-[#0b1210] bg-[#9dfab0]"
+                      style={{ left: corner.includes('w') ? '0%' : corner.includes('e') ? '100%' : '50%', top: corner.includes('n') ? '0%' : corner.includes('s') ? '100%' : '50%', cursor: `${corner}-resize` }}
+                    />
+                  ))}
+                </div>
+              ) : null}
+            </div>
+            {notice ? <div role="status" className="absolute inset-x-4 top-3 mx-auto flex max-w-lg items-center gap-2 rounded-lg border border-white/[0.1] bg-[#17181b] px-3 py-1.5 text-[11px] text-muted-foreground"><span className="flex-1">{notice}</span><button type="button" onClick={() => setNotice(null)} aria-label="Dismiss"><X className="h-3 w-3" /></button></div> : null}
+          </div>
+        </section>
+
+        {/* Inspector */}
+        <aside className="w-[300px] shrink-0 overflow-y-auto border-l border-white/[0.06] bg-[#111214]">
+          {selected ? (
+            <>
+              <div className="flex items-center gap-2 border-b border-white/[0.06] px-3 py-3">
+                <span className="text-[12px] font-semibold capitalize">{selected.type === 'shape' ? 'Shape' : selected.type}</span>
+                <input value={selected.name} onChange={event => updateElement(selected.id, { name: event.target.value })} aria-label="Element name" className="h-7 min-w-0 flex-1 rounded-md bg-white/[0.05] px-2 text-[11px] outline-none" />
+              </div>
+
+              {selected.type === 'text' ? (
+                <Section title="Text">
+                  <textarea value={selected.text} onChange={event => updateElement(selected.id, { text: event.target.value })} rows={4} aria-label="Text" className="w-full resize-y rounded-md bg-white/[0.05] px-2 py-1.5 text-[12px] outline-none focus:ring-1 focus:ring-primary/60" />
+                  <div className="grid grid-cols-[1fr_104px] gap-1.5">
+                    <SpydaSelect ariaLabel="Font" onOpen={loadFontPreviews} value={selected.style.font} onChange={font => updateStyle(selected.id, { font })} options={FONT_OPTIONS} menuWidth={220} className="flex h-8 rounded-md bg-white/[0.05] px-2 text-[11px] hover:bg-white/[0.08]" />
+                    <SpydaSelect ariaLabel="Weight" value={selected.style.weight} onChange={weight => updateStyle(selected.id, { weight })} options={WEIGHTS} className="flex h-8 rounded-md bg-white/[0.05] px-2 text-[11px] hover:bg-white/[0.08]" />
+                  </div>
+                  <Slider label="Size" value={selected.style.size} min={10} max={300} step={1} onChange={size => updateStyle(selected.id, { size })} format={value => `${Math.round(value)}`} />
+                  <ColorField label="Colour" value={selected.style.color} onChange={color => updateStyle(selected.id, { color })} />
+                  <div className="flex gap-1.5">
+                    <Toggle label="Bold" active={selected.style.weight >= 600} onClick={() => updateStyle(selected.id, { weight: selected.style.weight >= 600 ? 400 : 700 })}><b>B</b></Toggle>
+                    <Toggle label="Italic" active={selected.style.italic} onClick={() => updateStyle(selected.id, { italic: !selected.style.italic })}><i className="font-serif">I</i></Toggle>
+                    <Toggle label="Underline" active={selected.style.underline} onClick={() => updateStyle(selected.id, { underline: !selected.style.underline })}><u>U</u></Toggle>
+                  </div>
+                  <div className="flex gap-1.5">
+                    {(['left', 'center', 'right', 'justify'] as const).map(align => <Toggle key={align} label={`Align ${align}`} active={selected.style.align === align} onClick={() => updateStyle(selected.id, { align })}><span className="capitalize">{align === 'justify' ? 'Just' : align}</span></Toggle>)}
+                  </div>
+                  <div className="flex gap-1.5">
+                    {(['top', 'middle', 'bottom'] as const).map(valign => <Toggle key={valign} label={`Text at ${valign}`} active={selected.style.valign === valign} onClick={() => updateStyle(selected.id, { valign })}><span className="capitalize">{valign}</span></Toggle>)}
+                  </div>
+                  <Slider label="Line spacing" value={selected.style.lineHeight} min={0.8} max={3} step={0.05} reset={1.3} onChange={lineHeight => updateStyle(selected.id, { lineHeight })} format={value => `${value.toFixed(2)}×`} />
+                  <Slider label="Letters" value={selected.style.letterSpacing} min={-5} max={40} step={0.5} reset={0} onChange={letterSpacing => updateStyle(selected.id, { letterSpacing })} />
+                  <ColorField label="Box fill" value={selected.style.fill} onChange={fill => updateStyle(selected.id, { fill })} allowNone />
+                  <Slider label="Padding" value={selected.style.padding} min={0} max={120} step={1} reset={0} onChange={padding => updateStyle(selected.id, { padding })} />
+                </Section>
+              ) : null}
+
+              {selected.type === 'image' || selected.type === 'video' || selected.type === 'audio' ? (
+                <Section title={selected.type === 'image' ? 'Picture' : selected.type === 'video' ? 'Video' : 'Audio'}>
+                  <button type="button" onClick={() => pickFile(selected.type, selected.id)} className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-md border border-white/[0.08] bg-white/[0.04] text-[11px] font-semibold hover:bg-white/[0.08]"><Upload className="h-3.5 w-3.5" /> Replace {selected.type === 'image' ? 'picture' : selected.type}</button>
+                  {selected.type !== 'audio' ? (
+                    <div className="flex gap-1.5">
+                      <Toggle label="Fill the box" active={selected.style.fit === 'cover'} onClick={() => updateStyle(selected.id, { fit: 'cover' })}>Fill</Toggle>
+                      <Toggle label="Fit inside the box" active={selected.style.fit === 'contain'} onClick={() => updateStyle(selected.id, { fit: 'contain' })}>Fit</Toggle>
+                    </div>
+                  ) : null}
+                  {selected.type !== 'image' ? (
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <Toggle label="Play automatically when the page opens" active={selected.media.autoplay} onClick={() => updateElement(selected.id, { media: { ...selected.media, autoplay: !selected.media.autoplay } })}>Autoplay</Toggle>
+                      <Toggle label="Loop" active={selected.media.loop} onClick={() => updateElement(selected.id, { media: { ...selected.media, loop: !selected.media.loop } })}>Loop</Toggle>
+                      {selected.type === 'video' ? <Toggle label="Muted" active={selected.media.muted} onClick={() => updateElement(selected.id, { media: { ...selected.media, muted: !selected.media.muted } })}>Muted</Toggle> : null}
+                      <Toggle label="Show player controls" active={selected.media.controls} onClick={() => updateElement(selected.id, { media: { ...selected.media, controls: !selected.media.controls } })}>Controls</Toggle>
+                    </div>
+                  ) : null}
+                  {selected.type === 'audio' ? <ColorField label="Player colour" value={selected.style.fill} onChange={fill => updateStyle(selected.id, { fill })} allowNone /> : null}
+                  {selected.type === 'video' && selected.media.autoplay && !selected.media.muted ? <p className="text-[10px] leading-4 text-muted-foreground">Browsers only autoplay sound after a click; in present mode, moving to this page counts.</p> : null}
+                </Section>
+              ) : null}
+
+              {selected.type === 'shape' ? (
+                <Section title="Shape">
+                  <div className="flex gap-1.5">
+                    {(['rect', 'ellipse', 'line'] as const).map(shape => <Toggle key={shape} label={shape} active={selected.shape === shape} onClick={() => updateElement(selected.id, { shape })}><span className="capitalize">{shape === 'rect' ? 'Box' : shape === 'ellipse' ? 'Circle' : 'Line'}</span></Toggle>)}
+                  </div>
+                  <ColorField label="Fill" value={selected.style.fill} onChange={fill => updateStyle(selected.id, { fill })} allowNone />
+                </Section>
+              ) : null}
+
+              <Section title="Look">
+                <Slider label="Opacity" value={selected.opacity} min={0} max={1} step={0.01} reset={1} onChange={opacity => updateElement(selected.id, { opacity })} format={value => `${Math.round(value * 100)}%`} />
+                <Slider label="Rotate" value={selected.rotation} min={-180} max={180} step={1} reset={0} onChange={rotation => updateElement(selected.id, { rotation })} format={value => `${Math.round(value)}°`} />
+                <Slider label="Corners" value={selected.style.radius} min={0} max={200} step={1} reset={0} onChange={radius => updateStyle(selected.id, { radius })} />
+                <Slider label="Border" value={selected.style.borderWidth} min={0} max={30} step={1} reset={0} onChange={borderWidth => updateStyle(selected.id, { borderWidth })} />
+                {selected.style.borderWidth ? <ColorField label="Border colour" value={selected.style.borderColor} onChange={borderColor => updateStyle(selected.id, { borderColor })} /> : null}
+                <div className="flex gap-1.5"><Toggle label="Drop shadow" active={selected.style.shadow} onClick={() => updateStyle(selected.id, { shadow: !selected.style.shadow })}>Shadow</Toggle></div>
+              </Section>
+
+              <Section title="Entrance effect" action={<button type="button" onClick={() => setPlayKey(key => key + 1)} className="text-[10px] font-semibold text-primary hover:underline">Preview</button>}>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {EFFECTS.map(effect => (
+                    <button key={effect.id} type="button" onClick={() => { updateElement(selected.id, { animation: { ...selected.animation, type: effect.id as EffectId } }); setPlayKey(key => key + 1) }} className={`h-8 rounded-md border px-1 text-[10px] font-medium transition-colors ${selected.animation.type === effect.id ? 'border-primary/50 bg-primary/15 text-primary' : 'border-white/[0.08] bg-white/[0.04] hover:border-white/20'}`}>{effect.name}</button>
+                  ))}
+                </div>
+                {selected.animation.type !== 'none' ? (
+                  <>
+                    <Slider label="Duration" value={selected.animation.duration} min={0.2} max={3} step={0.05} reset={0.7} onChange={duration => updateElement(selected.id, { animation: { ...selected.animation, duration } }, `anim:${selected.id}`)} format={value => `${value.toFixed(2)}s`} />
+                    <Slider label="Delay" value={selected.animation.delay} min={0} max={5} step={0.05} reset={0} onChange={delay => updateElement(selected.id, { animation: { ...selected.animation, delay } }, `anim:${selected.id}`)} format={value => `${value.toFixed(2)}s`} />
+                  </>
+                ) : null}
+              </Section>
+
+              <Section title="Arrange">
+                <div className="grid grid-cols-4 gap-1.5">
+                  <button type="button" onClick={() => reorder(1)} title="Bring forward" aria-label="Bring forward" className="flex h-8 items-center justify-center rounded-md border border-white/[0.08] bg-white/[0.04] hover:bg-white/[0.08]"><ArrowUp className="h-3.5 w-3.5" /></button>
+                  <button type="button" onClick={() => reorder(-1)} title="Send backward" aria-label="Send backward" className="flex h-8 items-center justify-center rounded-md border border-white/[0.08] bg-white/[0.04] hover:bg-white/[0.08]"><ArrowDown className="h-3.5 w-3.5" /></button>
+                  <button type="button" onClick={duplicateSelected} title="Duplicate (Ctrl+D)" aria-label="Duplicate" className="flex h-8 items-center justify-center rounded-md border border-white/[0.08] bg-white/[0.04] hover:bg-white/[0.08]"><Copy className="h-3.5 w-3.5" /></button>
+                  <button type="button" onClick={removeSelected} title="Delete (Del)" aria-label="Delete" className="flex h-8 items-center justify-center rounded-md border border-white/[0.08] bg-white/[0.04] hover:bg-red-500/20"><Trash2 className="h-3.5 w-3.5" /></button>
+                </div>
+              </Section>
+            </>
+          ) : (
+            <>
+              <div className="border-b border-white/[0.06] px-3 py-3"><p className="text-[12px] font-semibold">{doc.kind === 'ebook' ? 'Page' : 'Slide'} {pageIndex + 1}</p><p className="text-[10px] text-muted-foreground">Select an element to edit it, or set this page&apos;s background and transition.</p></div>
+              <Section title="Background">
+                <ColorField label="Colour" value={page.background.color} onChange={color => updatePage(current => ({ background: { ...current.background, color } }), 'bg:color')} />
+                <div className="flex gap-1.5">
+                  <Toggle label="Gradient" active={Boolean(page.background.gradient)} onClick={() => updatePage(current => ({ background: { ...current.background, gradient: current.background.gradient ? null : { from: current.background.color, to: '#9DFAB0', angle: 135 } } }))}>Gradient</Toggle>
+                  <Toggle label="Background picture" active={Boolean(page.background.image)} onClick={() => (page.background.image ? updatePage(current => ({ background: { ...current.background, image: null } })) : pickFile('background'))}>{page.background.image ? 'Remove picture' : 'Picture'}</Toggle>
+                </div>
+                {page.background.gradient ? (
+                  <>
+                    <ColorField label="From" value={page.background.gradient.from} onChange={from => updatePage(current => ({ background: { ...current.background, gradient: { ...current.background.gradient!, from } } }), 'bg:from')} />
+                    <ColorField label="To" value={page.background.gradient.to} onChange={to => updatePage(current => ({ background: { ...current.background, gradient: { ...current.background.gradient!, to } } }), 'bg:to')} />
+                    <Slider label="Angle" value={page.background.gradient.angle} min={0} max={360} step={1} onChange={angle => updatePage(current => ({ background: { ...current.background, gradient: { ...current.background.gradient!, angle } } }), 'bg:angle')} format={value => `${value}°`} />
+                  </>
+                ) : null}
+                {page.background.image ? <Slider label="Darken" value={page.background.dim} min={0} max={0.8} step={0.01} reset={0} onChange={dim => updatePage(current => ({ background: { ...current.background, dim } }), 'bg:dim')} format={value => `${Math.round(value * 100)}%`} /> : null}
+                <button type="button" onClick={() => change(current => ({ ...current, pages: current.pages.map(item => ({ ...item, background: { ...page.background } })) }))} className="h-8 w-full rounded-md border border-white/[0.08] bg-white/[0.04] text-[11px] font-semibold hover:bg-white/[0.08]">Use this background on every page</button>
+              </Section>
+              <Section title="Transition" action={<button type="button" onClick={() => setPresenting(Math.max(0, pageIndex - 1))} className="text-[10px] font-semibold text-primary hover:underline" disabled={pageIndex === 0}>Preview</button>}>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {TRANSITIONS.map(transition => (
+                    <button key={transition.id} type="button" onClick={() => updatePage(current => ({ transition: { ...current.transition, type: transition.id as TransitionId } }))} className={`h-8 rounded-md border px-1 text-[10px] font-medium transition-colors ${page.transition.type === transition.id ? 'border-primary/50 bg-primary/15 text-primary' : 'border-white/[0.08] bg-white/[0.04] hover:border-white/20'}`}>{transition.name}</button>
+                  ))}
+                </div>
+                {page.transition.type !== 'none' ? <Slider label="Duration" value={page.transition.duration} min={0.2} max={2.5} step={0.05} reset={0.7} onChange={duration => updatePage(current => ({ transition: { ...current.transition, duration } }), 'transition')} format={value => `${value.toFixed(2)}s`} /> : null}
+                <button type="button" onClick={() => change(current => ({ ...current, pages: current.pages.map(item => ({ ...item, transition: { ...page.transition } })) }))} className="h-8 w-full rounded-md border border-white/[0.08] bg-white/[0.04] text-[11px] font-semibold hover:bg-white/[0.08]">Use on every page</button>
+                <p className="text-[10px] leading-4 text-muted-foreground">How this page arrives in present mode, the web book and the HTML export.</p>
+              </Section>
+              <Section title={doc.kind === 'ebook' ? 'Notes' : 'Speaker notes'}>
+                <textarea value={page.notes} onChange={event => updatePage({ notes: event.target.value }, 'notes')} rows={4} placeholder={doc.kind === 'ebook' ? 'Private notes for this page' : 'What to say on this slide (shown in present mode and exported to PowerPoint)'} className="w-full resize-y rounded-md bg-white/[0.05] px-2 py-1.5 text-[12px] outline-none focus:ring-1 focus:ring-primary/60" />
+              </Section>
+              <Section title="Download">
+                {EXPORT_FORMATS.map(format => (
+                  <button key={format.id} type="button" onClick={() => exportAs(format.id)} className="flex w-full items-start gap-2 rounded-lg border border-white/[0.08] bg-white/[0.03] p-2.5 text-left hover:border-primary/40">
+                    <Download className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
+                    <span><span className="block text-[11px] font-semibold">{format.name}</span><span className="block text-[10px] leading-4 text-muted-foreground">{format.detail}</span></span>
+                  </button>
+                ))}
+              </Section>
+            </>
+          )}
+        </aside>
+      </div>
+      {presenting != null ? <Presenter doc={doc} urls={urls} start={presenting} onClose={() => setPresenting(null)} /> : null}
+    </main>
+  )
+}
+
+export default function Studio() {
+  const { docId } = useParams<{ docId: string }>()
+  const navigate = useNavigate()
+  const doc = useMemo(() => (docId ? readDoc(docId) : null), [docId])
+  useEffect(() => { if (docId && !doc) navigate('/studio', { replace: true }) }, [doc, docId, navigate])
+  return (
+    <>
+      <style>{STUDIO_CSS}</style>
+      {doc ? <StudioEditor key={doc.id} initial={doc} /> : <StudioHome />}
+    </>
+  )
+}
+

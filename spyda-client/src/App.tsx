@@ -45,6 +45,7 @@ function KeyedEditor() {
   return <Editor key={projectId} />
 }
 const VideoEditor = lazyRoute(() => import('./pages/VideoEditor'))
+const Studio = lazyRoute(() => import('./pages/Studio'))
 
 const SPLASH_SEEN_KEY = 'spyda.splashSeen'
 
@@ -151,6 +152,17 @@ function App() {
               </WorkspaceErrorBoundary>
             </ProtectedRoute>
           } />
+          {['/studio', '/studio/:docId'].map(path => (
+            <Route key={path} path={path} element={
+              <ProtectedRoute>
+                <WorkspaceErrorBoundary>
+                  <Suspense fallback={<SpydaSplash message="Opening Studio" />}>
+                    <Studio />
+                  </Suspense>
+                </WorkspaceErrorBoundary>
+              </ProtectedRoute>
+            } />
+          ))}
           <Route path="/video" element={
             <ProtectedRoute>
               <WorkspaceErrorBoundary>

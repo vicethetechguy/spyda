@@ -327,6 +327,7 @@ export default function Workspace() {
           taskBadge={(welcomeClaim?.status === 'pending' || welcomeClaim?.status === 'approved' ? 0 : 3) + communityTaskBadge || undefined}
           onSelect={(id) => {
             if (id === 'video') { navigate('/video'); return }
+            if (id === 'studio') { navigate('/studio'); return }
             setActiveId(id)
             if (window.innerWidth < 1024) setSidebarOpen(false)
           }}
