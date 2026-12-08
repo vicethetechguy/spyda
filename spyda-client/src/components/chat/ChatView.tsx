@@ -289,6 +289,8 @@ function Composer({
                 type="button"
                 role="radio"
                 aria-checked={mode === item.id}
+                aria-label={item.label}
+                title={item.id === 'motion' ? 'Motion: animate your design with Claude' : `${item.label}: make a design`}
                 onClick={() => onModeChange(item.id)}
                 className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-colors ${
                   mode === item.id ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'

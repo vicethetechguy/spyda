@@ -4,6 +4,7 @@ import {
   ArrowDown, ArrowLeft, ArrowUp, BookOpen, Clapperboard, Copy, Download, ImagePlus, Loader2, LogOut, Mic, Monitor, Play, Plus, Redo2, Shapes, Sparkles, Trash2, Type, Undo2, Upload, X,
 } from '../components/ui/icons'
 import SpydaSelect from '../components/ui/SpydaSelect'
+import ZoomViewport from '../components/ui/ZoomViewport'
 import { useDownload } from '../components/DownloadProvider'
 import { putAsset, resolveAssetRef, assetIdToRef } from '../lib/asset-store'
 import { loadFontPreviews, previewFamily } from '../lib/fonts'
@@ -14,6 +15,7 @@ import {
 import { STUDIO_CSS, animationStyle, elementBoxStyle, elementContentStyle, pageBackgroundStyle } from '../lib/studio/style'
 import { EXPORT_FORMATS, exportDoc, type ExportFormat } from '../lib/studio/export'
 import { videoStill } from '../lib/studio/render'
+import { STUDIO_TEMPLATES } from '../lib/studio/templates'
 
 /**
  * Spyda Studio: an ebook maker and a presentation maker in one. Pages hold
@@ -239,9 +241,64 @@ function Presenter({ doc, urls, start, onClose }: { doc: StudioDoc; urls: Map<st
 
 /* ── home: your ebooks and presentations ───────────────────────────── */
 
+function TemplateGallery({ onUse }: { onUse: (id: string) => void }) {
+  const [filter, setFilter] = useState<'all' | StudioKind>('all')
+  // Built once for the previews; using a template builds a fresh copy.
+  const previews = useMemo(() => STUDIO_TEMPLATES.map(template => ({ template, doc: template.build() })), [])
+  const empty = useMemo(() => new Map<string, string>(), [])
+  return (
+    <section className="mt-10">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="font-heading text-lg font-semibold">Start from a template</h2>
+          <p className="text-[12px] text-muted-foreground">Every page is ready: swap in your words, pictures and video.</p>
+        </div>
+        <div className="flex gap-1.5">
+          {(['all', 'ebook', 'presentation'] as const).map(value => (
+            <button key={value} type="button" onClick={() => setFilter(value)} aria-pressed={filter === value} className={`h-8 rounded-lg border px-3 text-[12px] font-semibold transition-colors ${filter === value ? 'border-primary/50 bg-primary/15 text-primary' : 'border-white/[0.08] bg-white/[0.04] text-muted-foreground hover:text-foreground'}`}>{value === 'all' ? 'All' : value === 'ebook' ? 'Ebooks' : 'Presentations'}</button>
+          ))}
+        </div>
+      </div>
+      <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {previews.filter(({ template }) => filter === 'all' || template.kind === filter).map(({ template, doc }) => (
+          <button key={template.id} type="button" onClick={() => onUse(template.id)} className="group overflow-hidden rounded-2xl border border-white/[0.08] bg-[#111214] text-left transition-all hover:-translate-y-0.5 hover:border-primary/40">
+            <span className="flex h-44 items-center justify-center gap-2 overflow-hidden bg-[#0c0d0f] p-3">
+              {doc.pages.slice(0, doc.size.width / doc.size.height < 0.8 ? 3 : 2).map((pageItem, index) => {
+                const ratio = doc.size.width / doc.size.height
+                // Every preview keeps its true shape: tall pages by height, square and wide ones by width.
+                const style = ratio < 0.8 ? { height: '100%' } : ratio <= 1.1 ? { height: '62%' } : { width: '46%' }
+                return (
+                <span key={pageItem.id} className={`block flex-none overflow-hidden rounded-md shadow-[0_8px_24px_rgba(0,0,0,0.45)] ring-1 ring-white/10 ${index ? 'hidden sm:block' : ''}`} style={{ aspectRatio: `${doc.size.width} / ${doc.size.height}`, ...style }}>
+                  <PageView doc={doc} page={pageItem} urls={empty} mode="thumb" />
+                </span>
+                )
+              })}
+            </span>
+            <span className="block p-3.5">
+              <span className="flex items-center gap-2">
+                <span className="text-[13px] font-semibold">{template.name}</span>
+                <span className="rounded bg-white/[0.06] px-1.5 py-0.5 text-[9px] font-semibold uppercase text-muted-foreground">{template.kind === 'ebook' ? 'Ebook' : 'Slides'} · {doc.pages.length}</span>
+              </span>
+              <span className="mt-1 block text-[11px] leading-4 text-muted-foreground">{template.description}</span>
+              <span className="mt-2.5 inline-flex h-7 items-center rounded-md bg-primary/15 px-2.5 text-[11px] font-semibold text-primary opacity-0 transition-opacity group-hover:opacity-100">Use this template</span>
+            </span>
+          </button>
+        ))}
+      </div>
+    </section>
+  )
+}
+
 function StudioHome() {
   const navigate = useNavigate()
   const [docs, setDocs] = useState(readDocs)
+  const applyTemplate = (id: string) => {
+    const template = STUDIO_TEMPLATES.find(item => item.id === id)
+    if (!template) return
+    const doc = template.build()
+    saveDoc(doc)
+    navigate(`/studio/${doc.id}`)
+  }
   const create = (kind: StudioKind, sizeId?: string) => {
     const doc = makeDoc(kind, SIZES[kind].find(size => size.id === sizeId) ?? SIZES[kind][0])
     saveDoc(doc)
@@ -270,6 +327,7 @@ function StudioHome() {
             </div>
           ))}
         </div>
+        <TemplateGallery onUse={applyTemplate} />
         <h2 className="mt-10 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">Your work</h2>
         {docs.length ? (
           <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -639,8 +697,12 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
             <button type="button" onClick={() => { setPlayKey(key => key + 1) }} className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-3 text-[11px] font-semibold text-muted-foreground hover:bg-white/[0.06] hover:text-foreground" title="Play this page's effects"><Sparkles className="h-3.5 w-3.5" /> Preview effects</button>
             {importing ? <span className="ml-auto inline-flex shrink-0 items-center gap-1.5 text-[11px] text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Adding…</span> : null}
           </div>
-          <div className="relative flex min-h-0 flex-1 items-center justify-center bg-[#16171a] p-6" onPointerDown={() => { setSelection(current => ({ ...current, element: null })); setEditingId(null) }}>
-            <div ref={stageRef} className="relative shadow-[0_20px_60px_rgba(0,0,0,0.5)]" style={{ aspectRatio: `${doc.size.width} / ${doc.size.height}`, width: `min(100%, calc((100dvh - 190px) * ${doc.size.width} / ${doc.size.height}))` }} onPointerDown={event => event.stopPropagation()}>
+          <div className="relative flex min-h-0 flex-1 flex-col bg-[#16171a]" onPointerDown={() => { setSelection(current => ({ ...current, element: null })); setEditingId(null) }}>
+            <ZoomViewport className="flex-1" aspect={doc.size.width / doc.size.height} overlay={<>
+            {notice ? <div role="status" className="absolute inset-x-4 top-3 mx-auto flex max-w-lg items-center gap-2 rounded-lg border border-white/[0.1] bg-[#17181b] px-3 py-1.5 text-[11px] text-muted-foreground"><span className="flex-1">{notice}</span><button type="button" onClick={() => setNotice(null)} aria-label="Dismiss"><X className="h-3 w-3" /></button></div> : null}
+            </>}>
+              {() => (
+            <div ref={stageRef} className="relative h-full w-full shadow-[0_20px_60px_rgba(0,0,0,0.5)]" onPointerDown={event => event.stopPropagation()}>
               <PageView
                 doc={doc}
                 page={page}
@@ -670,7 +732,8 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
                 </div>
               ) : null}
             </div>
-            {notice ? <div role="status" className="absolute inset-x-4 top-3 mx-auto flex max-w-lg items-center gap-2 rounded-lg border border-white/[0.1] bg-[#17181b] px-3 py-1.5 text-[11px] text-muted-foreground"><span className="flex-1">{notice}</span><button type="button" onClick={() => setNotice(null)} aria-label="Dismiss"><X className="h-3 w-3" /></button></div> : null}
+              )}
+            </ZoomViewport>
           </div>
         </section>
 

@@ -5,6 +5,7 @@ import {
   ListCheck, Mic, Store, Transition, Zap,
 } from '../components/ui/icons'
 import SpydaSelect from '../components/ui/SpydaSelect'
+import ZoomViewport from '../components/ui/ZoomViewport'
 import { useDownload } from '../components/DownloadProvider'
 import WindowControls from '../components/editor/WindowControls'
 import {
@@ -2235,16 +2236,20 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
 
         {/* Centre: preview and transport */}
         <section className="mac-window flex min-w-0 flex-1 flex-col">
-          <div ref={previewRef} className="relative flex min-h-0 flex-1 items-center justify-center bg-[#16171a] p-4">
-            <canvas
-              ref={node => {
-                outputRef.current = node
-                if (node && node.width !== format.width) { node.width = format.width; node.height = format.height }
-              }}
-              className={`max-h-full max-w-full rounded-md bg-black shadow-[0_20px_60px_rgba(0,0,0,0.5)] ${selectedTitle || selection?.kind === 'clip' ? 'cursor-move' : 'cursor-pointer'}`}
-              style={{ aspectRatio: `${format.width} / ${format.height}` }}
-              onPointerDown={onPreviewPointerDown}
-            />
+          <div ref={previewRef} className="relative flex min-h-0 flex-1 flex-col bg-[#16171a]">
+            {/* Zoom into the frame (Ctrl + scroll, or the controls) to check a detail up close. */}
+            <ZoomViewport className="flex-1" aspect={format.width / format.height} padding={16} spacePan={false}>
+              {() => (
+                <canvas
+                  ref={node => {
+                    outputRef.current = node
+                    if (node && node.width !== format.width) { node.width = format.width; node.height = format.height }
+                  }}
+                  className={`block h-full w-full rounded-md bg-black shadow-[0_20px_60px_rgba(0,0,0,0.5)] ${selectedTitle || selection?.kind === 'clip' ? 'cursor-move' : 'cursor-pointer'}`}
+                  onPointerDown={onPreviewPointerDown}
+                />
+              )}
+            </ZoomViewport>
             {!project.clips.length ? (
               <button type="button" onClick={() => fileRef.current?.click()} className="absolute inset-0 m-auto flex h-40 w-72 flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-white/[0.18] bg-black/40 text-center backdrop-blur">
                 <Upload className="h-6 w-6 text-primary" />

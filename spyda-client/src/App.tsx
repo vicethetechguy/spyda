@@ -1,3 +1,4 @@
+import TooltipLayer from './components/ui/TooltipLayer'
 import { DownloadProvider } from './components/DownloadProvider'
 import { Suspense, lazy, useEffect, useState } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useParams } from 'react-router-dom'
@@ -124,6 +125,7 @@ function App() {
     <AuthProvider>
       <BrowserRouter>
         <DownloadProvider>
+        <TooltipLayer />
         <Suspense fallback={<SpydaSplash message="Loading" />}>
         <Routes>
           <Route path="/" element={<Landing />} />

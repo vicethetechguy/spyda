@@ -331,7 +331,8 @@ const GUIDE_SECTIONS: GuideSection[] = [
         difficulty: 'Starter',
         icon: BookOpen,
         steps: [
-          'Open Ebooks & slides from the sidebar (or Create a design → Ebook / Presentation) and pick a size.',
+          'Open Ebooks & slides from the sidebar (or Create a design → Ebook / Presentation), then pick a template (pitch deck, report, lesson, novel, guide, recipes, picture book) or a blank size.',
+          'Zoom into any part of the page with Ctrl + scroll or the − / + / 2× / 4× controls; hold Space and drag to move around.',
           'Use the toolbar above the page to add a heading, text, a picture, a video, audio or a shape.',
           'Drag to move, pull the green handles to resize; double-click text to type on the page.',
           'Add, duplicate, reorder or delete pages in the left column; undo and redo with Ctrl+Z / Ctrl+Shift+Z.',
