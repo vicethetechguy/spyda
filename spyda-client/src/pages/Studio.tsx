@@ -467,10 +467,12 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
   }
 
   /* pages */
-  const addPage = () => {
-    const blank = makePage(doc.kind, { background: { ...page.background }, transition: { ...page.transition } })
-    change(current => { const pages = [...current.pages]; pages.splice(pageIndex + 1, 0, blank); return { ...current, pages } })
-    setSelection({ page: pageIndex + 1, element: null })
+  /** A blank page right after `after` (default: the open page), with its background and transition. */
+  const addPage = (after: number = pageIndex) => {
+    const source = doc.pages[after] ?? page
+    const blank = makePage(doc.kind, { background: { ...source.background }, transition: { ...source.transition } })
+    change(current => { const pages = [...current.pages]; pages.splice(after + 1, 0, blank); return { ...current, pages } })
+    setSelection({ page: after + 1, element: null })
   }
   const duplicatePage = (index: number) => {
     const copy = structuredClone(doc.pages[index])
@@ -667,8 +669,8 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
       <div className="flex min-h-0 flex-1">
         {/* Pages */}
         <aside className="flex w-[190px] shrink-0 flex-col border-r border-white/[0.06] bg-[#111214]">
-          <div className="flex items-center justify-between px-3 py-2.5"><span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">{doc.kind === 'ebook' ? 'Pages' : 'Slides'} · {doc.pages.length}</span><button type="button" onClick={addPage} title="Add a page after this one" aria-label="Add page" className="flex h-7 w-7 items-center justify-center rounded-md bg-primary/15 text-primary hover:bg-primary/25"><Plus className="h-4 w-4" /></button></div>
-          <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto px-3 pb-3">
+          <div className="flex items-center justify-between px-3 py-2.5"><span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">{doc.kind === 'ebook' ? 'Pages' : 'Slides'} · {doc.pages.length}</span><button type="button" onClick={() => addPage()} title="Add a page after this one" aria-label="Add page" className="flex h-7 w-7 items-center justify-center rounded-md bg-primary/15 text-primary hover:bg-primary/25"><Plus className="h-4 w-4" /></button></div>
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 pb-3 pt-1.5">
             {doc.pages.map((item, index) => (
               <div key={item.id} className="group">
                 <button type="button" onClick={() => setSelection({ page: index, element: null })} className={`relative block w-full overflow-hidden rounded-md ring-2 transition-shadow ${index === pageIndex ? 'ring-primary' : 'ring-white/[0.08] hover:ring-white/25'}`} style={{ aspectRatio: `${doc.size.width} / ${doc.size.height}` }}>
@@ -676,9 +678,10 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
                   <span className="absolute bottom-1 left-1 rounded bg-black/70 px-1.5 font-mono text-[9px] text-white">{index + 1}</span>
                   {item.transition.type !== 'none' ? <span className="absolute right-1 top-1 rounded bg-black/70 px-1 text-[8px] text-primary">{TRANSITIONS.find(t => t.id === item.transition.type)?.name}</span> : null}
                 </button>
-                <div className="mt-1 hidden gap-1 group-hover:flex">
+                <div className={`mt-1.5 gap-1 ${index === pageIndex ? 'flex' : 'hidden group-hover:flex'}`}>
                   <button type="button" onClick={() => movePage(index, -1)} disabled={index === 0} aria-label="Move page up" className="flex h-6 flex-1 items-center justify-center rounded border border-white/[0.08] bg-white/[0.04] disabled:opacity-30"><ArrowUp className="h-3 w-3" /></button>
                   <button type="button" onClick={() => movePage(index, 1)} disabled={index === doc.pages.length - 1} aria-label="Move page down" className="flex h-6 flex-1 items-center justify-center rounded border border-white/[0.08] bg-white/[0.04] disabled:opacity-30"><ArrowDown className="h-3 w-3" /></button>
+                  <button type="button" onClick={() => addPage(index)} aria-label="Add a page after this one" title={`Add a new ${doc.kind === 'ebook' ? 'page' : 'slide'} after this one`} className="flex h-6 flex-1 items-center justify-center rounded border border-primary/40 bg-primary/15 text-primary hover:bg-primary/25"><Plus className="h-3.5 w-3.5" /></button>
                   <button type="button" onClick={() => duplicatePage(index)} aria-label="Duplicate page" className="flex h-6 flex-1 items-center justify-center rounded border border-white/[0.08] bg-white/[0.04]"><Copy className="h-3 w-3" /></button>
                   <button type="button" onClick={() => deletePage(index)} disabled={doc.pages.length <= 1} aria-label="Delete page" className="flex h-6 flex-1 items-center justify-center rounded border border-white/[0.08] bg-white/[0.04] hover:bg-red-500/20 disabled:opacity-30"><Trash2 className="h-3 w-3" /></button>
                 </div>
