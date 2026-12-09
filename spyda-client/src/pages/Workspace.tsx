@@ -65,6 +65,7 @@ import { SPYDA_LAUNCH_SUPPLY, SPYDA_TIERS, fetchMySpydaRate, getWelcomeRewardCla
 import { getCommunityTaskBadgeCount } from '../lib/community-tasks'
 import { formatSpydaCouponCode, formatSpydaWalletId } from '../lib/code-format'
 import { parseWalletTransaction, type WalletTransaction } from '../lib/wallet'
+import { devPreviewEnabled } from '../lib/dev-preview'
 import {
   SPYDA_BYOK_ROUND_CREDITS,
   SPYDA_GROQ_GPT_IMAGE_ROUND_CREDITS,
@@ -455,7 +456,7 @@ function GalleryView({ onNewDesign }: { onNewDesign: () => void }) {
 
   useEffect(() => {
     const savedProjects = loadSavedProjects()
-    if (!savedProjects.length && import.meta.env.DEV && import.meta.env.VITE_DEV_PREVIEW === 'true') {
+    if (!savedProjects.length && devPreviewEnabled()) {
       const now = new Date().toISOString()
       setProjects([
         { id: 'preview-1', name: 'Fintech campaign', createdAt: now, updatedAt: now, generatedImage: '/assets/spyda-sample-04.jpeg' },

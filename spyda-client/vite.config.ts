@@ -77,4 +77,18 @@ export default defineConfig({
       "@": path.resolve(__dirname, "./src"),
     },
   },
+  server: {
+    // Transform the main pages as soon as the dev server starts, so the first
+    // visit to each one doesn't wait for dozens of files to compile on demand.
+    warmup: {
+      clientFiles: [
+        './src/main.tsx',
+        './src/pages/Landing.tsx',
+        './src/pages/Auth.tsx',
+        './src/pages/Workspace.tsx',
+        './src/pages/CanvasHome.tsx',
+        './src/pages/Editor.tsx',
+      ],
+    },
+  },
 })

@@ -4,6 +4,7 @@ import { Check, Coins, Download, Gauge, Loader2, X } from './ui/icons'
 import { useAuth } from '../lib/AuthContext'
 import { supabase } from '../lib/supabase'
 import { canCompressVideo, compressImage, compressVideo, formatBytes } from '../lib/compress'
+import { devPreviewEnabled } from '../lib/dev-preview'
 
 /**
  * Every download in Spyda goes through here. A Spyda card shows the price
@@ -65,7 +66,7 @@ export async function fetchBlob(url: string) {
   return response.blob()
 }
 
-const previewWithoutAccount = () => import.meta.env.DEV && import.meta.env.VITE_DEV_PREVIEW === 'true'
+const previewWithoutAccount = () => devPreviewEnabled()
 
 /** Debits the download on the server, which sets the price. Returns the new balance. */
 async function chargeDownload(kind: DownloadKind, compressed: boolean, name: string, signedIn: boolean): Promise<{ balance: number | null; charged: number }> {

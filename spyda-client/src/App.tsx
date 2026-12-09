@@ -7,6 +7,7 @@ import Landing from './pages/Landing'
 import SpydaSplash from './components/SpydaSplash'
 import WorkspaceErrorBoundary from './components/WorkspaceErrorBoundary'
 import { supabase } from './lib/supabase'
+import { devPreviewEnabled } from './lib/dev-preview'
 
 // Only the landing page is on the critical path. The workspace, admin and auth
 // screens (and Paystack, which the workspace pulls in) download when visited,
@@ -78,7 +79,7 @@ function shouldShowSplash() {
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { session, loading } = useAuth()
   const [securityState, setSecurityState] = useState<'checking' | 'allowed' | 'mfa-required'>('checking')
-  const allowLocalPreview = import.meta.env.DEV && import.meta.env.VITE_DEV_PREVIEW === 'true'
+  const allowLocalPreview = devPreviewEnabled()
 
   useEffect(() => {
     let active = true
