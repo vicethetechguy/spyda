@@ -615,7 +615,7 @@ export default function Drive() {
                   <h3 className="mb-3 text-[12px] font-semibold text-muted-foreground">Start something new</h3>
                   <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
                     {([
-                      ['doc', 'Blank document', 'Spyda Docs', 'from-[#5b9bff]/25'],
+                      ['doc', 'Blank document', 'Spyda Docs', 'from-primary/25'],
                       ['sheet', 'Blank spreadsheet', 'Spyda Sheets', 'from-[#34d399]/25'],
                       ['slides', 'Blank presentation', 'Spyda Slides', 'from-[#fbbf24]/25'],
                     ] as const).map(([kind, label, app, tint]) => (

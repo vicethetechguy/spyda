@@ -983,7 +983,7 @@
 .spyda-select-menu::-webkit-scrollbar { display: none; width: 0; height: 0; }
 
 /*
- * macOS-style editors (flyer and video): a soft desktop behind, and the menu
+ * macOS-style editors and tools: a soft Spyda-green desktop behind, and the menu
  * bar, tools, document, panels and timeline as frosted glass windows that
  * float over it with rounded corners, a light top edge and a deep shadow.
  */
@@ -993,10 +993,10 @@
   --mac-edge: rgba(255, 255, 255, 0.085);
   --mac-highlight: rgba(255, 255, 255, 0.12);
   background:
-    radial-gradient(1100px 680px at 8% -12%, rgba(98, 126, 255, 0.17), transparent 62%),
-    radial-gradient(900px 620px at 104% 112%, rgba(157, 250, 176, 0.1), transparent 60%),
-    radial-gradient(700px 500px at 60% 40%, rgba(255, 120, 210, 0.05), transparent 70%),
-    linear-gradient(180deg, #13151b, #0a0b0e) !important;
+    radial-gradient(1100px 680px at 8% -12%, rgba(74, 222, 128, 0.16), transparent 62%),
+    radial-gradient(900px 620px at 104% 112%, rgba(157, 250, 176, 0.11), transparent 60%),
+    radial-gradient(700px 500px at 60% 40%, rgba(18, 134, 111, 0.06), transparent 70%),
+    linear-gradient(180deg, #121614, #0a0c0b) !important;
 }
 .mac-ui .mac-menubar {
   background: rgba(18, 19, 23, 0.55) !important;
