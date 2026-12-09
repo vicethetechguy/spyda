@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useDownload } from '../components/DownloadProvider'
 import CreateDesignDialog from '../components/CreateDesignDialog'
 import {
-  ArrowLeft, ChevronDown, Clapperboard, Clock, Copy, Download, Eye, Image as ImageIcon, Layers, Loader2, LogOut, Maximize2, Move, Palette, Play, Plus,
+  ArrowLeft, ChevronDown, Link as LinkIcon, Clapperboard, Clock, Copy, Download, Eye, Image as ImageIcon, Layers, Loader2, LogOut, Maximize2, Move, Palette, Play, Plus,
   Redo2, Sparkles, Square, Trash2, Type, Undo2, Wand2, X, type LucideIcon,
   DesignTools, Motion, Store,
 } from '../components/ui/icons'
@@ -16,7 +16,7 @@ import {
   type PercentBox,
 } from '../core/design-document'
 import { CUTOUT_KINDS } from '../core/layer-extraction'
-import type { DesignEditIntent } from '../core/constraint-engine'
+import { ARTBOARD_MAX, ARTBOARD_MIN, type DesignEditIntent } from '../core/constraint-engine'
 import { putAsset } from '../lib/asset-store'
 import { makeLayer, pathFromPoints, type NewLayerKind } from '../lib/editor-objects'
 import { describeCanvas, translateOperations } from '../lib/canvas-assist'
@@ -337,6 +337,25 @@ export default function Editor() {
     navigate(path)
   }, [design, navigate, persist])
 
+  // The design's other pages, drawn beside this artboard on the canvas.
+  const otherArtboards = useMemo(() => {
+    if (designTabs.length < 2) return undefined
+    const index = designTabs.findIndex(tab => tab.id === projectId)
+    const tiles = designTabs.map((tab, number) => {
+      const metadata = ((tab.breakdown as { design?: { metadata?: { width?: unknown; height?: unknown } } } | undefined)?.design?.metadata) ?? {}
+      const preview = [tab.pagePreview, tab.generatedImage, tab.referencePreview].find(value => typeof value === 'string' && value) as string | undefined
+      return {
+        id: tab.id,
+        label: `Page ${number + 1}`,
+        width: Number(metadata.width) || 1080,
+        height: Number(metadata.height) || 1350,
+        preview,
+        onOpen: () => leaveTo(`/editor/${encodeURIComponent(tab.id)}`),
+      }
+    })
+    return { before: tiles.slice(0, Math.max(0, index)), after: index < 0 ? [] : tiles.slice(index + 1) }
+  }, [designTabs, leaveTo, projectId])
+
   // + Create: save this design first, then choose what to make next.
   const [createOpen, setCreateOpen] = useState(false)
   const [sellOpen, setSellOpen] = useState(false)
@@ -344,6 +363,10 @@ export default function Editor() {
     if (design && edited.current) persist(design)
     setCreateOpen(true)
   }, [design, persist])
+
+  // Fit: zoom back to the window and bring this artboard to the middle of the view.
+  const [fitKey, setFitKey] = useState(0)
+  const fitView = useCallback(() => { setZoom(1); setFitKey(key => key + 1) }, [])
 
   const zoomBy = useCallback((factor: number) => setZoom(current => Math.min(8, Math.max(0.25, current * factor))), [])
   /** 100%: one design pixel per screen pixel. */
@@ -367,6 +390,25 @@ export default function Editor() {
     }, 450)
     return () => window.clearTimeout(timer)
   }, [design, dock.navigator, images, flatFlyer])
+
+  // A small picture of this page, so the design's other pages can show it beside theirs.
+  useEffect(() => {
+    if (!design || !projectId) return
+    const timer = window.setTimeout(() => {
+      const stage = stageRef.current
+      if (!stage || !stage.width() || !edited.current) return
+      const handles = stage.find('Transformer')
+      handles.forEach(node => node.visible(false))
+      try {
+        patchProject(projectId, { pagePreview: stage.toDataURL({ mimeType: 'image/jpeg', quality: 0.8, pixelRatio: Math.min(1, 360 / stage.width()) }) })
+      } catch {
+        // A cross-origin picture taints the stage; the page then shows blank beside the others.
+      } finally {
+        handles.forEach(node => node.visible(true))
+      }
+    }, 1500)
+    return () => window.clearTimeout(timer)
+  }, [design, images, projectId])
 
   // Debounced autosave, but only once the user has actually changed something.
   useEffect(() => {
@@ -426,6 +468,11 @@ export default function Editor() {
       return result.history
     })
   }, [reportRejection])
+
+  /** New artboard size in pixels; `left`/`top` are pixels added on those sides, so layers stay put. */
+  const resizeArtboard = useCallback((width: number, height: number, left = 0, top = 0, coalesce?: string) => {
+    applyStep([{ objectId: 'canvas', property: 'canvasSize', value: { width, height, left, top } }], 'Resize artboard', coalesce)
+  }, [applyStep])
 
   /**
    * Magic Layers over the whole flyer: live text in matched fonts, the subject
@@ -826,7 +873,7 @@ export default function Editor() {
       if (event.metaKey || event.ctrlKey) {
         if (event.key === '=' || event.key === '+') { event.preventDefault(); zoomBy(1.25); return }
         if (event.key === '-') { event.preventDefault(); zoomBy(0.8); return }
-        if (event.key === '0') { event.preventDefault(); setZoom(1); return }
+        if (event.key === '0') { event.preventDefault(); fitView(); return }
         if (event.key === '1') { event.preventDefault(); zoomActual(); return }
       }
       if (event.metaKey || event.ctrlKey) {
@@ -1342,10 +1389,14 @@ export default function Editor() {
       <div className="space-y-3">
         <div>
           {sectionLabel('Frame')}
-          <div className="grid grid-cols-2 gap-1.5">
-            <span className="flex h-7 items-center justify-between rounded-md bg-white/[0.04] px-2 text-[11px]"><span className="text-muted-foreground">W</span>{design?.canvas.width ?? '—'}</span>
-            <span className="flex h-7 items-center justify-between rounded-md bg-white/[0.04] px-2 text-[11px]"><span className="text-muted-foreground">H</span>{design?.canvas.height ?? '—'}</span>
-          </div>
+          {design?.canvas.width && design.canvas.height ? (
+            <ArtboardSizeFields
+              key={`${design.canvas.width}x${design.canvas.height}`}
+              width={design.canvas.width}
+              height={design.canvas.height}
+              onResize={resizeArtboard}
+            />
+          ) : <p className="text-[11px] text-muted-foreground">This design has no fixed size.</p>}
         </div>
         <div>
           {sectionLabel('Fill')}
@@ -1744,7 +1795,8 @@ export default function Editor() {
       items: [
         { label: 'Zoom in', shortcut: 'Ctrl++', onSelect: () => zoomBy(1.25) },
         { label: 'Zoom out', shortcut: 'Ctrl+-', onSelect: () => zoomBy(0.8) },
-        { label: 'Fit artboard', shortcut: 'Ctrl+0', onSelect: () => setZoom(1) },
+        { label: 'Fit artboard', shortcut: 'Ctrl+0', onSelect: () => fitView() },
+        { label: 'Add artboard', onSelect: addPage, disabled: !projectId },
         { label: playing != null ? 'Stop animation' : 'Play animation', shortcut: 'Ctrl+Enter', onSelect: () => (playing != null ? setPlaying(null) : play()) },
         { label: 'Actual pixels (100%)', shortcut: 'Ctrl+1', onSelect: zoomActual },
         { separator: true },
@@ -1767,7 +1819,7 @@ export default function Editor() {
       ? selectedObject.protection.locked
         ? <>This layer is protected. <b>Esc</b> to deselect.</>
         : <><b>Drag</b> to move. <b>Drag a handle</b> to resize, <b>Shift</b> keeps proportions. <b>Arrows</b> nudge, <b>Shift+arrows</b> nudge further.{matchesFilter(selectedObject, 'text') ? <> <b>Double-click</b> to edit text.</> : null}</>
-      : <><b>Click</b> a layer to select it. <b>Ctrl + scroll</b> to zoom. <b>V T R O L P I</b> pick tools, <b>?</b> shows every shortcut.</>
+      : <><b>Click</b> a layer to select it. <b>Ctrl + scroll</b> to zoom, <b>Space + drag</b> to move the view, drag an artboard edge to resize it. <b>V T R O L P I</b> pick tools, <b>?</b> shows every shortcut.</>
 
   const panelHeader = (label: string, open: boolean, onToggle: () => void, extra?: React.ReactNode) => (
     <div className="flex h-8 shrink-0 items-center gap-2 border-b border-white/[0.06] bg-[#141518] px-2">
@@ -1819,7 +1871,7 @@ export default function Editor() {
       <CreateDesignDialog open={createOpen} onClose={() => setCreateOpen(false)} current={null} onChat={() => { setCreateOpen(false); exitCanvas() }} />
       {/* Menu bar */}
       <header className="mac-menubar flex h-9 shrink-0 items-center gap-1 border-b border-white/[0.06] bg-[#111214] px-1.5">
-        <WindowControls onClose={exitCanvas} onFit={() => setZoom(1)} fitLabel="Fit the artboard to the window" />
+        <WindowControls onClose={exitCanvas} onFit={() => fitView()} fitLabel="Fit the artboard to the window" />
         <button
           type="button"
           onClick={exitCanvas}
@@ -1928,7 +1980,7 @@ export default function Editor() {
           <button type="button" onClick={() => zoomBy(0.8)} aria-label="Zoom out" title="Zoom out (Ctrl -)" className={iconButton}><span className="text-[14px] leading-none">−</span></button>
           <button type="button" onClick={zoomActual} title="Actual pixels (Ctrl 1)" className="h-7 min-w-[46px] rounded-md bg-black/30 px-1.5 font-mono text-[10px] text-foreground/90 hover:bg-white/[0.08]">{zoomPercent}%</button>
           <button type="button" onClick={() => zoomBy(1.25)} aria-label="Zoom in" title="Zoom in (Ctrl +)" className={iconButton}><Plus className="h-3.5 w-3.5" /></button>
-          <button type="button" onClick={() => setZoom(1)} aria-label="Fit artboard" title="Fit artboard (Ctrl 0)" className={iconButton}><Maximize2 className="h-3.5 w-3.5" /></button>
+          <button type="button" onClick={() => fitView()} aria-label="Fit artboard" title="Fit artboard (Ctrl 0)" className={iconButton}><Maximize2 className="h-3.5 w-3.5" /></button>
         </div>
       </div>
 
@@ -2050,7 +2102,11 @@ export default function Editor() {
                 zoom={zoom}
                 onZoomChange={setZoom}
                 onDisplayScale={setDisplayScale}
-                artboardLabel={`Artboard · ${size}`}
+                artboardLabel={`${designTabs.length > 1 ? `Page ${Math.max(1, designTabs.findIndex(tab => tab.id === projectId) + 1)}` : 'Artboard'} · ${size}`}
+                onArtboardResize={({ width, height, left, top }) => resizeArtboard(width, height, left, top)}
+                otherArtboards={otherArtboards}
+                onAddArtboard={projectId ? addPage : undefined}
+                recenterKey={fitKey}
                 scanning={magic}
                 className="absolute inset-x-0 bottom-14 top-0 lg:bottom-0"
               />
@@ -2193,7 +2249,7 @@ export default function Editor() {
                     <button type="button" onClick={() => zoomBy(1.25)} aria-label="Zoom in" className="flex h-5 w-5 items-center justify-center rounded border border-white/[0.1] text-muted-foreground hover:text-foreground">+</button>
                     <span className="w-11 rounded bg-black/30 px-1 py-0.5 text-right font-mono text-[10px]">{zoomPercent}%</span>
                   </div>
-                  <button type="button" onClick={() => setZoom(1)} title="Fit artboard" className="flex min-h-0 flex-1 items-center justify-center rounded-md bg-black/30 p-2">
+                  <button type="button" onClick={() => fitView()} title="Fit artboard" className="flex min-h-0 flex-1 items-center justify-center rounded-md bg-black/30 p-2">
                     {thumbnail
                       ? <img src={thumbnail} alt="Whole design" className={`max-h-full max-w-full object-contain ${zoom > 1.01 ? 'outline outline-1 outline-primary' : ''}`} />
                       : <span className="text-[10px] text-muted-foreground">Preview appears after the first render</span>}
@@ -2279,7 +2335,8 @@ export default function Editor() {
                 ['Undo / redo', 'Ctrl+Z / Ctrl+Shift+Z'], ['Duplicate', 'Ctrl+D'], ['Delete', 'Del'], ['Nudge', 'Arrows (Shift: further)'],
                 ['Select several', 'Shift-click, or drag a box'], ['Select all', 'Ctrl+A'], ['Group / ungroup', 'Ctrl+G / Ctrl+Shift+G'], ['Pick inside a group', 'Alt-click'],
                 ['Cut / copy / paste', 'Ctrl+X / C / V'], ['Copy / paste style', 'Ctrl+Shift+C / V'], ['Forward / backward', 'Ctrl+] / Ctrl+['], ['Play animation', 'Ctrl+Enter'],
-                ['Edit text on the canvas', 'Double-click'], ['Snap to guides', 'Drag (magenta lines)'],
+                ['Edit text on the canvas', 'Click it, or just type'], ['Move the view', 'Space + drag, middle mouse, or drag the artboard title'],
+                ['Resize the artboard', 'Drag its edge (Shift: keep shape, Alt: from centre)'], ['Snap to guides', 'Drag (magenta lines)'],
                 ['Zoom in / out', 'Ctrl+ / Ctrl−, Ctrl + scroll'], ['Fit / 100%', 'Ctrl+0 / Ctrl+1'], ['Studio pages', 'Shift+1 … Shift+7'], ['Deselect', 'Esc'],
               ].map(([label, keys]) => (
                 <div key={label} className="contents">
@@ -2293,5 +2350,71 @@ export default function Editor() {
       ) : null}
     </main>
     </ColorSourcesProvider>
+  )
+}
+
+const ARTBOARD_PRESETS: ReadonlyArray<readonly [string, number, number]> = [
+  ['Post 4:5', 1080, 1350], ['Square', 1080, 1080], ['Story', 1080, 1920], ['Wide 16:9', 1920, 1080], ['A4', 2480, 3508], ['Banner', 1500, 500],
+]
+
+/** The artboard's width and height, typed or picked from a preset; the lock keeps its shape. */
+function ArtboardSizeFields({ width, height, onResize }: { width: number; height: number; onResize: (width: number, height: number) => void }) {
+  const [w, setW] = useState(String(width))
+  const [h, setH] = useState(String(height))
+  const [linked, setLinked] = useState(false)
+  const commit = (nextW: number, nextH: number) => {
+    const clean = (value: number) => Math.round(Math.min(ARTBOARD_MAX, Math.max(ARTBOARD_MIN, value)))
+    if (!Number.isFinite(nextW) || !Number.isFinite(nextH)) { setW(String(width)); setH(String(height)); return }
+    const cw = clean(nextW), ch = clean(nextH)
+    setW(String(cw)); setH(String(ch))
+    if (cw !== width || ch !== height) onResize(cw, ch)
+  }
+  const field = (label: string, value: string, set: (value: string) => void, onDone: (value: number) => void) => (
+    <label className="flex h-7 items-center justify-between gap-1 rounded-md bg-white/[0.04] px-2 text-[11px] focus-within:ring-1 focus-within:ring-primary/60">
+      <span className="text-muted-foreground">{label}</span>
+      <input
+        inputMode="numeric"
+        aria-label={`Artboard ${label === 'W' ? 'width' : 'height'} in pixels`}
+        value={value}
+        onChange={event => set(event.target.value.replace(/[^0-9]/g, ''))}
+        onBlur={() => onDone(Number(value))}
+        onKeyDown={event => {
+          event.stopPropagation()
+          if (event.key === 'Enter') (event.target as HTMLInputElement).blur()
+          if (event.key === 'Escape') { setW(String(width)); setH(String(height)) }
+        }}
+        className="w-full min-w-0 bg-transparent text-right tabular-nums outline-none"
+      />
+    </label>
+  )
+  return (
+    <div className="space-y-1.5">
+      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1">
+        {field('W', w, setW, value => commit(value, linked ? (value * height) / width : Number(h)))}
+        <button
+          type="button"
+          aria-pressed={linked}
+          title={linked ? 'Width and height change together' : 'Keep the artboard shape'}
+          onClick={() => setLinked(value => !value)}
+          className={`grid h-7 w-6 place-items-center rounded-md text-[11px] transition-colors ${linked ? 'bg-primary/20 text-primary' : 'text-muted-foreground hover:bg-white/[0.06]'}`}
+        >
+          <LinkIcon className={`h-3 w-3 ${linked ? '' : 'opacity-50'}`} />
+        </button>
+        {field('H', h, setH, value => commit(linked ? (value * width) / height : Number(w), value))}
+      </div>
+      <div className="flex flex-wrap gap-1">
+        {ARTBOARD_PRESETS.map(([label, pw, ph]) => (
+          <button
+            key={label}
+            type="button"
+            onClick={() => commit(pw, ph)}
+            title={`${pw} × ${ph}`}
+            className={`rounded-md px-1.5 py-0.5 text-[10px] transition-colors ${pw === width && ph === height ? 'bg-primary/20 text-primary' : 'bg-white/[0.04] text-muted-foreground hover:bg-white/[0.08] hover:text-foreground'}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+    </div>
   )
 }

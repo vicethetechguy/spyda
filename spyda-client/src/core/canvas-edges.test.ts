@@ -87,3 +87,30 @@ describe('Layers at the canvas edges', () => {
     expect(placed.document.objects.find(object => object.id === away.id)!.transform.bounds!.x).toBe(97)
   })
 })
+
+describe('Resizing the artboard', () => {
+  it('keeps layers where they were on screen, and the background filling it', () => {
+    const document = blank()
+    const shape = makeLayer(document, 'rect')
+    shape.transform.bounds = { x: 10, y: 20, width: 50, height: 10 }
+    let next = applyDesignEdits(document, [{ objectId: shape.id, property: 'create', value: shape }]).document
+    const wider = applyDesignEdits(next, [{ objectId: 'canvas', property: 'canvasSize', value: { width: 2160, height: 1350 } }])
+    expect(wider.violations).toEqual([])
+    next = wider.document
+    expect(next.canvas).toMatchObject({ width: 2160, height: 1350, aspectRatio: '8:5', orientation: 'landscape' })
+    expect(next.objects.find(object => object.id === shape.id)!.transform.bounds).toEqual({ x: 5, y: 20, width: 25, height: 10 })
+    const background = next.objects.find(object => object.kind === 'background')
+    if (background) expect(background.transform.bounds).toEqual({ x: 0, y: 0, width: 100, height: 100 })
+    expect(() => parseDesignDocument(next)).not.toThrow()
+
+    // Pulling the left edge out by 1080 px leaves the layer where it was.
+    const left = applyDesignEdits(next, [{ objectId: 'canvas', property: 'canvasSize', value: { width: 3240, height: 1350, left: 1080 } }])
+    const box = left.document.objects.find(object => object.id === shape.id)!.transform.bounds!
+    expect(box.x * 32.4).toBeCloseTo(108 + 1080)
+  })
+
+  it('refuses sizes outside the supported range', () => {
+    const tiny = applyDesignEdits(blank(), [{ objectId: 'canvas', property: 'canvasSize', value: { width: 10, height: 1350 } }])
+    expect(tiny.violations[0].code).toBe('canvas-size-invalid')
+  })
+})

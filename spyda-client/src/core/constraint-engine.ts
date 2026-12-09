@@ -42,6 +42,8 @@ export type DesignEditIntent = {
     | 'borderRadius' | 'strokeWidth' | 'letterSpacing' | 'lineHeight'
     | 'flipX' | 'flipY' | 'lockAspectRatio'
     | 'fx' | 'groupId' | 'typography'
+    /** The artboard itself: `{ width, height, left?, top? }` in pixels; objectId is ignored. */
+    | 'canvasSize'
   value: unknown
   explicitGeometryChange?: boolean
 }
@@ -135,12 +137,61 @@ export function fitBoxToCanvas(value: unknown): PercentBox | null {
   }
 }
 
+/** Artboard sizes, in pixels, the editor accepts. */
+export const ARTBOARD_MIN = 64
+export const ARTBOARD_MAX = 8000
+
+function greatestDivisor(a: number, b: number): number {
+  return b ? greatestDivisor(b, a % b) : a
+}
+
+/**
+ * Resizes the artboard. Layers keep their size and place on screen, like a
+ * frame in a design app: `left` and `top` are the pixels added (or, negative,
+ * taken) on those sides, so pulling the left edge leaves the layers where they
+ * were. A background that filled the old artboard fills the new one.
+ */
+function resizeArtboard(document: DesignDocument, value: unknown): string | null {
+  const spec = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>
+  const width = Math.round(Number(spec.width)), height = Math.round(Number(spec.height))
+  const left = Number(spec.left) || 0, top = Number(spec.top) || 0
+  if (![width, height].every(size => Number.isFinite(size) && size >= ARTBOARD_MIN && size <= ARTBOARD_MAX)) {
+    return `The artboard can be ${ARTBOARD_MIN} to ${ARTBOARD_MAX} pixels on each side.`
+  }
+  const oldWidth = document.canvas.width, oldHeight = document.canvas.height
+  if (!oldWidth || !oldHeight) return 'This design has no fixed size to change.'
+  for (const object of document.objects) {
+    const box = object.transform.bounds
+    if (!box) continue
+    const fills = object.kind === 'background' && box.x <= 0.01 && box.y <= 0.01 && box.width >= 99.9 && box.height >= 99.9
+    if (fills) continue
+    const fitted = fitBoxToCanvas({
+      x: ((box.x / 100) * oldWidth + left) / width * 100,
+      y: ((box.y / 100) * oldHeight + top) / height * 100,
+      width: (box.width / 100) * oldWidth / width * 100,
+      height: (box.height / 100) * oldHeight / height * 100,
+    })
+    if (fitted) object.transform.bounds = fitted
+  }
+  const divisor = greatestDivisor(width, height) || 1
+  document.canvas.width = width
+  document.canvas.height = height
+  document.canvas.aspectRatio = `${width / divisor}:${height / divisor}`
+  document.canvas.orientation = height > width ? 'portrait' : height < width ? 'landscape' : 'square'
+  return null
+}
+
 export function applyDesignEdits(referenceInput: DesignDocument, intents: DesignEditIntent[]) {
   const reference = parseDesignDocument(referenceInput)
   const candidate = cloneDocument(reference)
   const violations: ConstraintViolation[] = []
 
   for (const intent of intents) {
+    if (intent.property === 'canvasSize') {
+      const problem = resizeArtboard(candidate, intent.value)
+      if (problem) violations.push({ code: 'canvas-size-invalid', severity: 'error', objectId: null, message: problem })
+      continue
+    }
     // A new layer: the whole object travels in the intent, so replaying the log
     // rebuilds it exactly and undo removes it.
     if (intent.property === 'create') {

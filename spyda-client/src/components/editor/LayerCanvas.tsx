@@ -78,7 +78,26 @@ export type LayerCanvasProps = {
   onTextAlign?: (objectId: string, patch: { textAlign?: HorizontalAlign; verticalAlign?: VerticalAlign }) => void
   /** Right-click on a layer, at screen coordinates. */
   onContextMenu?: (objectId: string, x: number, y: number) => void
+  /** Dragging an artboard edge: the new size in pixels, and pixels added on the left and top. */
+  onArtboardResize?: (size: { width: number; height: number; left: number; top: number }) => void
+  /** The design's other pages, drawn as artboards beside this one. */
+  otherArtboards?: { before: SideArtboard[]; after: SideArtboard[] }
+  /** The "+" tile after the last artboard. */
+  onAddArtboard?: () => void
+  /** Changes whenever the view should centre this artboard again (Fit). */
+  recenterKey?: number
 }
+
+export type SideArtboard = { id: string; label: string; width: number; height: number; preview?: string | null; onOpen: () => void }
+
+type ArtboardEdge = { x: -1 | 0 | 1; y: -1 | 0 | 1 }
+const ARTBOARD_EDGES: Array<ArtboardEdge & { cursor: string; name: string }> = [
+  { x: 1, y: 0, cursor: 'ew-resize', name: 'right' }, { x: -1, y: 0, cursor: 'ew-resize', name: 'left' },
+  { x: 0, y: 1, cursor: 'ns-resize', name: 'bottom' }, { x: 0, y: -1, cursor: 'ns-resize', name: 'top' },
+  { x: 1, y: 1, cursor: 'nwse-resize', name: 'bottom right' }, { x: -1, y: -1, cursor: 'nwse-resize', name: 'top left' },
+  { x: 1, y: -1, cursor: 'nesw-resize', name: 'top right' }, { x: -1, y: 1, cursor: 'nesw-resize', name: 'bottom left' },
+]
+const ARTBOARD_GAP = 56
 
 /** Room around the artboard: the padding on each side and the label above it. */
 const FRAME_PADDING = 28
@@ -279,6 +298,10 @@ export default function LayerCanvas({
   penPoints = [],
   onPenPoint,
   zoom = 1,
+  onArtboardResize,
+  otherArtboards,
+  onAddArtboard,
+  recenterKey = 0,
   onZoomChange,
   onDisplayScale,
   artboardLabel,
@@ -367,6 +390,104 @@ export default function LayerCanvas({
     element.scrollLeft = centre.current.x * element.scrollWidth - element.clientWidth / 2
     element.scrollTop = centre.current.y * element.scrollHeight - element.clientHeight / 2
   }, [display.width, display.height])
+
+  // Room to move the artboard around in, like a design app's endless workspace.
+  const roomX = Math.round(viewport.width * 0.45), roomY = Math.round(viewport.height * 0.4)
+
+  // Opening a page, or Fit, puts this artboard in the middle of the view.
+  const artboardRef = useRef<HTMLDivElement | null>(null)
+  useLayoutEffect(() => {
+    const element = containerRef.current, board = artboardRef.current
+    if (!element || !board) return
+    const view = element.getBoundingClientRect(), box = board.getBoundingClientRect()
+    element.scrollLeft += box.left + box.width / 2 - (view.left + element.clientWidth / 2)
+    element.scrollTop += box.top + box.height / 2 - (view.top + element.clientHeight / 2)
+    rememberCentre()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recenterKey, document.id, Boolean(display.width), otherArtboards?.before.length])
+
+  // Space + drag, or the middle mouse button, moves the view (and so the artboard) around.
+  const [spaceHeld, setSpaceHeld] = useState(false)
+  const [panning, setPanning] = useState(false)
+  useEffect(() => {
+    const typing = (target: EventTarget | null) => {
+      const element = target as HTMLElement | null
+      return Boolean(element && (element.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(element.tagName)))
+    }
+    const down = (event: KeyboardEvent) => {
+      if (event.code !== 'Space' || typing(event.target)) return
+      // A focused button elsewhere keeps Space for pressing it.
+      const element = event.target as HTMLElement | null
+      if (element instanceof Node && element !== window.document.body && !containerRef.current?.contains(element)) return
+      event.preventDefault()
+      if (!event.repeat) setSpaceHeld(true)
+    }
+    const up = (event: KeyboardEvent) => { if (event.code === 'Space') setSpaceHeld(false) }
+    const blur = () => setSpaceHeld(false)
+    window.addEventListener('keydown', down)
+    window.addEventListener('keyup', up)
+    window.addEventListener('blur', blur)
+    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', blur) }
+  }, [])
+  const startPan = useCallback((event: React.PointerEvent) => {
+    const element = containerRef.current
+    if (!element) return
+    event.preventDefault()
+    event.stopPropagation()
+    const start = { x: event.clientX, y: event.clientY, left: element.scrollLeft, top: element.scrollTop }
+    setPanning(true)
+    const move = (next: PointerEvent) => {
+      element.scrollLeft = start.left - (next.clientX - start.x)
+      element.scrollTop = start.top - (next.clientY - start.y)
+    }
+    const end = () => {
+      setPanning(false)
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', end)
+      window.removeEventListener('pointercancel', end)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', end)
+    window.addEventListener('pointercancel', end)
+  }, [])
+
+  // Pulling an artboard edge: a live outline with its size, applied on release.
+  const [artboardDraft, setArtboardDraft] = useState<{ width: number; height: number; left: number; top: number } | null>(null)
+  const startArtboardResize = useCallback((event: React.PointerEvent, edge: ArtboardEdge) => {
+    if (!onArtboardResize || !document.canvas.width || !document.canvas.height) return
+    event.preventDefault()
+    event.stopPropagation()
+    const startW = document.canvas.width, startH = document.canvas.height
+    const ratio = startW / startH
+    const start = { x: event.clientX, y: event.clientY }
+    let draft = { width: startW, height: startH, left: 0, top: 0 }
+    const move = (next: PointerEvent) => {
+      const dx = (next.clientX - start.x) / display.scale, dy = (next.clientY - start.y) / display.scale
+      let width = edge.x ? startW + dx * edge.x * (next.altKey ? 2 : 1) : startW
+      let height = edge.y ? startH + dy * edge.y * (next.altKey ? 2 : 1) : startH
+      if (next.shiftKey && edge.x && edge.y) {
+        if (Math.abs(width / startW) > Math.abs(height / startH)) height = width / ratio
+        else width = height * ratio
+      }
+      width = Math.round(Math.min(8000, Math.max(64, width)))
+      height = Math.round(Math.min(8000, Math.max(64, height)))
+      // Alt grows both sides; otherwise the opposite edge stays where it is.
+      const left = next.altKey && edge.x ? Math.round((width - startW) / 2) : edge.x === -1 ? width - startW : 0
+      const top = next.altKey && edge.y ? Math.round((height - startH) / 2) : edge.y === -1 ? height - startH : 0
+      draft = { width, height, left, top }
+      setArtboardDraft(draft)
+    }
+    const end = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', end)
+      window.removeEventListener('pointercancel', end)
+      setArtboardDraft(null)
+      if (draft.width !== startW || draft.height !== startH) onArtboardResize(draft)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', end)
+    window.addEventListener('pointercancel', end)
+  }, [display.scale, document.canvas.height, document.canvas.width, onArtboardResize])
 
   // Ctrl/Cmd + wheel (and trackpad pinch, which arrives as ctrl + wheel) zooms the view.
   const zoomRef = useRef(zoom)
@@ -586,7 +707,7 @@ export default function LayerCanvas({
       if (event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return
       const target = event.target as HTMLElement | null
       if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return
-      const printable = event.key.length === 1
+      const printable = event.key.length === 1 && event.key !== ' '
       if (!printable && event.key !== 'Enter') return
       event.preventDefault()
       event.stopImmediatePropagation()
@@ -608,6 +729,10 @@ export default function LayerCanvas({
     <div
       ref={containerRef}
       onScroll={rememberCentre}
+      onPointerDownCapture={event => {
+        if (event.button === 1 || (spaceHeld && event.button === 0)) startPan(event)
+      }}
+      onAuxClick={event => event.preventDefault()}
       onPointerDown={event => {
         // The grey workspace around the artboard (anything that is not the canvas
         // itself or the text being typed) clears the selection, like any design app.
@@ -615,15 +740,24 @@ export default function LayerCanvas({
         if (target.tagName !== 'CANVAS' && target.tagName !== 'TEXTAREA') { setEditingId(null); onSelect(null) }
       }}
       onContextMenu={event => event.preventDefault()}
-      className={`overflow-auto [scrollbar-gutter:stable] ${className ?? ''}`}
+      className={`overflow-auto [scrollbar-gutter:stable] [scrollbar-width:thin] ${spaceHeld || panning ? (panning ? 'cursor-grabbing [&_*]:!cursor-grabbing' : 'cursor-grab [&_*]:!cursor-grab') : ''} ${className ?? ''}`}
     >
-      {/* w-max + m-auto: centred while it fits, scrollable from every edge once zoomed past the viewport. */}
-      <div className="flex h-max min-h-full w-max min-w-full" style={{ padding: FRAME_PADDING }}>
-      <div className="m-auto">
+      {/* w-max + m-auto: centred while it fits; the room around it lets the artboard be moved anywhere in the view. */}
+      <div className="flex h-max min-h-full w-max min-w-full" style={{ padding: `${FRAME_PADDING + roomY}px ${FRAME_PADDING + roomX}px` }}>
+      <div className="m-auto flex items-start" style={{ gap: ARTBOARD_GAP }}>
+      {otherArtboards?.before.map(board => <SideArtboardTile key={board.id} board={board} scale={display.scale} />)}
+      <div>
       {artboardLabel ? (
-        <p className="truncate text-[10px] font-medium text-muted-foreground" style={{ height: LABEL_HEIGHT, maxWidth: display.width }}>{artboardLabel}</p>
+        <p
+          onPointerDown={startPan}
+          title="Drag to move the artboard around the view"
+          className="cursor-grab truncate text-[10px] font-medium text-primary/90 active:cursor-grabbing"
+          style={{ height: LABEL_HEIGHT, maxWidth: display.width }}
+        >
+          {artboardDraft ? `Artboard · ${artboardDraft.width} × ${artboardDraft.height}` : artboardLabel}
+        </p>
       ) : null}
-      <div className="relative rounded-[14px] shadow-[0_0_0_1px_rgba(255,255,255,0.07),0_24px_70px_rgba(0,0,0,0.55)] [&_.konvajs-content]:overflow-hidden [&_.konvajs-content]:rounded-[14px]" style={{ width: display.width, height: display.height }}>
+      <div ref={artboardRef} className="group/artboard relative rounded-[14px] shadow-[0_0_0_1px_rgba(255,255,255,0.07),0_24px_70px_rgba(0,0,0,0.55)] [&_.konvajs-content]:overflow-hidden [&_.konvajs-content]:rounded-[14px]" style={{ width: display.width, height: display.height }}>
       <Stage
         ref={node => { if (stageRef) stageRef.current = node }}
         width={display.width}
@@ -1080,9 +1214,86 @@ export default function LayerCanvas({
           </span>
         </div>
       ) : null}
+      {onArtboardResize && !editingObject && !penActive && !playing ? ARTBOARD_EDGES.map(edge => {
+        const corner = edge.x && edge.y
+        const style: React.CSSProperties = {
+          cursor: edge.cursor,
+          left: edge.x === 1 ? '100%' : edge.x === -1 ? undefined : 12,
+          right: edge.x === -1 ? '100%' : edge.x === 0 ? 12 : undefined,
+          top: edge.y === 1 ? '100%' : edge.y === -1 ? undefined : 12,
+          bottom: edge.y === -1 ? '100%' : edge.y === 0 ? 12 : undefined,
+          width: edge.x ? 12 : undefined,
+          height: edge.y ? 12 : undefined,
+        }
+        return (
+          <div
+            key={edge.name}
+            role="separator"
+            aria-label={`Resize the artboard from its ${edge.name} ${corner ? 'corner' : 'edge'}`}
+            title="Drag to resize the artboard · Shift keeps its shape · Alt resizes from the centre"
+            onPointerDown={event => startArtboardResize(event, edge)}
+            className="absolute z-30 flex items-center justify-center"
+            style={style}
+          >
+            <span className={`rounded-full bg-primary opacity-0 shadow-[0_0_0_2px_rgba(10,12,11,0.9)] transition-opacity group-hover/artboard:opacity-60 hover:!opacity-100 ${corner ? 'h-2 w-2' : edge.x ? 'h-8 w-1' : 'h-1 w-8'}`} />
+          </div>
+        )
+      }) : null}
+      {artboardDraft ? (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute z-30 rounded-[14px] border-2 border-dashed border-primary bg-primary/[0.04]"
+          style={{
+            left: -artboardDraft.left * display.scale,
+            top: -artboardDraft.top * display.scale,
+            width: artboardDraft.width * display.scale,
+            height: artboardDraft.height * display.scale,
+          }}
+        >
+          <span className="absolute -bottom-7 left-1/2 -translate-x-1/2 rounded-md bg-primary px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-primary-foreground">
+            {artboardDraft.width} × {artboardDraft.height}
+          </span>
+        </div>
+      ) : null}
       </div>
       </div>
+      {otherArtboards?.after.map(board => <SideArtboardTile key={board.id} board={board} scale={display.scale} />)}
+      {onAddArtboard ? (
+        <button
+          type="button"
+          onClick={onAddArtboard}
+          onPointerDown={event => event.stopPropagation()}
+          aria-label="Add an artboard"
+          title="Add an artboard (a new page the same size)"
+          className="group/add flex shrink-0 flex-col items-center justify-center gap-2 rounded-[14px] border border-dashed border-white/15 text-muted-foreground transition-colors hover:border-primary/60 hover:bg-primary/[0.05] hover:text-primary"
+          style={{ marginTop: artboardLabel ? LABEL_HEIGHT : 0, width: Math.max(96, Math.min(160, display.width * 0.3)), height: display.height }}
+        >
+          <span className="grid h-9 w-9 place-items-center rounded-full bg-white/[0.06] text-lg leading-none transition-colors group-hover/add:bg-primary/20">+</span>
+          <span className="text-[11px] font-medium">Add artboard</span>
+        </button>
+      ) : null}
       </div>
+      </div>
+    </div>
+  )
+}
+
+/** Another page of the design, shown beside this one; clicking it opens it. */
+function SideArtboardTile({ board, scale }: { board: SideArtboard; scale: number }) {
+  return (
+    <div className="shrink-0">
+      <p className="truncate text-[10px] font-medium text-muted-foreground" style={{ height: LABEL_HEIGHT, maxWidth: board.width * scale }}>{board.label}</p>
+      <button
+        type="button"
+        onClick={board.onOpen}
+        onPointerDown={event => event.stopPropagation()}
+        aria-label={`Open ${board.label}`}
+        title={`Open ${board.label}`}
+        className="block overflow-hidden rounded-[14px] bg-white opacity-80 shadow-[0_0_0_1px_rgba(255,255,255,0.07),0_24px_70px_rgba(0,0,0,0.45)] transition-[opacity,box-shadow] hover:opacity-100 hover:shadow-[0_0_0_2px_rgba(74,222,128,0.7),0_24px_70px_rgba(0,0,0,0.45)]"
+        style={{ width: board.width * scale, height: board.height * scale }}
+      >
+        {board.preview ? <img src={board.preview} alt="" draggable={false} className="h-full w-full object-cover" /> : null}
+      </button>
     </div>
   )
 }
