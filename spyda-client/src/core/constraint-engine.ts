@@ -1,4 +1,4 @@
-import { DesignObjectSchema, parseDesignDocument, type DesignDocument, type DesignObject } from './design-document.js'
+import { DesignObjectSchema, parseDesignDocument, type DesignDocument, type DesignObject, type PercentBox } from './design-document.js'
 import type { LayoutIntelligenceModel } from './layout-intelligence.js'
 
 export type ConstraintViolation = {
@@ -110,6 +110,26 @@ export function buildConstraintProfile(document: DesignDocument, layout: LayoutI
   }
 }
 
+/**
+ * A layer's box always lies inside the canvas (the document format requires
+ * it). A move or resize that would cross an edge is pulled back to the edge
+ * instead of being refused. Returns null for a box that isn't a box at all.
+ */
+export function fitBoxToCanvas(value: unknown): PercentBox | null {
+  if (!value || typeof value !== 'object') return null
+  const box = value as Record<string, unknown>
+  const x = Number(box.x), y = Number(box.y), width = Number(box.width), height = Number(box.height)
+  if (![x, y, width, height].every(Number.isFinite)) return null
+  const w = Math.min(100, Math.max(0.1, width))
+  const h = Math.min(100, Math.max(0.1, height))
+  return {
+    x: Math.min(Math.max(0, x), 100 - w),
+    y: Math.min(Math.max(0, y), 100 - h),
+    width: w,
+    height: h,
+  }
+}
+
 export function applyDesignEdits(referenceInput: DesignDocument, intents: DesignEditIntent[]) {
   const reference = parseDesignDocument(referenceInput)
   const candidate = cloneDocument(reference)
@@ -119,7 +139,11 @@ export function applyDesignEdits(referenceInput: DesignDocument, intents: Design
     // A new layer: the whole object travels in the intent, so replaying the log
     // rebuilds it exactly and undo removes it.
     if (intent.property === 'create') {
-      const parsed = DesignObjectSchema.safeParse(intent.value)
+      // A layer drawn or dropped over an edge (the pen near the border, say) starts inside the canvas.
+      const value: unknown = intent.value && typeof intent.value === 'object' ? structuredClone(intent.value) : intent.value
+      const transform = (value as { transform?: { bounds?: unknown } } | null)?.transform
+      if (transform?.bounds) transform.bounds = fitBoxToCanvas(transform.bounds) ?? transform.bounds
+      const parsed = DesignObjectSchema.safeParse(value)
       if (!parsed.success || parsed.data.id !== intent.objectId) {
         violations.push({ code: 'create-invalid', severity: 'error', objectId: intent.objectId, message: 'That new layer is not a valid design object.' })
         continue
@@ -164,7 +188,17 @@ export function applyDesignEdits(referenceInput: DesignDocument, intents: Design
     if (intent.property === 'removed') object.status.removed = Boolean(intent.value)
     // Hiding is reversible from the layer list; removing takes the layer out of it.
     if (intent.property === 'visible') object.status.visible = Boolean(intent.value)
-    if (intent.property === 'bounds' && intent.explicitGeometryChange) object.transform.bounds = intent.value as DesignObject['transform']['bounds']
+    if (intent.property === 'bounds' && intent.explicitGeometryChange) {
+      if (intent.value === null) object.transform.bounds = null
+      else {
+        const fitted = fitBoxToCanvas(intent.value)
+        if (!fitted) {
+          violations.push({ code: 'bounds-invalid', severity: 'error', objectId: object.id, message: `${object.name} can't take that position or size.` })
+          continue
+        }
+        object.transform.bounds = fitted
+      }
+    }
     if (intent.property === 'rotation' && intent.explicitGeometryChange) object.transform.rotation = Number(intent.value)
     if (intent.property === 'fontFamily') object.style.fontFamily = String(intent.value ?? '') || null
     if (intent.property === 'fontSize') object.style.fontSize = Number(intent.value) > 0 ? Number(intent.value) : null

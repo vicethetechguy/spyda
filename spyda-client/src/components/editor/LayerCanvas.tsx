@@ -476,7 +476,9 @@ export default function LayerCanvas({
   const clampWithinCanvas = useCallback((object: DesignObject) => {
     const bounds = object.transform.bounds
     return (position: { x: number; y: number }) => {
-      if (!object.constraints.stayInsideCanvas || !bounds) return position
+      // Every layer stays on the artboard while it is dragged: the document
+      // can't hold a box past the edge, so the drag stops at the edge.
+      if (!bounds || object.transform.rotation) return position
       const widthPx = (bounds.width / 100) * display.width
       const heightPx = (bounds.height / 100) * display.height
       return {

@@ -138,13 +138,17 @@ export function makeLayer(document: DesignDocument, kind: NewLayerKind, options:
  */
 export function pathFromPoints(document: DesignDocument, canvasPoints: [number, number][], closed: boolean): DesignObject | null {
   if (canvasPoints.length < 2) return null
-  const xs = canvasPoints.map(point => point[0])
-  const ys = canvasPoints.map(point => point[1])
-  const left = Math.max(0, Math.min(...xs))
-  const top = Math.max(0, Math.min(...ys))
-  const width = Math.max(0.5, Math.min(100 - left, Math.max(...xs) - left))
-  const height = Math.max(0.5, Math.min(100 - top, Math.max(...ys) - top))
-  const points = canvasPoints.map(([x, y]) => [
+  // Points clicked past the artboard's edge are kept on the edge, and the box
+  // around them always fits inside the canvas, even for a line along an edge.
+  const clampPoint = (value: number) => Math.min(100, Math.max(0, Number.isFinite(value) ? value : 0))
+  const inside = canvasPoints.map(([x, y]) => [clampPoint(x), clampPoint(y)] as [number, number])
+  const xs = inside.map(point => point[0])
+  const ys = inside.map(point => point[1])
+  const width = Math.max(0.5, Math.max(...xs) - Math.min(...xs))
+  const height = Math.max(0.5, Math.max(...ys) - Math.min(...ys))
+  const left = Math.min(Math.min(...xs), 100 - width)
+  const top = Math.min(Math.min(...ys), 100 - height)
+  const points = inside.map(([x, y]) => [
     Math.round(((x - left) / width) * 10000) / 10000,
     Math.round(((y - top) / height) * 10000) / 10000,
   ] as [number, number])

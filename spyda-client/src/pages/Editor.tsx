@@ -124,6 +124,13 @@ const FILTERS: { id: LayerFilter; label: string }[] = [
   { id: 'shapes', label: 'Shapes' },
 ]
 
+// The reason a change couldn't be kept, in words, never a raw validation dump.
+function rejectionMessage(error: unknown) {
+  if (error instanceof Error && !/ZodError|\[/.test(error.message)) return error.message
+  const issue = (error as { issues?: Array<{ message?: string }> } | null)?.issues?.find(item => item.message && !/^(Expected|Invalid|Required|Number must)/.test(item.message))
+  return issue?.message ?? 'That change could not be applied to this layer.'
+}
+
 function matchesFilter(object: DesignObject, filter: LayerFilter) {
   if (filter === 'all') return true
   if (filter === 'text') return object.kind === 'text' || object.kind === 'action'
@@ -387,7 +394,7 @@ export default function Editor() {
           : commitIntent(current, intent, key ? { coalesceKey: key } : {})
       } catch (error) {
         // A change the document cannot hold is refused, never a crash.
-        reportRejection(error instanceof Error && !/ZodError|\[/.test(error.message) ? error.message : 'That change would put the layer outside the canvas.')
+        reportRejection(rejectionMessage(error))
         return current
       }
       if (!result.recorded) {
@@ -407,7 +414,7 @@ export default function Editor() {
       try {
         result = commitStep(current, intents, { label, coalesceKey })
       } catch (error) {
-        reportRejection(error instanceof Error && !/ZodError|\[/.test(error.message) ? error.message : 'That change would put the layer outside the canvas.')
+        reportRejection(rejectionMessage(error))
         return current
       }
       if (!result.recorded) {
