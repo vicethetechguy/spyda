@@ -1405,6 +1405,11 @@ export default function Editor() {
       onReorder={direction => handleReorder(selectedObject.id, direction)}
       pictureBusy={pictureBusy}
       onPreview={play}
+      onIntents={(intents, label, coalesceKey) => {
+        // A style on text Magic Layers lifted turns its pixels into live text first.
+        const lifted = (selectedObject.kind === 'text' || selectedObject.kind === 'action') && selectedObject.content.assetRef
+        applyStep(lifted ? [...liveTextIntents(selectedObject), ...intents] : intents, label, lifted ? undefined : coalesceKey)
+      }}
     />
   ) : null
 

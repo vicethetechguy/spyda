@@ -1,6 +1,6 @@
 import { Trash2 } from '../ui/icons'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Circle, Ellipse, Group, Image as KonvaImage, Layer, Line, Rect, Stage, Text, Transformer } from 'react-konva'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Circle, Ellipse, Group, Image as KonvaImage, Layer, Line, Rect, Stage, Text, TextPath, Transformer } from 'react-konva'
 import Konva from 'konva'
 import { compositeOf, gradientProps, motionAt, needsFilters, playLength, shadowProps } from '../../lib/canvas-fx'
 import type { DesignDocument, DesignObject, PercentBox } from '../../core/design-document'
@@ -9,6 +9,7 @@ import { duotoneFilter, recolorFilter } from '../../lib/image-colors'
 import { TextAlignControls, type HorizontalAlign, type VerticalAlign } from './TextAlignControls'
 import { fitFontSize } from '../../lib/text-fit'
 import { KEEP_ON_ARTBOARD } from '../../core/constraint-engine'
+import { curvePath, longShadowSteps } from '../../lib/text-effects'
 
 /**
  * The editable canvas.
@@ -958,23 +959,60 @@ export default function LayerCanvas({
                   }
                   const gap = (object.style.typography?.paragraphSpacing ?? 0) * display.scale
                   const paragraphs = text.split('\n')
-                  if (gap > 0 && paragraphs.length > 1) {
-                    // Paragraph spacing: one block per paragraph, measured by Konva itself, centred as a whole.
-                    const heights = paragraphs.map(paragraph => new Konva.Text({ ...base, text: paragraph || ' ' }).height())
-                    const total = heights.reduce((sum, height) => sum + height, 0) + gap * (paragraphs.length - 1)
-                    const place = object.style.typography?.verticalAlign ?? 'middle'
-                    let y = place === 'top' ? 0 : place === 'bottom' ? heightPx - total : (heightPx - total) / 2
-                    return (
-                      <Group>
-                        {paragraphs.map((paragraph, index) => {
-                          const top = y
-                          y += heights[index] + gap
-                          return <Text key={index} {...base} {...paint} y={top} text={paragraph} />
-                        })}
-                      </Group>
+                  const curve = object.style.typography?.curve ?? 0
+                  /** The words, drawn with `look` (the real paint, or a shadow or sticker copy's). */
+                  const words = (look: Record<string, unknown>, key: string) => {
+                    if (Math.abs(curve) >= 1) {
+                      // Curved text: one line along an arc across the box.
+                      return (
+                        <TextPath
+                          key={key}
+                          {...base}
+                          {...look}
+                          width={undefined}
+                          text={paragraphs.join(' ')}
+                          align="center"
+                          data={curvePath(widthPx, heightPx, curve, Number(base.fontSize))}
+                        />
+                      )
+                    }
+                    if (gap > 0 && paragraphs.length > 1) {
+                      // Paragraph spacing: one block per paragraph, measured by Konva itself, centred as a whole.
+                      const heights = paragraphs.map(paragraph => new Konva.Text({ ...base, text: paragraph || ' ' }).height())
+                      const total = heights.reduce((sum, height) => sum + height, 0) + gap * (paragraphs.length - 1)
+                      const place = object.style.typography?.verticalAlign ?? 'middle'
+                      let y = place === 'top' ? 0 : place === 'bottom' ? heightPx - total : (heightPx - total) / 2
+                      return (
+                        <Group key={key}>
+                          {paragraphs.map((paragraph, index) => {
+                            const top = y
+                            y += heights[index] + gap
+                            return <Text key={index} {...base} {...look} y={top} text={paragraph} />
+                          })}
+                        </Group>
+                      )
+                    }
+                    return <Text key={key} {...base} {...look} text={text} height={heightPx} verticalAlign={object.style.typography?.verticalAlign ?? 'middle'} />
+                  }
+                  const fx = object.style.fx
+                  const flat = { shadowEnabled: false, fillPriority: 'color', fillLinearGradientColorStops: undefined }
+                  const copies: ReactNode[] = []
+                  if (fx?.longShadow && fx.longShadow.length > 0) {
+                    const shade = fx.longShadow.color
+                    for (const [index, [dx, dy]] of longShadowSteps(fx.longShadow.length * display.scale, fx.longShadow.angle).entries()) {
+                      copies.push(<Group key={`long${index}`} x={dx} y={dy} listening={false}>{words({ ...flat, fill: shade, stroke: object.style.stroke ? shade : undefined, strokeWidth: paint.strokeWidth }, 'w')}</Group>)
+                    }
+                  }
+                  if (fx?.sticker && fx.sticker.width > 0) {
+                    // A die-cut outline behind the words; it carries the drop shadow, so the words sit on it cleanly.
+                    copies.push(
+                      <Group key="sticker" listening={false}>
+                        {words({ ...flat, ...shadowProps(fx, display.scale), fill: fx.sticker.color, stroke: fx.sticker.color, strokeWidth: fx.sticker.width * 2 * display.scale + paint.strokeWidth, lineJoin: 'round' }, 'w')}
+                      </Group>,
                     )
                   }
-                  return <Text {...base} {...paint} text={text} height={heightPx} verticalAlign={object.style.typography?.verticalAlign ?? 'middle'} />
+                  if (!copies.length) return words(paint, 'main')
+                  return <Group>{copies}{words(fx?.sticker ? { ...paint, shadowEnabled: false } : paint, 'main')}</Group>
                 })() : source ? (
                   <KonvaImage
                     sceneFunc={smoothImage}

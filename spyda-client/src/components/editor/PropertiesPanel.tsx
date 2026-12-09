@@ -8,6 +8,7 @@ import EffectsPanel from './EffectsPanel'
 import ImageColorsPanel from './ImageColorsPanel'
 import { TextAlignControls, type HorizontalAlign } from './TextAlignControls'
 import SpydaSelect from '../ui/SpydaSelect'
+import { TEXT_STYLE_PRESETS, presetEdits, type TextStylePreset } from '../../lib/text-effects'
 
 /**
  * The inspector, laid out like Figma's Design panel: align, position and size
@@ -31,6 +32,8 @@ type PropertiesPanelProps = {
   pictureBusy: 'background' | 'magic' | null
   /** Plays the design, to see this layer's animation. */
   onPreview?: () => void
+  /** Several edits as one undo step (a text style sets colour, outline and effects together). */
+  onIntents?: (intents: DesignEditIntent[], label: string, coalesceKey?: string) => void
 }
 
 const HEX = /^#?([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i
@@ -218,7 +221,7 @@ function Glyph({ name }: { name: string }) {
 }
 
 export default function PropertiesPanel({
-  object, image, canvas, onIntent, onReplaceImage, onRemoveBackground, onMagicLayers, onDuplicate, onDelete, onReorder, pictureBusy, onPreview,
+  object, image, canvas, onIntent, onReplaceImage, onRemoveBackground, onMagicLayers, onDuplicate, onDelete, onReorder, pictureBusy, onPreview, onIntents,
 }: PropertiesPanelProps) {
   const fileRef = useRef<HTMLInputElement | null>(null)
   const locked = object.protection.locked
@@ -458,6 +461,16 @@ export default function PropertiesPanel({
         </Section>
       ) : null}
 
+      {isText ? (
+        <TextEffectsSection
+          object={object}
+          canvas={canvas}
+          disabled={locked}
+          onIntent={onIntent}
+          onIntents={onIntents ?? (intents => intents.forEach(onIntent))}
+        />
+      ) : null}
+
       {isPicture ? (
         <Section title="Picture">
           <div className="space-y-1.5">
@@ -497,5 +510,161 @@ export default function PropertiesPanel({
         </Section>
       ) : null}
     </div>
+  )
+}
+
+/**
+ * Text effects: one-click styles, curved text, a long 3D shadow, a sticker
+ * outline and a glow. Each slider drag is one undo step.
+ */
+function TextEffectsSection({ object, canvas, disabled, onIntent, onIntents }: {
+  object: DesignObject
+  canvas: { width: number; height: number }
+  disabled: boolean
+  onIntent: (intent: DesignEditIntent) => void
+  onIntents: (intents: DesignEditIntent[], label: string, coalesceKey?: string) => void
+}) {
+  const fx = object.style.fx ?? {}
+  const curve = object.style.typography?.curve ?? 0
+  const setFx = (patch: Record<string, unknown>) => onIntent({ objectId: object.id, property: 'fx', value: patch })
+  const ink = object.style.fill && object.style.fill !== 'rgba(0,0,0,0)' ? object.style.fill : '#ffffff'
+  const glow = fx.shadow && fx.shadow.x === 0 && fx.shadow.y === 0 ? fx.shadow : null
+
+  /** Bends the text; the box grows taller when the bend needs room, so the words stay inside it. */
+  const setCurve = (value: number) => {
+    const intents: DesignEditIntent[] = [{ objectId: object.id, property: 'typography', value: { curve: value || null } }]
+    const box = object.transform.bounds
+    if (box && value) {
+      const widthPx = (box.width / 100) * canvas.width, heightPx = (box.height / 100) * canvas.height
+      const fontPx = object.style.fontSize ?? heightPx * 0.6
+      const needed = (Math.abs(value) / 100) * widthPx * 0.5 + fontPx * 1.4
+      if (needed > heightPx + 0.5) {
+        const height = (needed / canvas.height) * 100
+        intents.push({ objectId: object.id, property: 'bounds', value: { ...box, y: box.y - (height - box.height) / 2, height }, explicitGeometryChange: true })
+      }
+    }
+    onIntents(intents, 'Curve text', `curve:${object.id}`)
+  }
+
+  const apply = (preset: TextStylePreset) => {
+    const edits = presetEdits(preset, object.style.fill)
+    const intents: DesignEditIntent[] = [
+      { objectId: object.id, property: 'fill', value: edits.fill },
+      { objectId: object.id, property: 'stroke', value: edits.stroke },
+      { objectId: object.id, property: 'strokeWidth', value: edits.strokeWidth },
+      { objectId: object.id, property: 'fx', value: edits.fx },
+      { objectId: object.id, property: 'typography', value: edits.typography },
+    ]
+    if (edits.fontWeight) intents.push({ objectId: object.id, property: 'fontWeight', value: edits.fontWeight })
+    onIntents(intents, `Text style: ${preset.name}`)
+  }
+
+  const toggle = (label: string, on: boolean, onChange: (next: boolean) => void) => (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      disabled={disabled}
+      onClick={() => onChange(!on)}
+      className={`relative h-4 w-7 shrink-0 rounded-full transition-colors disabled:opacity-40 ${on ? 'bg-primary' : 'bg-white/15'}`}
+    >
+      <span className={`absolute top-0.5 h-3 w-3 rounded-full bg-white shadow transition-[left] ${on ? 'left-3.5' : 'left-0.5'}`} />
+    </button>
+  )
+
+  const row = (title: string, on: boolean, onChange: (next: boolean) => void, body: ReactNode) => (
+    <div className="rounded-md bg-white/[0.02] p-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[10px] font-medium text-foreground/90">{title}</span>
+        {toggle(title, on, onChange)}
+      </div>
+      {on ? <div className="mt-1.5 space-y-1">{body}</div> : null}
+    </div>
+  )
+
+  return (
+    <Section title="Text effects">
+      <div className="space-y-2">
+        <div className="grid grid-cols-4 gap-1">
+          {TEXT_STYLE_PRESETS.map(preset => (
+            <button
+              key={preset.id}
+              type="button"
+              disabled={disabled}
+              onClick={() => apply(preset)}
+              title={preset.name}
+              aria-label={`Text style: ${preset.name}`}
+              className="flex flex-col items-center gap-0.5 rounded-md bg-[#26282d] px-1 pb-1 pt-1.5 transition-colors hover:bg-[#30333a] disabled:opacity-40"
+            >
+              <span
+                className="font-heading text-[15px] font-extrabold leading-none"
+                style={{ ...preset.preview, ...(preset.typography?.curve ? { display: 'inline-block', transform: 'perspective(40px) rotateX(18deg)', borderTop: '0' } : {}) }}
+              >
+                {preset.typography?.curve ? '⌒Aa' : 'Aa'}
+              </span>
+              <span className="w-full truncate text-center text-[8.5px] text-muted-foreground">{preset.name}</span>
+            </button>
+          ))}
+        </div>
+
+        <div className="space-y-1 rounded-md bg-white/[0.02] p-1.5">
+          <SpacingRow
+            label="Curve the text (double-click to straighten)"
+            short="Curve"
+            value={curve}
+            min={-100}
+            max={100}
+            step={1}
+            reset={0}
+            disabled={disabled}
+            onChange={setCurve}
+          />
+          <div className="flex gap-1">
+            {([['Arch', 45], ['Circle', 100], ['Dip', -45], ['Straight', 0]] as const).map(([label, value]) => (
+              <button
+                key={label}
+                type="button"
+                disabled={disabled}
+                onClick={() => setCurve(value)}
+                className={`flex-1 rounded px-1 py-0.5 text-[9.5px] transition-colors disabled:opacity-40 ${Math.round(curve) === value ? 'bg-primary/20 text-primary' : 'bg-white/[0.04] text-muted-foreground hover:text-foreground'}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {row('Long shadow (3D)', Boolean(fx.longShadow), on => setFx({ longShadow: on ? { color: '#111111', length: 24, angle: 45 } : null }), fx.longShadow ? (
+          <>
+            <ColourField value={fx.longShadow.color} allowNone={false} disabled={disabled} onCommit={color => setFx({ longShadow: { ...fx.longShadow!, color: color ?? '#111111' } })} />
+            <SpacingRow label="Shadow length" short="Length" value={fx.longShadow.length} min={1} max={200} step={1} reset={24} disabled={disabled} onChange={length => setFx({ longShadow: { ...fx.longShadow!, length } })} />
+            <SpacingRow label="Shadow direction" short="Angle" value={fx.longShadow.angle} min={0} max={360} step={1} reset={45} suffix="°" disabled={disabled} onChange={angle => setFx({ longShadow: { ...fx.longShadow!, angle } })} />
+          </>
+        ) : null)}
+
+        {row('Sticker outline', Boolean(fx.sticker), on => setFx({ sticker: on ? { color: '#ffffff', width: 10 } : null }), fx.sticker ? (
+          <>
+            <ColourField value={fx.sticker.color} allowNone={false} disabled={disabled} onCommit={color => setFx({ sticker: { ...fx.sticker!, color: color ?? '#ffffff' } })} />
+            <SpacingRow label="Outline thickness" short="Thickness" value={fx.sticker.width} min={1} max={80} step={1} reset={10} disabled={disabled} onChange={width => setFx({ sticker: { ...fx.sticker!, width } })} />
+          </>
+        ) : null)}
+
+        {row('Glow', Boolean(glow), on => setFx({ shadow: on ? { color: ink, blur: 24, x: 0, y: 0, opacity: 1 } : null }), glow ? (
+          <>
+            <ColourField value={glow.color} allowNone={false} disabled={disabled} onCommit={color => setFx({ shadow: { ...glow, color: color ?? ink } })} />
+            <SpacingRow label="Glow size" short="Size" value={glow.blur} min={1} max={120} step={1} reset={24} disabled={disabled} onChange={blur => setFx({ shadow: { ...glow, blur } })} />
+          </>
+        ) : null)}
+
+        {row('Outline only', object.style.fill === 'rgba(0,0,0,0)', on => onIntents([
+          { objectId: object.id, property: 'fill', value: on ? 'rgba(0,0,0,0)' : (object.style.stroke || '#ffffff') },
+          { objectId: object.id, property: 'stroke', value: on ? (object.style.stroke || ink) : '' },
+          { objectId: object.id, property: 'strokeWidth', value: on ? Math.max(2, object.style.strokeWidth ?? 0) : 0 },
+        ], on ? 'Outline text' : 'Fill text'), (
+          <p className="text-[9px] leading-3 text-muted-foreground">Set the outline colour and width under Stroke.</p>
+        ))}
+      </div>
+    </Section>
   )
 }

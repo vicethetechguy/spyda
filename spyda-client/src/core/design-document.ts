@@ -98,6 +98,17 @@ export const ObjectEffectsSchema = z.object({
     y: z.number().finite(),
     opacity: z.number().min(0).max(1),
   }).strict().nullable().optional(),
+  /** A solid shadow stretched out behind the layer (retro, 3D type), in document pixels. */
+  longShadow: z.object({
+    color: z.string(),
+    length: z.number().min(0).max(2000),
+    angle: z.number().finite(),
+  }).strict().nullable().optional(),
+  /** A thick outline drawn behind the layer, like a die-cut sticker, in document pixels. */
+  sticker: z.object({
+    color: z.string(),
+    width: z.number().min(0).max(400),
+  }).strict().nullable().optional(),
   /** Linear gradient fill for shapes and text. */
   gradient: z.object({
     from: z.string(),
@@ -141,6 +152,8 @@ export const TypographySchema = z.object({
   case: z.enum(TEXT_CASES).nullable().optional(),
   /** Where the text sits inside its box. Default: middle. */
   verticalAlign: z.enum(['top', 'middle', 'bottom']).nullable().optional(),
+  /** Bends the text along an arc: up to 100 arches it into a half circle, down to -100 the other way. */
+  curve: z.number().min(-100).max(100).nullable().optional(),
 }).strict()
 
 export type Typography = z.infer<typeof TypographySchema>
