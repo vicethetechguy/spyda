@@ -3,13 +3,14 @@ import { ColorSwatch } from '../ui/ColorPicker'
 import type { DesignEditIntent } from '../../core/constraint-engine'
 import type { DesignObject, PercentBox } from '../../core/design-document'
 import { BUNDLED_FAMILIES, loadFontPreviews, previewFamily } from '../../lib/fonts'
-import { ArrowDown, ArrowUp, Copy, ImagePlus, Loader2, Lock, Shapes, Sparkles, Trash2, Wand2 } from '../ui/icons'
+import { ArrowDown, ArrowUp, Copy, ImagePlus, Loader2, Lock, Shapes, Sparkles, Trash2, Wand2, WandSparkles } from '../ui/icons'
 import EffectsPanel from './EffectsPanel'
 import ImageColorsPanel from './ImageColorsPanel'
 import { TextAlignControls, type HorizontalAlign } from './TextAlignControls'
 import SpydaSelect from '../ui/SpydaSelect'
 import { TEXT_STYLE_PRESETS, presetEdits, type TextStylePreset } from '../../lib/text-effects'
 import { maskShapes, newMask } from '../../lib/photo-masks'
+import type { EnhanceStrength } from '../../lib/image-enhance'
 import type { LibraryShape } from '../../lib/shape-library'
 import { ShapeGlyph } from './ShapesPanel'
 
@@ -32,7 +33,9 @@ type PropertiesPanelProps = {
   onDuplicate: () => void
   onDelete: () => void
   onReorder: (direction: 'up' | 'down') => void
-  pictureBusy: 'background' | 'magic' | null
+  pictureBusy: 'background' | 'magic' | 'enhance' | null
+  /** Image Enhancer: restores clarity, detail and colour. */
+  onEnhance?: (strength: EnhanceStrength) => void
   /** Plays the design, to see this layer's animation. */
   onPreview?: () => void
   /** Several edits as one undo step (a text style sets colour, outline and effects together). */
@@ -226,7 +229,7 @@ function Glyph({ name }: { name: string }) {
 }
 
 export default function PropertiesPanel({
-  object, image, canvas, onIntent, onReplaceImage, onRemoveBackground, onMagicLayers, onDuplicate, onDelete, onReorder, pictureBusy, onPreview, onIntents, onFillWithPhoto,
+  object, image, canvas, onIntent, onReplaceImage, onRemoveBackground, onMagicLayers, onDuplicate, onDelete, onReorder, pictureBusy, onPreview, onIntents, onFillWithPhoto, onEnhance,
 }: PropertiesPanelProps) {
   const fileRef = useRef<HTMLInputElement | null>(null)
   const locked = object.protection.locked
@@ -487,6 +490,7 @@ export default function PropertiesPanel({
               {pictureBusy === 'background' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Wand2 className="h-3.5 w-3.5" />}
               {pictureBusy === 'background' ? 'Removing background…' : 'Remove background'}
             </button>
+            {onEnhance ? <EnhanceControls busy={pictureBusy} disabled={!can('assetRef') || Boolean(pictureBusy)} onEnhance={onEnhance} /> : null}
             <button type="button" onClick={onMagicLayers} disabled={Boolean(pictureBusy)} className="flex h-7 w-full items-center justify-center gap-1.5 rounded-md bg-primary text-[11px] font-semibold text-primary-foreground disabled:opacity-40">
               {pictureBusy === 'magic' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
               {pictureBusy === 'magic' ? 'Finding the layers…' : 'Magic layers'}
@@ -762,5 +766,35 @@ function PhotoFrameSection({ object, image, canvas, disabled, onIntent, onIntent
         ) : null}
       </div>
     </Section>
+  )
+}
+
+/** Image Enhancer: pick how strong, then enhance. Undo restores the original. */
+function EnhanceControls({ busy, disabled, onEnhance }: { busy: string | null; disabled: boolean; onEnhance: (strength: EnhanceStrength) => void }) {
+  const [strength, setStrength] = useState<EnhanceStrength>('balanced')
+  const working = busy === 'enhance'
+  return (
+    <div className="space-y-1 rounded-md bg-white/[0.03] p-1.5 ring-1 ring-white/[0.05]">
+      <div role="radiogroup" aria-label="Enhance strength" className="flex gap-1">
+        {(['light', 'balanced', 'strong'] as const).map(level => (
+          <button
+            key={level}
+            type="button"
+            role="radio"
+            aria-checked={strength === level}
+            disabled={disabled}
+            onClick={() => setStrength(level)}
+            className={`flex-1 rounded px-1 py-0.5 text-[10px] capitalize transition-colors disabled:opacity-40 ${strength === level ? 'bg-primary/20 text-primary' : 'bg-white/[0.04] text-muted-foreground hover:text-foreground'}`}
+          >
+            {level}
+          </button>
+        ))}
+      </div>
+      <button type="button" onClick={() => onEnhance(strength)} disabled={disabled} className="flex h-7 w-full items-center justify-center gap-1.5 rounded-md bg-white/[0.07] text-[11px] font-medium transition-colors hover:bg-white/[0.12] disabled:opacity-40">
+        {working ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <WandSparkles className="h-3.5 w-3.5" />}
+        {working ? 'Enhancing…' : 'Enhance picture'}
+      </button>
+      <p className="text-[9px] leading-3 text-muted-foreground">Cleans noise, sharpens details, adds clarity and restores faded colour. Undo puts the original back.</p>
+    </div>
   )
 }

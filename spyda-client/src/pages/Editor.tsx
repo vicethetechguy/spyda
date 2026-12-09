@@ -24,7 +24,8 @@ import { prepareImage, requestCanvasAssist } from '../lib/chat'
 import { spydaRequestHeaders } from '../lib/spyda-api'
 import { loadSourceImage } from '../lib/cutout'
 import { runMagicLayers } from '../lib/magic-layers'
-import { loadDrawable, pictureAt4K, UHD_LONG_EDGE } from '../lib/image-4k'
+import { encodeCanvas, hasTransparency, loadDrawable, pictureAt4K, renderAt4K, UHD_LONG_EDGE } from '../lib/image-4k'
+import { ENHANCE_PRESETS, enhanceCanvas, type EnhanceStrength } from '../lib/image-enhance'
 import { prepareForEditing } from '../lib/editor-document'
 import { collectFontRequests, preloadFonts, resolveFamily, type FontReport } from '../lib/fonts'
 import {
@@ -228,7 +229,7 @@ export default function Editor() {
   const [exporting, setExporting] = useState(false)
   const stageRef = useRef<Konva.Stage | null>(null)
   const [penPoints, setPenPoints] = useState<[number, number][] | null>(null)
-  const [pictureBusy, setPictureBusy] = useState<'background' | 'magic' | null>(null)
+  const [pictureBusy, setPictureBusy] = useState<'background' | 'magic' | 'enhance' | null>(null)
   const [magic, setMagic] = useState<{ frame: PercentBox; label: string; progress: number } | null>(null)
   const autoMagic = useRef(false)
   const imageInputRef = useRef<HTMLInputElement | null>(null)
@@ -864,6 +865,28 @@ export default function Editor() {
     }
   }, [applyStep, pictureBlob])
 
+  /**
+   * Image Enhancer: restores the picture's clarity, detail and colour (and
+   * brings a small picture up to 4K first). One undo puts the original back.
+   */
+  const handleEnhance = useCallback(async (object: DesignObject, strength: EnhanceStrength = 'balanced') => {
+    setPictureBusy('enhance')
+    setNotice({ tone: 'info', text: 'Enhancing the picture: cleaning noise, sharpening details and restoring colour…' })
+    try {
+      const drawable = await loadDrawable(await pictureBlob(object))
+      const canvas = renderAt4K(drawable)
+      if ('close' in drawable) drawable.close()
+      await enhanceCanvas(canvas, ENHANCE_PRESETS[strength])
+      const id = await putAsset(await encodeCanvas(canvas, hasTransparency(canvas)))
+      applyStep([{ objectId: object.id, property: 'assetRef', value: `asset:${id}` }], 'Enhance picture')
+      setNotice({ tone: 'info', text: `Picture enhanced (${strength}). Undo puts the original back.` })
+    } catch (error) {
+      setNotice({ tone: 'error', text: error instanceof Error ? error.message : 'The picture could not be enhanced.' })
+    } finally {
+      setPictureBusy(null)
+    }
+  }, [applyStep, pictureBlob])
+
   /** What the analyser reads in a picture (its text and marks), in percent of that picture. */
   const analysePicture = useCallback(async (blob: Blob, name: string): Promise<DesignObject[]> => {
     const prepared = await prepareImage(new File([blob], `${name}.png`, { type: blob.type || 'image/png' }), 2048)
@@ -1457,6 +1480,7 @@ export default function Editor() {
       onIntent={applyIntent}
       onReplaceImage={file => handleReplaceImage(selectedObject.id, file)}
       onRemoveBackground={() => handleRemoveBackground(selectedObject)}
+      onEnhance={strength => handleEnhance(selectedObject, strength)}
       onMagicLayers={() => handleMagicLayers(selectedObject)}
       onDuplicate={() => handleDuplicate(selectedObject.id)}
       onDelete={() => applyIntent({ objectId: selectedObject.id, property: 'removed', value: true })}
@@ -1891,6 +1915,7 @@ export default function Editor() {
         { label: 'Hide / show', onSelect: () => selectedObject && handleToggleVisibility(selectedObject), disabled: noSelection },
         { separator: true },
         { label: 'Remove background', onSelect: () => selectedObject && handleRemoveBackground(selectedObject), disabled: !selectedPicture || Boolean(pictureBusy) },
+        { label: 'Enhance picture', onSelect: () => selectedObject && handleEnhance(selectedObject), disabled: !selectedPicture || Boolean(pictureBusy) },
         { label: 'Magic layers', onSelect: () => selectedObject && handleMagicLayers(selectedObject), disabled: !selectedPicture || Boolean(pictureBusy) },
         { label: 'Magic Layers for the whole flyer', onSelect: handleExtract, disabled: !project.referencePreview || Boolean(extracting) || !design },
       ],
