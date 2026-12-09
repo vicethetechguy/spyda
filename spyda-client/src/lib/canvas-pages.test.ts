@@ -10,7 +10,7 @@ vi.stubGlobal('window', {
   },
   dispatchEvent: () => true,
 })
-vi.stubGlobal('CustomEvent', class { constructor(public type: string) {} })
+vi.stubGlobal('CustomEvent', class { type: string; constructor(type: string) { this.type = type } })
 
 const { addDesignPage, deleteDesignPage, designPages } = await import('./canvas-launch')
 const { saveProject } = await import('./project-store')
