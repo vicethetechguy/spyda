@@ -2123,7 +2123,7 @@ export default function Editor() {
 
       <div className="mac-workspace flex min-h-0 flex-1 flex-col lg:flex-row">
         {/* Tool column */}
-        <nav aria-label="Tools" className={`mac-dock hidden shrink-0 flex-col bg-[#0b0c0d] py-2 pl-2 transition-[width] duration-200 lg:flex ${railOpen ? 'w-[150px] pr-0' : 'w-[60px] pr-2'}`}>
+        <nav aria-label="Tools" className={`hidden shrink-0 flex-col py-2 pl-2.5 pr-1 transition-[width] duration-200 lg:flex ${railOpen ? 'w-[158px]' : 'w-[64px]'}`}>
           <CanvasToolbar
             orientation="vertical"
             expanded={railOpen}

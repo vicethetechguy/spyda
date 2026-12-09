@@ -1,5 +1,6 @@
 import { Image as ImageIcon, MousePointerClick, Shapes, Sparkles, Square, Type, type LucideIcon } from '../ui/icons'
 import type { NewLayerKind } from '../../lib/editor-objects'
+import { RAIL_FILLED_ICONS } from './rail-icons.generated'
 
 /**
  * The canvas tools: select, the things you can draw, then Spyda AI. A tool
@@ -171,29 +172,23 @@ function ToolRail({ onSelectTool, onAdd, onPen, penActive, onAssist, assistActiv
       role="toolbar"
       aria-label="Canvas tools"
       aria-orientation="vertical"
-      className="tool-rail relative flex h-full w-full flex-col overflow-hidden rounded-[22px] border border-white/[0.12] bg-[linear-gradient(180deg,#0f7a59_0%,#0b5a42_32%,#08291f_70%,#050c0a_100%)] py-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_18px_40px_rgba(0,0,0,0.45)]"
+      className="tool-rail relative flex h-full w-full flex-col overflow-hidden rounded-[22px] border border-white/[0.12] bg-[linear-gradient(180deg,#0f7a59_0%,#0b5a42_32%,#08291f_70%,#050c0a_100%)] py-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_18px_40px_rgba(0,0,0,0.45)]"
     >
       {/* Soft stars in the glass, as in the reference. */}
       <span aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-60 [background-image:radial-gradient(1px_1px_at_20%_12%,rgba(255,255,255,0.7),transparent),radial-gradient(1px_1px_at_70%_30%,rgba(255,255,255,0.5),transparent),radial-gradient(1px_1px_at_40%_55%,rgba(255,255,255,0.35),transparent)]" />
-      <div className={`relative mb-2 flex items-center ${expanded ? 'justify-between pl-2 pr-1.5' : 'justify-center'}`}>
-        <button
-          type="button"
-          onClick={onHome}
-          title="Canvas mode home"
-          aria-label="Canvas mode home"
-          className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-white/25 bg-white/15 shadow-[inset_0_1px_0_rgba(255,255,255,0.35)] backdrop-blur transition-colors hover:bg-white/25"
-        >
-          <img src="/assets/spyda-logo.png" alt="" className="h-5 w-5 object-contain" />
+      <div className={`relative mb-3 flex items-center ${expanded ? 'justify-between pl-3 pr-2' : 'justify-center'}`}>
+        <button type="button" onClick={onHome} title="Canvas mode home" aria-label="Canvas mode home" className="grid h-8 w-8 shrink-0 place-items-center transition-opacity hover:opacity-80">
+          <img src="/assets/spyda-logo.png" alt="" className="h-6 w-6 object-contain" />
         </button>
         {onToggleExpanded && expanded ? (
-          <button type="button" onClick={onToggleExpanded} aria-label="Collapse the tool rail" title="Collapse" className="grid h-6 w-6 place-items-center rounded-full bg-white/15 text-white/90 transition-colors hover:bg-white/25">
-            <ChevronGlyph className="h-3.5 w-3.5" />
+          <button type="button" onClick={onToggleExpanded} aria-label="Collapse the tool rail" title="Collapse" className="grid h-6 w-6 place-items-center text-white/70 transition-colors hover:text-white">
+            <ChevronGlyph className="h-4 w-4" />
           </button>
         ) : null}
       </div>
-      <div className={`relative flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto overflow-x-hidden [scrollbar-width:none] ${expanded ? 'pl-2' : 'items-center px-1'}`}>
+      <div className={`relative flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overflow-x-hidden [scrollbar-width:none] ${expanded ? 'px-2' : 'items-center px-1'}`}>
         {items.map((item, index) => item === 'gap'
-          ? <span key={`gap-${index}`} aria-hidden="true" className={`my-0.5 h-px shrink-0 bg-white/10 ${expanded ? 'mr-2' : 'w-6'}`} />
+          ? <span key={`gap-${index}`} aria-hidden="true" className={`my-1 h-px shrink-0 bg-white/10 ${expanded ? 'mx-1' : 'w-6'}`} />
           : (
             <button
               key={item.id}
@@ -203,38 +198,53 @@ function ToolRail({ onSelectTool, onAdd, onPen, penActive, onAssist, assistActiv
               title={item.key ? `${item.label} (${item.key})` : item.label}
               aria-label={item.key ? `${item.label}, shortcut ${item.key}` : item.label}
               data-shapes-toggle={item.id === 'shapes' ? '' : undefined}
-              className={`group relative flex shrink-0 items-center transition-colors ${expanded
-                ? `h-9 gap-2.5 pl-1 pr-2 ${item.active ? 'rounded-l-full bg-white text-[#0b1f18]' : 'mr-2 rounded-full bg-white/[0.08] text-white/90 hover:bg-white/[0.15]'}`
-                : `h-9 w-9 justify-center rounded-full ${item.active ? 'bg-white text-[#0b1f18] shadow-[0_6px_16px_rgba(0,0,0,0.35)]' : `${item.accent ? 'text-primary' : 'text-white/85'} bg-white/[0.08] hover:bg-white/[0.16] hover:text-white`}`}`}
+              className={`group relative flex shrink-0 items-center transition-colors ${expanded ? 'h-9 gap-2.5 rounded-lg px-2' : 'h-9 w-9 justify-center'} ${item.active
+                ? item.accent ? 'text-primary' : 'text-white'
+                : `${item.accent ? 'text-primary/80' : 'text-white/60'} hover:text-white`} ${expanded && item.active ? 'bg-white/[0.08]' : ''}`}
             >
-              <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full ${expanded && !item.active ? 'bg-white/[0.06]' : ''} ${item.accent && !item.active ? 'text-primary' : ''}`}>
-                <item.icon className="h-[15px] w-[15px]" />
-              </span>
+              <RailIcon item={item} />
               {expanded ? (
                 <>
-                  <span className="truncate text-[12px] font-semibold">{item.label}</span>
-                  {item.key ? <span className={`ml-auto font-mono text-[9.5px] ${item.active ? 'text-black/40' : 'text-white/40'}`}>{item.key}</span> : null}
+                  <span className={`truncate text-[12px] ${item.active ? 'font-semibold' : 'font-medium'}`}>{item.label}</span>
+                  {item.key ? <span className="ml-auto font-mono text-[9.5px] text-white/35">{item.key}</span> : null}
                 </>
               ) : (
                 <span className="pointer-events-none absolute left-full top-1/2 z-50 ml-3 hidden -translate-y-1/2 whitespace-nowrap rounded-md border border-white/10 bg-[#1b1c1f] px-2 py-1 text-[11px] text-foreground shadow-lg group-hover:block">
                   {item.label} {item.key ? <span className="ml-1 font-mono text-[10px] text-muted-foreground">{item.key}</span> : null}
                 </span>
               )}
-              {/* The open rail's active tab curves into the canvas, as in the reference. */}
-              {expanded && item.active ? (
-                <>
-                  <span aria-hidden="true" className="pointer-events-none absolute -top-3 right-0 h-3 w-3 bg-white [mask:radial-gradient(circle_at_0_0,transparent_11.5px,#000_12px)]" />
-                  <span aria-hidden="true" className="pointer-events-none absolute -bottom-3 right-0 h-3 w-3 bg-white [mask:radial-gradient(circle_at_0_100%,transparent_11.5px,#000_12px)]" />
-                </>
-              ) : null}
             </button>
           ))}
       </div>
       {onToggleExpanded && !expanded ? (
-        <button type="button" onClick={onToggleExpanded} aria-label="Expand the tool rail" title="Show tool names" className="relative mx-auto mt-2 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-white/15 text-white/90 transition-colors hover:bg-white/25">
-          <ChevronGlyph className="h-3.5 w-3.5 rotate-180" />
+        <button type="button" onClick={onToggleExpanded} aria-label="Expand the tool rail" title="Show tool names" className="relative mx-auto mt-2 grid h-7 w-7 shrink-0 place-items-center text-white/60 transition-colors hover:text-white">
+          <ChevronGlyph className="h-4 w-4 rotate-180" />
         </button>
       ) : null}
     </div>
   )
+}
+
+/** A rail icon: drawn in outline, and filled while its tool is in use. */
+function RailIcon({ item }: { item: { id: string; icon: LucideIcon | typeof CircleGlyph; active: boolean } }) {
+  const size = 'h-[19px] w-[19px] shrink-0'
+  if (!item.active) return <item.icon className={size} />
+  const filled = RAIL_FILLED_ICONS[item.id]
+  if (filled) return <svg viewBox="0 0 24 24" aria-hidden="true" className={size} dangerouslySetInnerHTML={{ __html: filled }} />
+  if (item.id === 'circle') return <span aria-hidden="true" className="grid h-[19px] w-[19px] shrink-0 place-items-center"><span className="h-[15px] w-[15px] rounded-full bg-current" /></span>
+  if (item.id === 'line') {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className={size}>
+        <path d="M5 19 19 5" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" />
+      </svg>
+    )
+  }
+  if (item.id === 'pen') {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true" className={size}>
+        <path fill="currentColor" fillRule="evenodd" d="M12 2.6 18.6 13l-3.1 7.4H8.5L5.4 13 12 2.6Zm-.75 8.2V3.9h1.5v6.9a1.9 1.9 0 1 1-1.5 0Z" />
+      </svg>
+    )
+  }
+  return <item.icon className={size} />
 }
