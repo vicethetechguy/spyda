@@ -110,21 +110,26 @@ export function buildConstraintProfile(document: DesignDocument, layout: LayoutI
   }
 }
 
+/** How much of a layer (percent of the canvas) always stays on the artboard. */
+export const KEEP_ON_ARTBOARD = 3
+
 /**
- * A layer's box always lies inside the canvas (the document format requires
- * it). A move or resize that would cross an edge is pulled back to the edge
- * instead of being refused. Returns null for a box that isn't a box at all.
+ * A layer may hang past the artboard's edge, like in any design app, but a
+ * strip of it always stays on the artboard so it can't be lost off-screen. A
+ * move that would take it further is held at that strip instead of being
+ * refused. Returns null for a box that isn't a box at all.
  */
 export function fitBoxToCanvas(value: unknown): PercentBox | null {
   if (!value || typeof value !== 'object') return null
   const box = value as Record<string, unknown>
   const x = Number(box.x), y = Number(box.y), width = Number(box.width), height = Number(box.height)
   if (![x, y, width, height].every(Number.isFinite)) return null
-  const w = Math.min(100, Math.max(0.1, width))
-  const h = Math.min(100, Math.max(0.1, height))
+  const w = Math.min(1000, Math.max(0.1, width))
+  const h = Math.min(1000, Math.max(0.1, height))
+  const keepX = Math.min(w, KEEP_ON_ARTBOARD), keepY = Math.min(h, KEEP_ON_ARTBOARD)
   return {
-    x: Math.min(Math.max(0, x), 100 - w),
-    y: Math.min(Math.max(0, y), 100 - h),
+    x: Math.min(Math.max(keepX - w, x), 100 - keepX),
+    y: Math.min(Math.max(keepY - h, y), 100 - keepY),
     width: w,
     height: h,
   }

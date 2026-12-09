@@ -16,6 +16,22 @@ const PercentBoxSchema = z.object({
   }
 })
 
+/**
+ * A layer's box, in percent of the canvas. A layer may hang past the artboard
+ * edge (the artboard clips it, as in any design app), but some of it always
+ * stays on the artboard so it can still be picked up.
+ */
+const LayerBoxSchema = z.object({
+  x: z.number().finite().min(-1000).max(1000),
+  y: z.number().finite().min(-1000).max(1000),
+  width: z.number().finite().positive().max(1000),
+  height: z.number().finite().positive().max(1000),
+}).strict().superRefine((box, context) => {
+  if (box.x >= 100 || box.x + box.width <= 0 || box.y >= 100 || box.y + box.height <= 0) {
+    context.addIssue({ code: 'custom', message: 'The layer has left the artboard.' })
+  }
+})
+
 const CanvasSchema = z.object({
   width: z.number().int().positive().nullable(),
   height: z.number().int().positive().nullable(),
@@ -52,7 +68,7 @@ export const DesignObjectKindSchema = z.enum([
 ])
 
 const ObjectTransformSchema = z.object({
-  bounds: PercentBoxSchema.nullable(),
+  bounds: LayerBoxSchema.nullable(),
   rotation: z.number().finite(),
   opacity: z.number().finite().min(0).max(1),
   coordinateSpace: z.literal('normalized-percent'),

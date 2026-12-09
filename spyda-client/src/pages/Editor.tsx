@@ -26,7 +26,7 @@ import { loadSourceImage } from '../lib/cutout'
 import { runMagicLayers } from '../lib/magic-layers'
 import { loadDrawable, pictureAt4K, UHD_LONG_EDGE } from '../lib/image-4k'
 import { prepareForEditing } from '../lib/editor-document'
-import { collectFontRequests, preloadFonts, type FontReport } from '../lib/fonts'
+import { collectFontRequests, preloadFonts, resolveFamily, type FontReport } from '../lib/fonts'
 import {
   adoptDocument,
   canRedo,
@@ -874,9 +874,8 @@ export default function Editor() {
           property: 'bounds',
           value: {
             ...bounds,
-            // Clamp after rounding, so a nudge that reaches the edge never rounds past it.
-            x: Math.min(Math.max(0, Math.round((bounds.x + delta[0]) * 10) / 10), Math.max(0, 100 - bounds.width)),
-            y: Math.min(Math.max(0, Math.round((bounds.y + delta[1]) * 10) / 10), Math.max(0, 100 - bounds.height)),
+            x: Math.round((bounds.x + delta[0]) * 10) / 10,
+            y: Math.round((bounds.y + delta[1]) * 10) / 10,
           },
           explicitGeometryChange: true,
         }], 'Nudge layer', `move:${selected.id}`)
@@ -1006,10 +1005,8 @@ export default function Editor() {
   const nudgeSelection = (dx: number, dy: number) => {
     const movable = editableSelection.filter(object => object.transform.bounds && !object.constraints.lockPosition)
     if (!movable.length) return
-    // The whole selection stops at the canvas edge together, keeping its shape.
-    const union = unionOf(movable)
-    const sx = Math.min(Math.max(dx, -union.x), 100 - union.x - union.width)
-    const sy = Math.min(Math.max(dy, -union.y), 100 - union.y - union.height)
+    // Layers may hang past the artboard edge; the engine keeps a strip of each on it.
+    const sx = dx, sy = dy
     applyStep(movable.map(object => {
       const b = object.transform.bounds!
       return {
@@ -1017,8 +1014,8 @@ export default function Editor() {
         property: 'bounds' as const,
         value: {
           ...b,
-          x: Math.min(Math.max(0, Math.round((b.x + sx) * 100) / 100), Math.max(0, 100 - b.width)),
-          y: Math.min(Math.max(0, Math.round((b.y + sy) * 100) / 100), Math.max(0, 100 - b.height)),
+          x: Math.round((b.x + sx) * 100) / 100,
+          y: Math.round((b.y + sy) * 100) / 100,
         },
         explicitGeometryChange: true,
       }
@@ -1981,7 +1978,7 @@ export default function Editor() {
               <Plus className="h-3.5 w-3.5" />
             </button>
             {missingFonts.size ? (
-              <p className="mb-1 ml-auto max-w-[45%] truncate text-[10px] text-amber-200">{[...missingFonts].join(', ')} not loaded · showing Montserrat</p>
+              <p className="mb-1 ml-auto max-w-[45%] truncate text-[10px] text-amber-200">{[...missingFonts].filter(family => resolveFamily(family, missingFonts) !== family).map(family => `${family} → ${resolveFamily(family, missingFonts)}`).join(' · ')} (closest available font)</p>
             ) : null}
           </div>
 

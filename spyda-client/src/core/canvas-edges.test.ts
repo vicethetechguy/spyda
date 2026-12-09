@@ -23,30 +23,34 @@ function withShape() {
 }
 
 describe('Layers at the canvas edges', () => {
-  it('pulls a box that crosses an edge back inside', () => {
-    expect(fitBoxToCanvas({ x: 95, y: -4, width: 12, height: 10 })).toEqual({ x: 88, y: 0, width: 12, height: 10 })
-    expect(fitBoxToCanvas({ x: -10, y: 50, width: 140, height: 80 })).toEqual({ x: 0, y: 20, width: 100, height: 80 })
+  it('lets a box hang past an edge but keeps a strip on the artboard', () => {
+    expect(fitBoxToCanvas({ x: 95, y: -4, width: 12, height: 10 })).toEqual({ x: 95, y: -4, width: 12, height: 10 })
+    expect(fitBoxToCanvas({ x: 120, y: 50, width: 20, height: 10 })).toEqual({ x: 97, y: 50, width: 20, height: 10 })
+    expect(fitBoxToCanvas({ x: -90, y: -80, width: 20, height: 10 })).toEqual({ x: -17, y: -7, width: 20, height: 10 })
     expect(fitBoxToCanvas({ x: Number.NaN, y: 0, width: 10, height: 10 })).toBeNull()
   })
 
-  it('moves and stretches a layer past every edge without refusing the change', () => {
+  it('moves a layer that fills the artboard, and past every edge, without refusing the change', () => {
     const { document, id } = withShape()
+    const full = applyDesignEdits(document, [{ objectId: id, property: 'bounds', value: { x: 0, y: 0, width: 100, height: 100 }, explicitGeometryChange: true }])
     for (const bounds of [
+      { x: 30, y: 10, width: 100, height: 100 },
+      { x: -40, y: -20, width: 100, height: 100 },
       { x: 92, y: 10, width: 20, height: 20 },
-      { x: -8, y: 10, width: 20, height: 20 },
-      { x: 10, y: 95, width: 20, height: 20 },
-      { x: 10, y: -3, width: 20, height: 20 },
+      { x: 10, y: 140, width: 20, height: 20 },
       { x: 40, y: 40, width: 130, height: 90 },
     ]) {
-      const moved = applyDesignEdits(document, [{ objectId: id, property: 'bounds', value: bounds, explicitGeometryChange: true }])
+      const moved = applyDesignEdits(full.document, [{ objectId: id, property: 'bounds', value: bounds, explicitGeometryChange: true }])
       expect(moved.violations).toEqual([])
       expect(() => parseDesignDocument(moved.document)).not.toThrow()
       const box = moved.document.objects.find(object => object.id === id)!.transform.bounds!
-      expect(box.x).toBeGreaterThanOrEqual(0)
-      expect(box.y).toBeGreaterThanOrEqual(0)
-      expect(box.x + box.width).toBeLessThanOrEqual(100)
-      expect(box.y + box.height).toBeLessThanOrEqual(100)
+      expect(box.x).toBeLessThan(100)
+      expect(box.y).toBeLessThan(100)
+      expect(box.x + box.width).toBeGreaterThan(0)
+      expect(box.y + box.height).toBeGreaterThan(0)
     }
+    const moved = applyDesignEdits(full.document, [{ objectId: id, property: 'bounds', value: { x: 30, y: 10, width: 100, height: 100 }, explicitGeometryChange: true }])
+    expect(moved.document.objects.find(object => object.id === id)!.transform.bounds).toEqual({ x: 30, y: 10, width: 100, height: 100 })
   })
 
   it('draws a pen path along or past the edge as a valid layer that can then move', () => {
@@ -69,12 +73,17 @@ describe('Layers at the canvas edges', () => {
     }
   })
 
-  it('fits a new layer that would start over an edge', () => {
+  it('keeps a new layer that starts over an edge, and pulls one that starts off the artboard back on', () => {
     const document = blank()
     const shape = makeLayer(document, 'rect')
     shape.transform.bounds = { x: 90, y: 90, width: 30, height: 30 }
     const created = applyDesignEdits(document, [{ objectId: shape.id, property: 'create', value: shape }])
     expect(created.violations).toEqual([])
-    expect(created.document.objects.find(object => object.id === shape.id)!.transform.bounds).toEqual({ x: 70, y: 70, width: 30, height: 30 })
+    expect(created.document.objects.find(object => object.id === shape.id)!.transform.bounds).toEqual({ x: 90, y: 90, width: 30, height: 30 })
+    const away = makeLayer(created.document, 'rect')
+    away.transform.bounds = { x: 150, y: 10, width: 30, height: 30 }
+    const placed = applyDesignEdits(created.document, [{ objectId: away.id, property: 'create', value: away }])
+    expect(placed.violations).toEqual([])
+    expect(placed.document.objects.find(object => object.id === away.id)!.transform.bounds!.x).toBe(97)
   })
 })

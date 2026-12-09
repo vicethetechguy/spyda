@@ -7,6 +7,7 @@ import { resolveFamily } from '../../lib/fonts'
 import { duotoneFilter, recolorFilter } from '../../lib/image-colors'
 import { TextAlignControls, type HorizontalAlign, type VerticalAlign } from './TextAlignControls'
 import { fitFontSize } from '../../lib/text-fit'
+import { KEEP_ON_ARTBOARD } from '../../core/constraint-engine'
 
 /**
  * The editable canvas.
@@ -132,7 +133,8 @@ function resolvedFontSize(
   // Without a canvas to measure on, a size from the height still renders something.
   if (!context || !text.trim()) return Math.max(8, box.height * 0.62)
 
-  const letterSpacing = object.style.letterSpacing ?? 0
+  // Letter spacing is stored in design pixels, like the size; the stage is scaled.
+  const letterSpacing = (object.style.letterSpacing ?? 0) * scale
   return fitFontSize({
     text,
     width: box.width,
@@ -140,7 +142,7 @@ function resolvedFontSize(
     lineHeight: object.style.lineHeight || 1.2,
     maxSize: Math.max(8, box.height * 0.9),
     measure: (value, size) => {
-      context.font = `${bold ? 'bold ' : ''}${size}px ${fontFamily}`
+      context.font = `${bold ? 'bold ' : ''}${size}px "${fontFamily}"`
       return context.measureText(value).width + letterSpacing * value.length
     },
   })
@@ -384,7 +386,8 @@ export default function LayerCanvas({
 
   const toPercent = useCallback((pixels: number, total: number) => {
     if (!total) return 0
-    return Math.min(100, Math.max(0, (pixels / total) * 100))
+    // Layers may sit partly past the artboard edge, so this is not clamped.
+    return (pixels / total) * 100
   }, [])
 
   const selectedObject = selectedId
@@ -428,8 +431,8 @@ export default function LayerCanvas({
     onGeometryChange(object.id, {
       x: toPercent(node.x(), display.width),
       y: toPercent(node.y(), display.height),
-      width: Math.min(100, toPercent(widthPx, display.width)),
-      height: Math.min(100, toPercent(heightPx, display.height)),
+      width: toPercent(widthPx, display.width),
+      height: toPercent(heightPx, display.height),
     }, rotation, fontScale)
 
     // Snap the node back to the document before React re-renders. If the intent is
@@ -460,8 +463,8 @@ export default function LayerCanvas({
         bounds: {
           x: toPercent(node.x(), display.width),
           y: toPercent(node.y(), display.height),
-          width: Math.min(100, toPercent(Math.max(1, node.width() * scaleX), display.width)),
-          height: Math.min(100, toPercent(Math.max(1, node.height() * scaleY), display.height)),
+          width: toPercent(Math.max(1, node.width() * scaleX), display.width),
+          height: toPercent(Math.max(1, node.height() * scaleY), display.height),
         },
         rotation: node.rotation(),
       })
@@ -476,14 +479,21 @@ export default function LayerCanvas({
   const clampWithinCanvas = useCallback((object: DesignObject) => {
     const bounds = object.transform.bounds
     return (position: { x: number; y: number }) => {
-      // Every layer stays on the artboard while it is dragged: the document
-      // can't hold a box past the edge, so the drag stops at the edge.
       if (!bounds || object.transform.rotation) return position
       const widthPx = (bounds.width / 100) * display.width
       const heightPx = (bounds.height / 100) * display.height
+      if (object.constraints.stayInsideCanvas) {
+        return {
+          x: Math.min(Math.max(0, position.x), Math.max(0, display.width - widthPx)),
+          y: Math.min(Math.max(0, position.y), Math.max(0, display.height - heightPx)),
+        }
+      }
+      // Other layers may hang past the edge, but a strip always stays on the artboard.
+      const keepX = Math.min(widthPx, (KEEP_ON_ARTBOARD / 100) * display.width)
+      const keepY = Math.min(heightPx, (KEEP_ON_ARTBOARD / 100) * display.height)
       return {
-        x: Math.min(Math.max(0, position.x), Math.max(0, display.width - widthPx)),
-        y: Math.min(Math.max(0, position.y), Math.max(0, display.height - heightPx)),
+        x: Math.min(Math.max(keepX - widthPx, position.x), display.width - keepX),
+        y: Math.min(Math.max(keepY - heightPx, position.y), display.height - keepY),
       }
     }
   }, [display.height, display.width])
@@ -796,7 +806,8 @@ export default function LayerCanvas({
                     fontStyle: konvaFontStyle(object, bold),
                     textDecoration: textDecoration(object),
                     lineHeight: object.style.lineHeight || 1.2,
-                    letterSpacing: object.style.letterSpacing ?? 0,
+                    // Stored in design pixels, so it scales with the view, the same as the text box you type in.
+                    letterSpacing: (object.style.letterSpacing ?? 0) * display.scale,
                   }
                   const paint = {
                     fill: object.style.fill || '#ffffff',
