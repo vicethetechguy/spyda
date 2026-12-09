@@ -1,4 +1,4 @@
-import { Image as ImageIcon, MousePointerClick, Sparkles, Square, Type, type LucideIcon } from '../ui/icons'
+import { Image as ImageIcon, MousePointerClick, Shapes, Sparkles, Square, Type, type LucideIcon } from '../ui/icons'
 import type { NewLayerKind } from '../../lib/editor-objects'
 
 /**
@@ -50,9 +50,12 @@ type CanvasToolbarProps = {
   assistActive: boolean
   /** A floating pill (phones), or the tool column down the left edge (desktop). */
   orientation?: 'horizontal' | 'vertical'
+  /** Opens the shape library. */
+  onShapes?: () => void
+  shapesActive?: boolean
 }
 
-export default function CanvasToolbar({ onSelectTool, onAdd, onPen, penActive, onAssist, assistActive, orientation = 'horizontal' }: CanvasToolbarProps) {
+export default function CanvasToolbar({ onSelectTool, onAdd, onPen, penActive, onAssist, assistActive, orientation = 'horizontal', onShapes, shapesActive = false }: CanvasToolbarProps) {
   const vertical = orientation === 'vertical'
   const isActive = (id: Tool['id']) => (id === 'pen' ? penActive : id === 'select' ? !penActive : false)
   return (
@@ -90,6 +93,24 @@ export default function CanvasToolbar({ onSelectTool, onAdd, onPen, penActive, o
           </button>
         </span>
       ))}
+      {onShapes ? (
+        <button
+          type="button"
+          data-shapes-toggle
+          onClick={onShapes}
+          aria-pressed={shapesActive}
+          title="Shapes library (S)"
+          aria-label="Shapes library, shortcut S"
+          className={`group relative flex h-8 w-8 items-center justify-center transition-colors ${vertical ? 'rounded-md' : 'rounded-full'} ${shapesActive ? 'bg-primary/20 text-primary' : 'text-muted-foreground hover:bg-white/[0.08] hover:text-foreground'}`}
+        >
+          <Shapes className="h-3.5 w-3.5" />
+          {vertical ? (
+            <span className="pointer-events-none absolute left-full top-1/2 z-50 ml-2 hidden -translate-y-1/2 whitespace-nowrap rounded-md border border-white/10 bg-[#1b1c1f] px-2 py-1 text-[11px] text-foreground shadow-lg group-hover:block">
+              Shapes library <span className="ml-1 font-mono text-[10px] text-muted-foreground">S</span>
+            </span>
+          ) : null}
+        </button>
+      ) : null}
       <span className={vertical ? 'my-0.5 h-px w-6 bg-white/10' : 'mx-0.5 h-4 w-px bg-white/10'} />
       <button
         type="button"

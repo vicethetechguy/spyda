@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useDownload } from '../components/DownloadProvider'
 import CreateDesignDialog from '../components/CreateDesignDialog'
 import {
-  ArrowLeft, ChevronDown, Link as LinkIcon, Clapperboard, Clock, Copy, Download, Eye, Image as ImageIcon, Layers, Loader2, LogOut, Maximize2, Move, Palette, Play, Plus,
+  ArrowLeft, ChevronDown, Link as LinkIcon, Shapes, Clapperboard, Clock, Copy, Download, Eye, Image as ImageIcon, Layers, Loader2, LogOut, Maximize2, Move, Palette, Play, Plus,
   Redo2, Sparkles, Square, Trash2, Type, Undo2, Wand2, X, type LucideIcon,
   DesignTools, Motion, Store,
 } from '../components/ui/icons'
@@ -18,7 +18,7 @@ import {
 import { CUTOUT_KINDS } from '../core/layer-extraction'
 import { ARTBOARD_MAX, ARTBOARD_MIN, type DesignEditIntent } from '../core/constraint-engine'
 import { putAsset } from '../lib/asset-store'
-import { makeLayer, pathFromPoints, type NewLayerKind } from '../lib/editor-objects'
+import { makeLayer, pathFromPoints, shapeLayer, type NewLayerKind } from '../lib/editor-objects'
 import { describeCanvas, translateOperations } from '../lib/canvas-assist'
 import { prepareImage, requestCanvasAssist } from '../lib/chat'
 import { spydaRequestHeaders } from '../lib/spyda-api'
@@ -43,6 +43,8 @@ import {
 } from '../lib/intent-history'
 import { PROJECTS_UPDATED_EVENT, patchProject, readProject, type StoredProject } from '../lib/project-store'
 import { addDesignPage, deleteDesignPage, designPages } from '../lib/canvas-launch'
+import ShapesPanel from '../components/editor/ShapesPanel'
+import { findShape, type FlyerElement, type LibraryShape } from '../lib/shape-library'
 import LayerCanvas from '../components/editor/LayerCanvas'
 import PropertiesPanel from '../components/editor/PropertiesPanel'
 import SelectionPanel, { type AlignMode } from '../components/editor/SelectionPanel'
@@ -596,6 +598,48 @@ export default function Editor() {
     setSelectedId(layer.id)
   }, [applyStep, design, setSelectedId])
 
+  // The shape library: any shape, or a ready-made flyer piece (a shape and its words, grouped).
+  const [shapesOpen, setShapesOpen] = useState(false)
+  /** Where the next new shape goes: the middle, stepped down-right past any shape already sitting there. */
+  const nextCenter = useCallback((): [number, number] => {
+    const centres = (design?.objects ?? []).filter(object => !object.status.removed && object.kind !== 'background' && object.transform.bounds)
+      .map(object => { const b = object.transform.bounds!; return [b.x + b.width / 2, b.y + b.height / 2] })
+    let step = 0
+    while (step < 8 && centres.some(([x, y]) => Math.abs(x - (50 + step * 4)) < 1 && Math.abs(y - (50 + step * 4)) < 1)) step++
+    return [50 + step * 4, 50 + step * 4]
+  }, [design])
+  const insertShape = useCallback((item: LibraryShape) => {
+    if (!design) return
+    const layer = shapeLayer(design, item, { center: nextCenter() })
+    applyStep([{ objectId: layer.id, property: 'create', value: layer }], `Add ${item.name.toLowerCase()}`)
+    setSelectedId(layer.id)
+  }, [applyStep, design, nextCenter, setSelectedId])
+  const insertFlyerElement = useCallback((element: FlyerElement) => {
+    const item = findShape(element.shapeId)
+    if (!design || !item) return
+    const canvasW = design.canvas.width || 1080, canvasH = design.canvas.height || 1350
+    const base = shapeLayer(design, item, { size: element.size, fill: element.fill, name: element.name, center: nextCenter() })
+    const box = base.transform.bounds!
+    const inner = element.textBox ?? { x: 0.1, y: 0.1, width: 0.8, height: 0.8 }
+    const textBounds = { x: box.x + box.width * inner.x, y: box.y + box.height * inner.y, width: box.width * inner.width, height: box.height * inner.height }
+    const lines = element.text.split(/\r?\n/)
+    const boxW = (textBounds.width / 100) * canvasW, boxH = (textBounds.height / 100) * canvasH
+    const longest = Math.max(...lines.map(line => line.length))
+    const fontSize = Math.round(Math.max(10, Math.min(boxH / lines.length / 1.15, boxW / (longest * 0.62))))
+    const text = makeLayer(design, 'text', {
+      text: element.text, bounds: textBounds, fill: element.textColor, fontSize, fontWeight: element.fontWeight ?? '800',
+      fontFamily: element.fontFamily ?? 'Space Grotesk', textAlign: 'center', zIndex: base.zIndex + 1, name: `${element.name} text`,
+    })
+    const groupId = `group-${newObjectId().slice(6)}`
+    base.relationships.groupId = groupId
+    text.relationships.groupId = groupId
+    applyStep([
+      { objectId: base.id, property: 'create', value: base },
+      { objectId: text.id, property: 'create', value: text },
+    ], `Add ${element.name.toLowerCase()}`)
+    setSelectedId(base.id)
+  }, [applyStep, design, nextCenter, setSelectedId])
+
   const handleImageFile = useCallback(async (file: File) => {
     if (!design) return
     try {
@@ -919,6 +963,7 @@ export default function Editor() {
         deleteSelection()
         return
       }
+      if (event.key.toLowerCase() === 's' && !event.altKey) { event.preventDefault(); setShapesOpen(open => !open); return }
       const tool = ({ v: 'select', t: 'text', r: 'rect', o: 'circle', i: 'image', l: 'line', p: 'pen' } as const)[event.key.toLowerCase() as 'v' | 't' | 'r' | 'o' | 'i' | 'l' | 'p']
       if (tool) {
         event.preventDefault()
@@ -1423,6 +1468,14 @@ export default function Editor() {
         <div>
           {sectionLabel('Insert')}
           {quickAdd([['text', 'Text'], ['rect', 'Rectangle'], ['circle', 'Circle'], ['image', 'Image']])}
+          <button
+            type="button"
+            data-shapes-toggle
+            onClick={() => setShapesOpen(open => !open)}
+            className="mt-1.5 inline-flex h-7 w-full items-center justify-center gap-1.5 rounded-md bg-primary/15 text-[11px] font-medium text-primary transition-colors hover:bg-primary/25"
+          >
+            <Shapes className="h-3.5 w-3.5" /> All shapes & flyer elements
+          </button>
         </div>
         <div className="border-t border-white/[0.06] pt-3">
           <div className="flex items-center justify-between">
@@ -1785,6 +1838,7 @@ export default function Editor() {
         { label: 'Ellipse', shortcut: 'O', onSelect: () => addLayer('circle') },
         { label: 'Line', shortcut: 'L', onSelect: () => addLayer('line') },
         { label: 'Pen', shortcut: 'P', onSelect: choosePen, checked: penPoints !== null },
+        { label: 'Shapes library…', shortcut: 'S', onSelect: () => setShapesOpen(true) },
       ],
     },
     {
@@ -2014,6 +2068,8 @@ export default function Editor() {
             penActive={penPoints !== null}
             onAssist={() => setPage('ai')}
             assistActive={page === 'ai'}
+            onShapes={() => setShapesOpen(open => !open)}
+            shapesActive={shapesOpen}
           />
         </nav>
 
@@ -2157,6 +2213,8 @@ export default function Editor() {
                 penActive={penPoints !== null}
                 onAssist={() => setPage('ai')}
                 assistActive={page === 'ai'}
+                onShapes={() => setShapesOpen(open => !open)}
+                shapesActive={shapesOpen}
               />
             </div>
           </div>
@@ -2342,6 +2400,13 @@ export default function Editor() {
         )
       })() : null}
 
+      {shapesOpen ? (
+        <ShapesPanel
+          onInsert={insertShape}
+          onInsertElement={insertFlyerElement}
+          onClose={() => setShapesOpen(false)}
+        />
+      ) : null}
       {pageToDelete ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="alertdialog" aria-modal="true" aria-labelledby="delete-artboard-title" onClick={() => setPageToDelete(null)}>
           <div
@@ -2369,7 +2434,7 @@ export default function Editor() {
             </div>
             <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5 text-[11px]">
               {[
-                ['Select', 'V'], ['Text', 'T'], ['Rectangle', 'R'], ['Ellipse', 'O'], ['Line', 'L'], ['Pen', 'P'], ['Place image', 'I'],
+                ['Select', 'V'], ['Text', 'T'], ['Shapes library', 'S'], ['Rectangle', 'R'], ['Ellipse', 'O'], ['Line', 'L'], ['Pen', 'P'], ['Place image', 'I'],
                 ['Undo / redo', 'Ctrl+Z / Ctrl+Shift+Z'], ['Duplicate', 'Ctrl+D'], ['Delete', 'Del'], ['Nudge', 'Arrows (Shift: further)'],
                 ['Select several', 'Shift-click, or drag a box'], ['Select all', 'Ctrl+A'], ['Group / ungroup', 'Ctrl+G / Ctrl+Shift+G'], ['Pick inside a group', 'Alt-click'],
                 ['Cut / copy / paste', 'Ctrl+X / C / V'], ['Copy / paste style', 'Ctrl+Shift+C / V'], ['Forward / backward', 'Ctrl+] / Ctrl+['], ['Play animation', 'Ctrl+Enter'],

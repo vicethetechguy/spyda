@@ -7,6 +7,8 @@ import type { DesignDocument, DesignObject, PercentBox } from '../core/design-do
  * theirs from the first frame, so they come fully editable and movable.
  */
 
+import type { LibraryShape } from './shape-library'
+
 export type NewLayerKind = 'text' | 'rect' | 'circle' | 'image' | 'line' | 'path'
 
 export type CanvasPreset = { id: string; name: string; detail: string; width: number; height: number }
@@ -196,4 +198,30 @@ export function blankBreakdown(preset: CanvasPreset, background = '#ffffff') {
 
 function gcd(a: number, b: number): number {
   return b ? gcd(b, a % b) : a
+}
+
+/**
+ * A shape from the library, centred on the artboard at a comfortable size
+ * (`size` is its height as a share of the artboard's shorter side), keeping the
+ * shape's own proportions.
+ */
+export function shapeLayer(document: DesignDocument, item: LibraryShape, options: LayerOptions & { size?: number; center?: [number, number] } = {}): DesignObject {
+  const canvasW = document.canvas.width || 1080, canvasH = document.canvas.height || 1350
+  const sizePx = Math.min(canvasW, canvasH) * (options.size ?? (item.native === 'line' || item.open ? 0.12 : 0.3))
+  let heightPx = sizePx, widthPx = sizePx * item.aspect
+  // Wide shapes (ribbons, lines) are sized by width instead, so they don't run off the artboard.
+  const maxW = canvasW * 0.8
+  if (widthPx > maxW) { heightPx *= maxW / widthPx; widthPx = maxW }
+  const width = (widthPx / canvasW) * 100, height = (heightPx / canvasH) * 100
+  const [cx, cy] = options.center ?? [50, 50]
+  const bounds = options.bounds ?? { x: cx - width / 2, y: cy - height / 2, width, height }
+  const shared = { ...options, bounds, name: options.name ?? item.name }
+  if (item.native === 'rect' || item.native === 'rounded') {
+    const layer = makeLayer(document, 'rect', shared)
+    layer.style.borderRadius = item.native === 'rounded' ? Math.round(heightPx * 0.18) : 0
+    return layer
+  }
+  if (item.native === 'ellipse') return makeLayer(document, 'circle', shared)
+  if (item.native === 'line') return makeLayer(document, 'line', shared)
+  return makeLayer(document, 'path', { ...shared, points: item.points, closed: !item.open })
 }
