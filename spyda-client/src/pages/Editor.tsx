@@ -1819,7 +1819,7 @@ export default function Editor() {
       ? selectedObject.protection.locked
         ? <>This layer is protected. <b>Esc</b> to deselect.</>
         : <><b>Drag</b> to move. <b>Drag a handle</b> to resize, <b>Shift</b> keeps proportions. <b>Arrows</b> nudge, <b>Shift+arrows</b> nudge further.{matchesFilter(selectedObject, 'text') ? <> <b>Double-click</b> to edit text.</> : null}</>
-      : <><b>Click</b> a layer to select it. <b>Ctrl + scroll</b> to zoom, <b>Space + drag</b> to move the view, drag an artboard edge to resize it. <b>V T R O L P I</b> pick tools, <b>?</b> shows every shortcut.</>
+      : <><b>Click</b> a layer to select it. <b>Shift + scroll</b> to zoom, drag an artboard edge to resize it. <b>V T R O L P I</b> pick tools, <b>?</b> shows every shortcut.</>
 
   const panelHeader = (label: string, open: boolean, onToggle: () => void, extra?: React.ReactNode) => (
     <div className="flex h-8 shrink-0 items-center gap-2 border-b border-white/[0.06] bg-[#141518] px-2">
@@ -2335,9 +2335,9 @@ export default function Editor() {
                 ['Undo / redo', 'Ctrl+Z / Ctrl+Shift+Z'], ['Duplicate', 'Ctrl+D'], ['Delete', 'Del'], ['Nudge', 'Arrows (Shift: further)'],
                 ['Select several', 'Shift-click, or drag a box'], ['Select all', 'Ctrl+A'], ['Group / ungroup', 'Ctrl+G / Ctrl+Shift+G'], ['Pick inside a group', 'Alt-click'],
                 ['Cut / copy / paste', 'Ctrl+X / C / V'], ['Copy / paste style', 'Ctrl+Shift+C / V'], ['Forward / backward', 'Ctrl+] / Ctrl+['], ['Play animation', 'Ctrl+Enter'],
-                ['Edit text on the canvas', 'Click it, or just type'], ['Move the view', 'Space + drag, middle mouse, or drag the artboard title'],
+                ['Edit text on the canvas', 'Click it, or just type'], ['Move a zoomed-in view', 'Scroll, or middle-mouse drag'],
                 ['Resize the artboard', 'Drag its edge (Shift: keep shape, Alt: from centre)'], ['Snap to guides', 'Drag (magenta lines)'],
-                ['Zoom in / out', 'Ctrl+ / Ctrl−, Ctrl + scroll'], ['Fit / 100%', 'Ctrl+0 / Ctrl+1'], ['Studio pages', 'Shift+1 … Shift+7'], ['Deselect', 'Esc'],
+                ['Zoom in / out', 'Shift + scroll, Ctrl+ / Ctrl−'], ['Fit / 100%', 'Ctrl+0 / Ctrl+1'], ['Studio pages', 'Shift+1 … Shift+7'], ['Deselect', 'Esc'],
               ].map(([label, keys]) => (
                 <div key={label} className="contents">
                   <dt className="text-muted-foreground">{label}</dt>

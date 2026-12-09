@@ -391,8 +391,10 @@ export default function LayerCanvas({
     element.scrollTop = centre.current.y * element.scrollHeight - element.clientHeight / 2
   }, [display.width, display.height])
 
-  // Room to move the artboard around in, like a design app's endless workspace.
-  const roomX = Math.round(viewport.width * 0.45), roomY = Math.round(viewport.height * 0.4)
+
+  // While the artboard fits the view it stays still in the middle: nothing scrolls it,
+  // and the other pages beside it come into view as you zoom out.
+  const fits = display.width + FRAME_PADDING * 2 <= viewport.width + 1 && display.height + FRAME_PADDING * 2 + (artboardLabel ? LABEL_HEIGHT : 0) <= viewport.height + 1
 
   // Opening a page, or Fit, puts this artboard in the middle of the view.
   const artboardRef = useRef<HTMLDivElement | null>(null)
@@ -404,31 +406,10 @@ export default function LayerCanvas({
     element.scrollTop += box.top + box.height / 2 - (view.top + element.clientHeight / 2)
     rememberCentre()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [recenterKey, document.id, Boolean(display.width), otherArtboards?.before.length])
+  }, [recenterKey, document.id, Boolean(display.width), otherArtboards?.before.length, fits && display.width, fits && display.height])
 
-  // Space + drag, or the middle mouse button, moves the view (and so the artboard) around.
-  const [spaceHeld, setSpaceHeld] = useState(false)
+  // The middle mouse button moves a zoomed-in view; a plain drag always moves layers.
   const [panning, setPanning] = useState(false)
-  useEffect(() => {
-    const typing = (target: EventTarget | null) => {
-      const element = target as HTMLElement | null
-      return Boolean(element && (element.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(element.tagName)))
-    }
-    const down = (event: KeyboardEvent) => {
-      if (event.code !== 'Space' || typing(event.target)) return
-      // A focused button elsewhere keeps Space for pressing it.
-      const element = event.target as HTMLElement | null
-      if (element instanceof Node && element !== window.document.body && !containerRef.current?.contains(element)) return
-      event.preventDefault()
-      if (!event.repeat) setSpaceHeld(true)
-    }
-    const up = (event: KeyboardEvent) => { if (event.code === 'Space') setSpaceHeld(false) }
-    const blur = () => setSpaceHeld(false)
-    window.addEventListener('keydown', down)
-    window.addEventListener('keyup', up)
-    window.addEventListener('blur', blur)
-    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', blur) }
-  }, [])
   const startPan = useCallback((event: React.PointerEvent) => {
     const element = containerRef.current
     if (!element) return
@@ -496,9 +477,12 @@ export default function LayerCanvas({
     const element = containerRef.current
     if (!element || !onZoomChange) return
     const onWheel = (event: WheelEvent) => {
-      if (!event.ctrlKey && !event.metaKey) return
+      // Shift + wheel zooms, like Photoshop; Ctrl/Cmd + wheel and pinch do too.
+      if (!event.ctrlKey && !event.metaKey && !event.shiftKey) return
       event.preventDefault()
-      const factor = Math.exp(-event.deltaY * 0.0025)
+      // The browser turns Shift + wheel into a sideways scroll, so read whichever axis moved.
+      const delta = event.deltaY || event.deltaX
+      const factor = Math.exp(-Math.max(-120, Math.min(120, delta)) * 0.0025)
       onZoomChange(Math.min(8, Math.max(0.25, zoomRef.current * factor)))
     }
     element.addEventListener('wheel', onWheel, { passive: false })
@@ -707,7 +691,7 @@ export default function LayerCanvas({
       if (event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return
       const target = event.target as HTMLElement | null
       if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return
-      const printable = event.key.length === 1 && event.key !== ' '
+      const printable = event.key.length === 1
       if (!printable && event.key !== 'Enter') return
       event.preventDefault()
       event.stopImmediatePropagation()
@@ -730,7 +714,7 @@ export default function LayerCanvas({
       ref={containerRef}
       onScroll={rememberCentre}
       onPointerDownCapture={event => {
-        if (event.button === 1 || (spaceHeld && event.button === 0)) startPan(event)
+        if (event.button === 1) startPan(event)
       }}
       onAuxClick={event => event.preventDefault()}
       onPointerDown={event => {
@@ -740,24 +724,22 @@ export default function LayerCanvas({
         if (target.tagName !== 'CANVAS' && target.tagName !== 'TEXTAREA') { setEditingId(null); onSelect(null) }
       }}
       onContextMenu={event => event.preventDefault()}
-      className={`overflow-auto [scrollbar-gutter:stable] [scrollbar-width:thin] ${spaceHeld || panning ? (panning ? 'cursor-grabbing [&_*]:!cursor-grabbing' : 'cursor-grab [&_*]:!cursor-grab') : ''} ${className ?? ''}`}
+      className={`${fits ? 'overflow-hidden' : 'overflow-auto'} [scrollbar-gutter:stable] [scrollbar-width:thin] ${panning ? 'cursor-grabbing [&_*]:!cursor-grabbing' : ''} ${className ?? ''}`}
     >
-      {/* w-max + m-auto: centred while it fits; the room around it lets the artboard be moved anywhere in the view. */}
-      <div className="flex h-max min-h-full w-max min-w-full" style={{ padding: `${FRAME_PADDING + roomY}px ${FRAME_PADDING + roomX}px` }}>
+      {/* w-max + m-auto: the artboard stays centred while it fits, scrollable once zoomed past the view. */}
+      <div className="flex h-max min-h-full w-max min-w-full" style={{ padding: fits && otherArtboards || fits && onAddArtboard ? `${FRAME_PADDING}px ${Math.max(FRAME_PADDING, Math.round(viewport.width / 2))}px` : FRAME_PADDING }}>
       <div className="m-auto flex items-start" style={{ gap: ARTBOARD_GAP }}>
       {otherArtboards?.before.map(board => <SideArtboardTile key={board.id} board={board} scale={display.scale} />)}
       <div>
       {artboardLabel ? (
         <p
-          onPointerDown={startPan}
-          title="Drag to move the artboard around the view"
-          className="cursor-grab truncate text-[10px] font-medium text-primary/90 active:cursor-grabbing"
+          className="truncate text-[10px] font-medium text-primary/90"
           style={{ height: LABEL_HEIGHT, maxWidth: display.width }}
         >
           {artboardDraft ? `Artboard · ${artboardDraft.width} × ${artboardDraft.height}` : artboardLabel}
         </p>
       ) : null}
-      <div ref={artboardRef} className="group/artboard relative rounded-[14px] shadow-[0_0_0_1px_rgba(255,255,255,0.07),0_24px_70px_rgba(0,0,0,0.55)] [&_.konvajs-content]:overflow-hidden [&_.konvajs-content]:rounded-[14px]" style={{ width: display.width, height: display.height }}>
+      <div ref={artboardRef} className="group/artboard relative touch-none rounded-[14px] shadow-[0_0_0_1px_rgba(255,255,255,0.07),0_24px_70px_rgba(0,0,0,0.55)] [&_.konvajs-content]:overflow-hidden [&_.konvajs-content]:rounded-[14px]" style={{ width: display.width, height: display.height }}>
       <Stage
         ref={node => { if (stageRef) stageRef.current = node }}
         width={display.width}
