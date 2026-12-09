@@ -1,3 +1,4 @@
+import { Trash2 } from '../ui/icons'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Circle, Ellipse, Group, Image as KonvaImage, Layer, Line, Rect, Stage, Text, Transformer } from 'react-konva'
 import Konva from 'konva'
@@ -84,11 +85,13 @@ export type LayerCanvasProps = {
   otherArtboards?: { before: SideArtboard[]; after: SideArtboard[] }
   /** The "+" tile after the last artboard. */
   onAddArtboard?: () => void
+  /** Deletes this artboard (shown when the design has more than one). */
+  onDeleteArtboard?: () => void
   /** Changes whenever the view should centre this artboard again (Fit). */
   recenterKey?: number
 }
 
-export type SideArtboard = { id: string; label: string; width: number; height: number; preview?: string | null; onOpen: () => void }
+export type SideArtboard = { id: string; label: string; width: number; height: number; preview?: string | null; onOpen: () => void; onDelete?: () => void }
 
 type ArtboardEdge = { x: -1 | 0 | 1; y: -1 | 0 | 1 }
 const ARTBOARD_EDGES: Array<ArtboardEdge & { cursor: string; name: string }> = [
@@ -302,6 +305,7 @@ export default function LayerCanvas({
   otherArtboards,
   onAddArtboard,
   recenterKey = 0,
+  onDeleteArtboard,
   onZoomChange,
   onDisplayScale,
   artboardLabel,
@@ -732,12 +736,23 @@ export default function LayerCanvas({
       {otherArtboards?.before.map(board => <SideArtboardTile key={board.id} board={board} scale={display.scale} />)}
       <div>
       {artboardLabel ? (
-        <p
-          className="truncate text-[10px] font-medium text-primary/90"
-          style={{ height: LABEL_HEIGHT, maxWidth: display.width }}
-        >
-          {artboardDraft ? `Artboard · ${artboardDraft.width} × ${artboardDraft.height}` : artboardLabel}
-        </p>
+        <div className="flex items-center gap-1" style={{ height: LABEL_HEIGHT, maxWidth: display.width }}>
+          <p className="min-w-0 flex-1 truncate text-[10px] font-medium text-primary/90">
+            {artboardDraft ? `Artboard · ${artboardDraft.width} × ${artboardDraft.height}` : artboardLabel}
+          </p>
+          {onDeleteArtboard ? (
+            <button
+              type="button"
+              onClick={onDeleteArtboard}
+              onPointerDown={event => event.stopPropagation()}
+              aria-label="Delete this artboard"
+              title="Delete this artboard"
+              className="-mt-1 grid h-4 w-4 shrink-0 place-items-center rounded text-muted-foreground transition-colors hover:bg-red-500/15 hover:text-red-300"
+            >
+              <Trash2 className="h-3 w-3" />
+            </button>
+          ) : null}
+        </div>
       ) : null}
       <div ref={artboardRef} className="group/artboard relative touch-none rounded-[14px] shadow-[0_0_0_1px_rgba(255,255,255,0.07),0_24px_70px_rgba(0,0,0,0.55)] [&_.konvajs-content]:overflow-hidden [&_.konvajs-content]:rounded-[14px]" style={{ width: display.width, height: display.height }}>
       <Stage
@@ -844,8 +859,10 @@ export default function LayerCanvas({
                 onClick={event => {
                   // A click (no drag) on one layer of a multi-selection narrows it to that layer.
                   if (many && selectedIds.includes(object.id) && !event.evt.shiftKey && !event.evt.metaKey && !event.evt.ctrlKey) onSelect(object.id, 'replace', event.evt.altKey)
-                  // A click (no drag) on a text box that was already selected starts typing in it.
-                  if (pressedSelectedRef.current === object.id && event.evt.detail < 2 && usesTextMetrics(object) && !locked && onTextChange
+                  // One click (no drag) on a text box starts typing in it; a drag still moves it.
+                  // A grouped text box opens on the click after its group is selected.
+                  const reachable = !object.relationships.groupId || event.evt.altKey || pressedSelectedRef.current === object.id
+                  if (!many && reachable && event.evt.detail < 2 && usesTextMetrics(object) && !locked && onTextChange
                       && !event.evt.shiftKey && !event.evt.metaKey && !event.evt.ctrlKey) {
                     editStartRef.current = { caret: 'end' }
                     setEditingId(object.id)
@@ -853,6 +870,12 @@ export default function LayerCanvas({
                   pressedSelectedRef.current = null
                 }}
                 onTouchStart={() => onSelect(object.id)}
+                onTap={() => {
+                  if (!many && !object.relationships.groupId && usesTextMetrics(object) && !locked && onTextChange) {
+                    editStartRef.current = { caret: 'end' }
+                    setEditingId(object.id)
+                  }
+                }}
                 onMouseEnter={() => { setHoveredId(object.id); const stage = nodeRefs.current.get(object.id)?.getStage(); if (stage) stage.container().style.cursor = movable ? 'move' : 'default' }}
                 onMouseLeave={() => { setHoveredId(current => (current === object.id ? null : current)); const stage = nodeRefs.current.get(object.id)?.getStage(); if (stage) stage.container().style.cursor = 'default' }}
                 onContextMenu={event => {
@@ -1264,7 +1287,21 @@ export default function LayerCanvas({
 function SideArtboardTile({ board, scale }: { board: SideArtboard; scale: number }) {
   return (
     <div className="shrink-0">
-      <p className="truncate text-[10px] font-medium text-muted-foreground" style={{ height: LABEL_HEIGHT, maxWidth: board.width * scale }}>{board.label}</p>
+      <div className="flex items-center gap-1" style={{ height: LABEL_HEIGHT, maxWidth: board.width * scale }}>
+        <p className="min-w-0 flex-1 truncate text-[10px] font-medium text-muted-foreground">{board.label}</p>
+        {board.onDelete ? (
+          <button
+            type="button"
+            onClick={board.onDelete}
+            onPointerDown={event => event.stopPropagation()}
+            aria-label={`Delete ${board.label}`}
+            title={`Delete ${board.label}`}
+            className="-mt-1 grid h-4 w-4 shrink-0 place-items-center rounded text-muted-foreground transition-colors hover:bg-red-500/15 hover:text-red-300"
+          >
+            <Trash2 className="h-3 w-3" />
+          </button>
+        ) : null}
+      </div>
       <button
         type="button"
         onClick={board.onOpen}

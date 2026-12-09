@@ -42,7 +42,7 @@ import {
   type IntentHistory,
 } from '../lib/intent-history'
 import { PROJECTS_UPDATED_EVENT, patchProject, readProject, type StoredProject } from '../lib/project-store'
-import { addDesignPage, designPages } from '../lib/canvas-launch'
+import { addDesignPage, deleteDesignPage, designPages } from '../lib/canvas-launch'
 import LayerCanvas from '../components/editor/LayerCanvas'
 import PropertiesPanel from '../components/editor/PropertiesPanel'
 import SelectionPanel, { type AlignMode } from '../components/editor/SelectionPanel'
@@ -323,6 +323,23 @@ export default function Editor() {
     navigate('/workspace')
   }, [design, navigate, persist])
 
+  // Deleting an artboard (a page): asked first, since it can't be undone.
+  const [pageToDelete, setPageToDelete] = useState<{ id: string; label: string } | null>(null)
+  const pageLabel = (id: string) => `Page ${Math.max(1, designTabs.findIndex(tab => tab.id === id) + 1)}`
+  const confirmDeletePage = () => {
+    if (!pageToDelete || !projectId) return
+    const { id } = pageToDelete
+    setPageToDelete(null)
+    if (id === projectId) {
+      // Nothing left to save: the page is going.
+      edited.current = false
+      const next = deleteDesignPage(id)
+      if (next) navigate(`/editor/${encodeURIComponent(next)}`, { replace: true })
+      return
+    }
+    deleteDesignPage(id)
+  }
+
   /** Adds a blank page of the same size beside this one and opens it. */
   const addPage = () => {
     if (!projectId || !design) return
@@ -351,6 +368,7 @@ export default function Editor() {
         height: Number(metadata.height) || 1350,
         preview,
         onOpen: () => leaveTo(`/editor/${encodeURIComponent(tab.id)}`),
+        onDelete: () => setPageToDelete({ id: tab.id, label: `Page ${number + 1}` }),
       }
     })
     return { before: tiles.slice(0, Math.max(0, index)), after: index < 0 ? [] : tiles.slice(index + 1) }
@@ -1797,6 +1815,7 @@ export default function Editor() {
         { label: 'Zoom out', shortcut: 'Ctrl+-', onSelect: () => zoomBy(0.8) },
         { label: 'Fit artboard', shortcut: 'Ctrl+0', onSelect: () => fitView() },
         { label: 'Add artboard', onSelect: addPage, disabled: !projectId },
+        { label: 'Delete this artboard', onSelect: () => projectId && setPageToDelete({ id: projectId, label: pageLabel(projectId) }), disabled: !projectId || designTabs.length < 2 },
         { label: playing != null ? 'Stop animation' : 'Play animation', shortcut: 'Ctrl+Enter', onSelect: () => (playing != null ? setPlaying(null) : play()) },
         { label: 'Actual pixels (100%)', shortcut: 'Ctrl+1', onSelect: zoomActual },
         { separator: true },
@@ -2106,6 +2125,7 @@ export default function Editor() {
                 onArtboardResize={({ width, height, left, top }) => resizeArtboard(width, height, left, top)}
                 otherArtboards={otherArtboards}
                 onAddArtboard={projectId ? addPage : undefined}
+                onDeleteArtboard={projectId && designTabs.length > 1 ? () => setPageToDelete({ id: projectId, label: pageLabel(projectId) }) : undefined}
                 recenterKey={fitKey}
                 scanning={magic}
                 className="absolute inset-x-0 bottom-14 top-0 lg:bottom-0"
@@ -2322,6 +2342,24 @@ export default function Editor() {
         )
       })() : null}
 
+      {pageToDelete ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="alertdialog" aria-modal="true" aria-labelledby="delete-artboard-title" onClick={() => setPageToDelete(null)}>
+          <div
+            className="w-full max-w-sm rounded-xl border border-white/[0.1] bg-[#16171a] p-4 shadow-2xl"
+            onClick={event => event.stopPropagation()}
+            onKeyDown={event => { event.stopPropagation(); if (event.key === 'Escape') setPageToDelete(null) }}
+          >
+            <h2 id="delete-artboard-title" className="text-[13px] font-semibold">Delete {pageToDelete.label}?</h2>
+            <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground">
+              The artboard and everything on it will be removed. This can't be undone. The other pages are renumbered.
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button type="button" autoFocus onClick={() => setPageToDelete(null)} className="h-8 rounded-md bg-white/[0.06] px-3 text-[11px] font-medium transition-colors hover:bg-white/[0.1]">Cancel</button>
+              <button type="button" onClick={confirmDeletePage} className="h-8 rounded-md bg-red-500/90 px-3 text-[11px] font-semibold text-white transition-colors hover:bg-red-500">Delete artboard</button>
+            </div>
+          </div>
+        </div>
+      ) : null}
       {showShortcuts ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" onClick={() => setShowShortcuts(false)}>
           <div className="w-full max-w-md rounded-xl border border-white/[0.1] bg-[#16171a] p-4 shadow-2xl" onClick={event => event.stopPropagation()}>

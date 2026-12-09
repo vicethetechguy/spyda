@@ -1,0 +1,45 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+// A tiny in-memory window: the project list lives in localStorage.
+const store = new Map<string, string>()
+vi.stubGlobal('window', {
+  localStorage: {
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => { store.set(key, value) },
+    removeItem: (key: string) => { store.delete(key) },
+  },
+  dispatchEvent: () => true,
+})
+vi.stubGlobal('CustomEvent', class { constructor(public type: string) {} })
+
+const { addDesignPage, deleteDesignPage, designPages } = await import('./canvas-launch')
+const { saveProject } = await import('./project-store')
+
+describe('Deleting an artboard', () => {
+  beforeEach(() => {
+    store.clear()
+    saveProject({ id: 'first', name: 'Flyer', createdAt: '', updatedAt: '', breakdown: {} })
+  })
+
+  it('removes the page, renumbers the rest and opens the one before it', () => {
+    const second = addDesignPage('first', { width: 1080, height: 1350 })!
+    const third = addDesignPage('first', { width: 1080, height: 1350 })!
+    expect(designPages('first').map(page => page.name)).toEqual(['Flyer', 'Flyer · Page 2', 'Flyer · Page 3'])
+
+    expect(deleteDesignPage(second)).toBe('first')
+    const pages = designPages('first')
+    expect(pages.map(page => page.id)).toEqual(['first', third])
+    expect(pages.map(page => [page.name, page.pageNumber])).toEqual([['Flyer', 1], ['Flyer · Page 2', 2]])
+  })
+
+  it('opens the new first page when the first is deleted', () => {
+    const second = addDesignPage('first', { width: 1080, height: 1350 })!
+    expect(deleteDesignPage('first')).toBe(second)
+    expect(designPages(second).map(page => page.name)).toEqual(['Flyer'])
+  })
+
+  it('never deletes the only page', () => {
+    expect(deleteDesignPage('first')).toBeNull()
+    expect(designPages('first')).toHaveLength(1)
+  })
+})

@@ -1,5 +1,5 @@
 import { blankBreakdown, CANVAS_PRESETS, type CanvasPreset } from './editor-objects'
-import { patchProject, readProjects, saveProject, type StoredProject } from './project-store'
+import { deleteProject, patchProject, readProjects, saveProject, type StoredProject } from './project-store'
 
 /**
  * Opening Canvas mode goes straight to a canvas: the most recent design that
@@ -56,6 +56,29 @@ export function designPages(projectId: string): StoredProject[] {
   return projects
     .filter(project => project.pageGroup === group)
     .sort((a, b) => Number(a.pageNumber ?? 1) - Number(b.pageNumber ?? 1))
+}
+
+/**
+ * Deletes one page of a design and numbers the rest 1, 2, 3… again (renaming
+ * pages that still carry their automatic "· Page n" name). Returns the page to
+ * open next, or null when `projectId` is the design's only page, which is
+ * never deleted here.
+ */
+export function deleteDesignPage(projectId: string): string | null {
+  const pages = designPages(projectId)
+  if (pages.length < 2) return null
+  const index = pages.findIndex(page => page.id === projectId)
+  if (index < 0) return null
+  const base = pages[0].name.replace(/ · Page \d+$/, '')
+  deleteProject(projectId)
+  const rest = pages.filter(page => page.id !== projectId)
+  rest.forEach((page, position) => {
+    const number = position + 1
+    const automatic = page.name === base || / · Page \d+$/.test(page.name)
+    const name = automatic ? (number === 1 ? base : `${base} · Page ${number}`) : page.name
+    if (Number(page.pageNumber ?? 1) !== number || name !== page.name) patchProject(page.id, { pageNumber: number, name })
+  })
+  return rest[Math.max(0, index - 1)].id
 }
 
 /** Adds a blank page of the same size to the design `projectId` belongs to, and returns its id. */

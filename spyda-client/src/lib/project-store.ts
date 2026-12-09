@@ -58,6 +58,11 @@ export function saveProject(project: StoredProject) {
   writeProjects(next)
 }
 
+/** Removes a project from this browser's list. */
+export function deleteProject(id: string) {
+  writeProjects(readProjects().filter(project => project.id !== id))
+}
+
 /** Merges fields into an existing project, keeping everything else intact. */
 export function patchProject(id: string, updates: Partial<StoredProject>): StoredProject | null {
   const existing = readProjects()
