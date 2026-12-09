@@ -1,4 +1,4 @@
-import { Trash2 } from '../ui/icons'
+import { Trash2, Plus } from '../ui/icons'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Circle, Ellipse, Group, Image as KonvaImage, Layer, Line, Rect, Shape, Stage, Text, TextPath, Transformer } from 'react-konva'
 import Konva from 'konva'
@@ -733,12 +733,12 @@ export default function LayerCanvas({
       className={`${fits ? 'overflow-hidden' : 'overflow-auto'} [scrollbar-gutter:stable] [scrollbar-width:thin] ${panning ? 'cursor-grabbing [&_*]:!cursor-grabbing' : ''} ${className ?? ''}`}
     >
       {/* w-max + m-auto: the artboard stays centred while it fits, scrollable once zoomed past the view. */}
-      <div className="flex h-max min-h-full w-max min-w-full" style={{ padding: fits && otherArtboards || fits && onAddArtboard ? `${FRAME_PADDING}px ${Math.max(FRAME_PADDING, Math.round(viewport.width / 2))}px` : FRAME_PADDING }}>
+      <div className="flex h-max min-h-full w-max min-w-full" style={{ padding: fits && otherArtboards ? `${FRAME_PADDING}px ${Math.max(FRAME_PADDING, Math.round(viewport.width / 2))}px` : FRAME_PADDING }}>
       <div className="m-auto flex items-start" style={{ gap: ARTBOARD_GAP }}>
       {otherArtboards?.before.map(board => <SideArtboardTile key={board.id} board={board} scale={display.scale} />)}
       <div>
       {artboardLabel ? (
-        <div className="flex items-center gap-1" style={{ height: LABEL_HEIGHT, maxWidth: display.width }}>
+        <div className="flex items-center gap-1" style={{ height: LABEL_HEIGHT, width: display.width }}>
           <p className="min-w-0 flex-1 truncate text-[10px] font-medium text-primary/90">
             {artboardDraft ? `Artboard · ${artboardDraft.width} × ${artboardDraft.height}` : artboardLabel}
           </p>
@@ -752,6 +752,19 @@ export default function LayerCanvas({
               className="-mt-1 grid h-4 w-4 shrink-0 place-items-center rounded text-muted-foreground transition-colors hover:bg-red-500/15 hover:text-red-300"
             >
               <Trash2 className="h-3 w-3" />
+            </button>
+          ) : null}
+          {onAddArtboard ? (
+            // Opposite the label, at the artboard's top-right corner: a new page the same size.
+            <button
+              type="button"
+              onClick={onAddArtboard}
+              onPointerDown={event => event.stopPropagation()}
+              aria-label="Add an artboard"
+              title="Add an artboard (a new page the same size)"
+              className="-mt-1 ml-1 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-primary/15 text-primary ring-1 ring-primary/30 transition-colors hover:bg-primary hover:text-primary-foreground"
+            >
+              <Plus className="h-3 w-3" />
             </button>
           ) : null}
         </div>
@@ -1324,20 +1337,6 @@ export default function LayerCanvas({
       </div>
       </div>
       {otherArtboards?.after.map(board => <SideArtboardTile key={board.id} board={board} scale={display.scale} />)}
-      {onAddArtboard ? (
-        <button
-          type="button"
-          onClick={onAddArtboard}
-          onPointerDown={event => event.stopPropagation()}
-          aria-label="Add an artboard"
-          title="Add an artboard (a new page the same size)"
-          className="group/add flex shrink-0 flex-col items-center justify-center gap-2 rounded-[14px] border border-dashed border-white/15 text-muted-foreground transition-colors hover:border-primary/60 hover:bg-primary/[0.05] hover:text-primary"
-          style={{ marginTop: artboardLabel ? LABEL_HEIGHT : 0, width: Math.max(96, Math.min(160, display.width * 0.3)), height: display.height }}
-        >
-          <span className="grid h-9 w-9 place-items-center rounded-full bg-white/[0.06] text-lg leading-none transition-colors group-hover/add:bg-primary/20">+</span>
-          <span className="text-[11px] font-medium">Add artboard</span>
-        </button>
-      ) : null}
       </div>
       </div>
     </div>
