@@ -12,9 +12,7 @@ import {
   Ticket,
   Users as UsersIcon,
   LayoutDashboard,
-  Copy,
   Check,
-  Plus,
   Coins,
   RefreshCw,
   CircleCheck,
@@ -34,8 +32,6 @@ import { supabase } from '../lib/supabase'
 import {
   ADMIN_EMAIL,
   isAdminEmail,
-  COUPON_AMOUNTS,
-  generateCoupon,
   listCoupons,
   listUsers,
   adjustCredits,
@@ -339,13 +335,6 @@ function OverviewTab() {
 
 // ── Coupons tab ───────────────────────────────────────────────────────────────
 function CouponsTab() {
-  const [amount, setAmount] = useState<number>(1000)
-  const [customAmount, setCustomAmount] = useState('')
-  const [generating, setGenerating] = useState(false)
-  const [genError, setGenError] = useState('')
-  const [newCoupon, setNewCoupon] = useState<Coupon | null>(null)
-  const [copied, setCopied] = useState(false)
-
   const [coupons, setCoupons] = useState<Coupon[]>([])
   const [loading, setLoading] = useState(true)
   const [listError, setListError] = useState('')
@@ -356,7 +345,7 @@ function CouponsTab() {
     try {
       setCoupons(await listCoupons())
     } catch (err) {
-      setListError(err instanceof Error ? err.message : 'Could not load coupons.')
+      setListError(err instanceof Error ? err.message : 'Could not load credit codes.')
     } finally {
       setLoading(false)
     }
@@ -364,127 +353,16 @@ function CouponsTab() {
 
   useEffect(() => { load() }, [load])
 
-  const handleGenerate = async () => {
-    if (!Number.isInteger(amount) || amount < 1 || amount > 10_000_000) {
-      setGenError('Enter a whole credit amount between 1 and 10,000,000.')
-      return
-    }
-    setGenerating(true)
-    setGenError('')
-    setNewCoupon(null)
-    setCopied(false)
-    try {
-      const coupon = await generateCoupon(amount)
-      setNewCoupon(coupon)
-      await load()
-    } catch (err) {
-      setGenError(err instanceof Error ? err.message : 'Could not generate a coupon.')
-    } finally {
-      setGenerating(false)
-    }
-  }
-
-  const copyCode = async (code: string) => {
-    try {
-      await navigator.clipboard.writeText(code)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 1800)
-    } catch {
-      /* clipboard may be unavailable */
-    }
-  }
-
   return (
     <div>
       <div className="mb-5">
-        <h2 className="font-heading text-xl font-semibold">Coupon codes</h2>
-        <p className="mt-1 text-sm text-muted-foreground">Generate single-use codes. Each code can be redeemed once, then it expires.</p>
-      </div>
-
-      {/* Generator */}
-      <div className="rounded-xl border border-white/[0.08] bg-surface p-5 sm:p-6">
-        <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Choose credit amount</p>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {COUPON_AMOUNTS.map(value => {
-            const selected = amount === value
-            return (
-              <button
-                key={value}
-                type="button"
-                onClick={() => {
-                  setAmount(value)
-                  setCustomAmount('')
-                  setGenError('')
-                }}
-                aria-pressed={selected && customAmount === ''}
-                className={`rounded-lg border p-4 text-left transition-colors ${selected && customAmount === '' ? 'border-primary/60 bg-primary/[0.07]' : 'border-white/[0.08] bg-surface hover:border-white/[0.16]'}`}
-              >
-                <div className="flex items-center justify-between">
-                  <span className="font-heading text-2xl font-semibold">{fmt(value)}</span>
-                  <span className={`inline-flex h-5 w-5 items-center justify-center rounded-full border ${selected ? 'border-primary bg-primary text-primary-foreground' : 'border-white/[0.16]'}`}>
-                    {selected && <Check className="h-3 w-3" strokeWidth={3} />}
-                  </span>
-                </div>
-                <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground"><Coins className="h-3.5 w-3.5 text-primary" /> Spyda Credits</p>
-              </button>
-            )
-          })}
-          
-          {/* Custom Amount */}
-          <div className={`rounded-lg border p-4 transition-colors ${customAmount !== '' ? 'border-primary/60 bg-primary/[0.07]' : 'border-white/[0.08] bg-surface'}`}>
-            <p className="mb-2 text-xs font-semibold text-foreground">Custom amount</p>
-            <div className="flex items-center gap-2 border-b border-white/[0.14] pb-1 focus-within:border-primary/50">
-              <input
-                type="number"
-                min="1"
-                max="10000000"
-                step="1"
-                inputMode="numeric"
-                value={customAmount}
-                onChange={e => {
-                  setCustomAmount(e.target.value)
-                  setAmount(Number(e.target.value))
-                  setGenError('')
-                }}
-                placeholder="Any amount"
-                aria-label="Custom Spyda coupon credit amount"
-                className="w-full bg-transparent font-heading text-2xl font-semibold outline-none placeholder:text-base placeholder:text-muted-foreground"
-              />
-            </div>
-            <p className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground"><Coins className="h-3.5 w-3.5 text-primary" /> 1 to 10,000,000 credits</p>
-          </div>
-        </div>
-
-        <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-xs text-muted-foreground">Use a preset or create any amount, including below 500 or above 2,800. The code will grant <span className="font-semibold text-foreground">{Number.isFinite(amount) ? fmt(amount) : '0'} credits</span> once.</p>
-          <button
-            onClick={handleGenerate}
-            disabled={generating || !Number.isInteger(amount) || amount < 1 || amount > 10_000_000}
-            className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
-          >
-            {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
-            {generating ? 'Generating…' : 'Generate coupon code'}
-          </button>
-        </div>
-
-        {genError && <p className="mt-4 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{genError}</p>}
-
-        {newCoupon && (
-          <div className="mt-5 flex flex-col gap-3 rounded-lg border border-primary/30 bg-primary/[0.06] p-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-primary">New coupon · {fmt(newCoupon.credit_amount)} credits</p>
-              <p className="mt-1 font-heading text-2xl font-semibold tracking-wide">{newCoupon.code}</p>
-            </div>
-            <button onClick={() => copyCode(newCoupon.code)} className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-primary/40 bg-primary/10 px-4 text-sm font-semibold text-primary hover:bg-primary/15">
-              {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />} {copied ? 'Copied' : 'Copy code'}
-            </button>
-          </div>
-        )}
+        <h2 className="font-heading text-xl font-semibold">Credit codes</h2>
+        <p className="mt-1 text-sm text-muted-foreground">Credit codes are issued by Vigency only. Spyda can't create codes; it accepts Vigency codes once each.</p>
       </div>
 
       {/* History */}
       <div className="mt-6 flex items-center justify-between">
-        <h3 className="font-heading text-base font-semibold">Issued coupons</h3>
+        <h3 className="font-heading text-base font-semibold">Issued codes</h3>
         <button onClick={load} className="inline-flex h-9 items-center gap-2 rounded-lg border border-white/[0.1] bg-surface-raised px-3 text-sm text-muted-foreground hover:text-foreground">
           <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
         </button>
@@ -494,11 +372,12 @@ function CouponsTab() {
 
       <div className="mt-3 overflow-hidden rounded-xl border border-white/[0.08]">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] text-left text-sm">
+          <table className="w-full min-w-[760px] text-left text-sm">
             <thead>
               <tr className="border-b border-white/[0.08] bg-white/[0.02] text-xs uppercase tracking-wide text-muted-foreground">
                 <th className="px-4 py-3 font-semibold">Code</th>
                 <th className="px-4 py-3 font-semibold">Credits</th>
+                <th className="px-4 py-3 font-semibold">Issuer</th>
                 <th className="px-4 py-3 font-semibold">Status</th>
                 <th className="px-4 py-3 font-semibold">Redeemed by</th>
                 <th className="px-4 py-3 font-semibold">Created</th>
@@ -506,14 +385,15 @@ function CouponsTab() {
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan={5} className="px-4 py-8 text-center text-muted-foreground"><Loader2 className="mx-auto h-5 w-5 animate-spin" /></td></tr>
+                <tr><td colSpan={6} className="px-4 py-8 text-center text-muted-foreground"><Loader2 className="mx-auto h-5 w-5 animate-spin" /></td></tr>
               ) : coupons.length === 0 ? (
-                <tr><td colSpan={5} className="px-4 py-8 text-center text-muted-foreground">No coupons generated yet.</td></tr>
+                <tr><td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">No credit codes yet.</td></tr>
               ) : (
                 coupons.map(c => (
                   <tr key={c.id} className="border-b border-white/[0.05] last:border-0">
                     <td className="px-4 py-3 font-mono font-medium tracking-wide">{c.code}</td>
                     <td className="px-4 py-3">{fmt(c.credit_amount)}</td>
+                    <td className="px-4 py-3 text-muted-foreground">{c.issuer === 'vigency' ? 'Vigency' : 'Old Spyda code (not redeemable)'}</td>
                     <td className="px-4 py-3">
                       {c.status === 'active' ? (
                         <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary"><span className="h-1.5 w-1.5 rounded-full bg-primary" /> Active</span>

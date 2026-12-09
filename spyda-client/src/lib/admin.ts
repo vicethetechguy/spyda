@@ -8,15 +8,14 @@ export function isAdminEmail(email?: string | null): boolean {
   return (email ?? '').trim().toLowerCase() === ADMIN_EMAIL
 }
 
-// Quick-pick coupon denominations. Admins can also enter any whole amount
-// between 1 and 10,000,000 credits.
-export const COUPON_AMOUNTS = [500, 1000, 2800] as const
-
 export type Coupon = {
   id: string
   code: string
   credit_amount: number
   status: 'active' | 'redeemed' | 'void'
+  // Who issued the code. Only 'vigency' codes can be redeemed; 'spyda_admin'
+  // marks codes made in Spyda's old Admin generator.
+  issuer: 'vigency' | 'spyda_admin'
   redeemed_by: string | null
   redeemed_email: string | null
   redeemed_at: string | null
@@ -104,14 +103,9 @@ export function parseAdminCreditTransfer(value: unknown, amount: number): AdminC
   }
 }
 
-export async function generateCoupon(amount: number): Promise<Coupon> {
-  const { data, error } = await supabase.rpc('generate_coupon', {
-    p_credit_amount: amount,
-    p_code: null,
-  })
-  if (error) throw supabaseError(error, 'Could not generate a coupon.')
-  return data as Coupon
-}
+// Spyda never creates credit codes. Vigency issues them by calling
+// generate_coupon with the service_role key; see
+// supabase/migrations/20261209000000_vigency_only_coupons.sql.
 
 export async function listCoupons(): Promise<Coupon[]> {
   const { data, error } = await supabase.rpc('admin_list_coupons')
@@ -119,13 +113,18 @@ export async function listCoupons(): Promise<Coupon[]> {
   return (data ?? []) as Coupon[]
 }
 
-// Redeem a coupon on the current user's wallet. Returns the credited amount and
-// the wallet's new balance. Any signed-in user may call this.
+// Redeem a Vigency code on the current user's wallet. Returns the credited
+// amount and the wallet's new balance. Unknown, used and non-Vigency codes all
+// get the same message from the server, and attempts are rate limited there.
 export async function redeemCoupon(code: string): Promise<{ credit_amount: number; new_balance: number }> {
   const { data, error } = await supabase.rpc('redeem_coupon', { p_code: code })
   if (error) throw error
-  const row = Array.isArray(data) ? data[0] : data
-  if (!row) throw new Error('That coupon code is not valid.')
+  const row = (Array.isArray(data) ? data[0] : data) as
+    | { ok?: boolean; message?: string; credit_amount?: number; new_balance?: number }
+    | null
+  if (!row || row.ok === false) {
+    throw new Error(row?.message || "This code isn't valid or has already been used")
+  }
   return { credit_amount: Number(row.credit_amount), new_balance: Number(row.new_balance) }
 }
 
