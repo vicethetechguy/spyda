@@ -62,13 +62,16 @@ type PageViewProps = {
   playKey?: number
   selectedId?: string | null
   editingId?: string | null
+  // How the text box opens: 'all' selects the text (double-click); 'end' puts
+  // the caret after it, adding the character typed to open it, if any.
+  editStart?: { caret: 'all' | 'end'; seed?: string }
   onElementPointerDown?: (event: ReactPointerEvent, element: StudioElement) => void
   onElementDoubleClick?: (element: StudioElement) => void
   onTextCommit?: (element: StudioElement, text: string) => void
   children?: ReactNode
 }
 
-function PageView({ doc, page, urls, mode, play, playKey, selectedId, editingId, onElementPointerDown, onElementDoubleClick, onTextCommit, children }: PageViewProps) {
+function PageView({ doc, page, urls, mode, play, playKey, selectedId, editingId, editStart, onElementPointerDown, onElementDoubleClick, onTextCommit, children }: PageViewProps) {
   return (
     <div className={`sp-page ${play ? 'sp-play' : ''}`} style={pageBackgroundStyle(page, page.background.image ? urls.get(page.background.image) : null)}>
       {page.elements.map(element => {
@@ -83,7 +86,17 @@ function PageView({ doc, page, urls, mode, play, playKey, selectedId, editingId,
               contentEditable
               suppressContentEditableWarning
               autoFocus
-              ref={node => { if (node && document.activeElement !== node) { node.focus(); const range = document.createRange(); range.selectNodeContents(node); const selection = window.getSelection(); selection?.removeAllRanges(); selection?.addRange(range) } }}
+              ref={node => {
+                if (!node || document.activeElement === node) return
+                node.focus()
+                if (editStart?.seed) node.append(editStart.seed)
+                const range = document.createRange()
+                range.selectNodeContents(node)
+                if (editStart?.caret === 'end') range.collapse(false)
+                const selection = window.getSelection()
+                selection?.removeAllRanges()
+                selection?.addRange(range)
+              }}
               onBlur={event => onTextCommit?.(element, event.currentTarget.innerText.replace(/\n$/, ''))}
               onKeyDown={event => { event.stopPropagation(); if (event.key === 'Escape') (event.currentTarget as HTMLDivElement).blur() }}
               style={{ ...content, outline: 'none', cursor: 'text' }}
@@ -359,6 +372,8 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
   const [doc, setDoc] = useState(initial)
   const [selection, setSelection] = useState<Selection>({ page: 0, element: null })
   const [editingId, setEditingId] = useState<string | null>(null)
+  const [editStart, setEditStart] = useState<{ caret: 'all' | 'end'; seed?: string }>({ caret: 'all' })
+  const beginEditing = (id: string, caret: 'all' | 'end', seed?: string) => { setEditStart({ caret, seed }); setEditingId(id) }
   const [presenting, setPresenting] = useState<number | null>(null)
   const [playKey, setPlayKey] = useState(0)
   const [importing, setImporting] = useState(false)
@@ -540,12 +555,17 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
   /* dragging and resizing on the stage */
   const startMove = (event: ReactPointerEvent, element: StudioElement) => {
     event.stopPropagation()
+    // A click (no drag) on a text box that is already selected starts typing in it.
+    const wasSelected = selection.page === pageIndex && selection.element === element.id
+    let moved = false
     setSelection({ page: pageIndex, element: element.id })
     const stage = stageRef.current?.getBoundingClientRect()
     if (!stage) return
     const x0 = event.clientX, y0 = event.clientY, start = { x: element.x, y: element.y }
     history.current.key = ''
     const move = (moveEvent: PointerEvent) => {
+      if (!moved && Math.hypot(moveEvent.clientX - x0, moveEvent.clientY - y0) < 3) return
+      moved = true
       let x = start.x + ((moveEvent.clientX - x0) / stage.width) * 100
       let y = start.y + ((moveEvent.clientY - y0) / stage.height) * 100
       // Snap the element's centre to the page's centre lines.
@@ -555,7 +575,10 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
       setGuides({ v: snapX, h: snapY })
       updateElement(element.id, { x: clamp(x, -element.w + 2, 98), y: clamp(y, -element.h + 2, 98) }, `move:${element.id}`)
     }
-    const up = () => { setGuides({ v: false, h: false }); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); history.current.key = '' }
+    const up = (upEvent: PointerEvent) => {
+      setGuides({ v: false, h: false }); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); history.current.key = ''
+      if (!moved && wasSelected && element.type === 'text' && upEvent.detail < 2) beginEditing(element.id, 'end')
+    }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
   }
@@ -609,6 +632,11 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
         updateElement(selected.id, { x: selected.x + dx, y: selected.y + dy }, `nudge:${selected.id}`)
       }
       if (event.key === 'F5') { event.preventDefault(); setPresenting(pageIndex) }
+      // With a text box selected, typing writes into it straight away (Enter opens it too).
+      if (selected?.type === 'text' && !mod && !event.altKey && !event.isComposing && (event.key.length === 1 || event.key === 'Enter')) {
+        event.preventDefault()
+        beginEditing(selected.id, 'end', event.key.length === 1 ? event.key : undefined)
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -740,8 +768,9 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
                 playKey={playKey}
                 selectedId={selection.element}
                 editingId={editingId}
+                editStart={editStart}
                 onElementPointerDown={startMove}
-                onElementDoubleClick={element => { if (element.type === 'text') setEditingId(element.id) }}
+                onElementDoubleClick={element => { if (element.type === 'text') beginEditing(element.id, 'all') }}
                 onTextCommit={(element, text) => { setEditingId(null); if (text !== element.text) updateElement(element.id, { text }) }}
               >
                 {guides.v ? <div className="pointer-events-none absolute inset-y-0 left-1/2 w-px bg-[#ff4fd8]" /> : null}

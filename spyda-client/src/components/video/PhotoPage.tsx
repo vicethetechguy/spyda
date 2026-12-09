@@ -57,6 +57,12 @@ export default function PhotoPage({ photos, onSave, onImport }: { photos: MediaI
   const history = useRef<{ past: PhotoEdit[]; future: PhotoEdit[] }>({ past: [], future: [] })
   const [tool, setTool] = useState<Tool>('adjust')
   const [selected, setSelected] = useState<Selected>(null)
+  // The text being typed into on the photo, and how its box opens (caret at
+  // the end, plus the key typed to open it).
+  const [editingTextId, setEditingTextId] = useState<string | null>(null)
+  const editSeed = useRef<string | undefined>(undefined)
+  const stageRef = useRef<HTMLDivElement | null>(null)
+  const [stageHeight, setStageHeight] = useState(0)
   const [source, setSource] = useState<HTMLImageElement | HTMLCanvasElement | null>(null)
   const [aspect, setAspect] = useState<string>('free')
   const [busy, setBusy] = useState<string | null>(null)
@@ -71,6 +77,7 @@ export default function PhotoPage({ photos, onSave, onImport }: { photos: MediaI
     setEditState(edits.get(photo.id) ?? structuredClone(NEW_EDIT))
     history.current = { past: [], future: [] }
     setSelected(null)
+    setEditingTextId(null)
     const cut = cutouts.get(photo.id)
     if (cut) { setSource(cut); return }
     const image = new Image()
@@ -94,7 +101,9 @@ export default function PhotoPage({ photos, onSave, onImport }: { photos: MediaI
     const canvas = display.current
     if (!canvas || !source) return
     let frameId = requestAnimationFrame(() => {
-      const shown = tool === 'crop' ? geometryCanvas(source as HTMLImageElement, edit, 1100) : renderPhoto(source, edit, 1100)
+      // The text being typed into is drawn by its text box instead.
+      const drawn = editingTextId ? { ...edit, texts: edit.texts.filter(text => text.id !== editingTextId) } : edit
+      const shown = tool === 'crop' ? geometryCanvas(source as HTMLImageElement, edit, 1100) : renderPhoto(source, drawn, 1100)
       canvas.width = shown.width
       canvas.height = shown.height
       canvas.getContext('2d')!.drawImage(shown, 0, 0)
@@ -102,7 +111,16 @@ export default function PhotoPage({ photos, onSave, onImport }: { photos: MediaI
       frameId = 0
     })
     return () => { if (frameId) cancelAnimationFrame(frameId) }
-  }, [edit, source, tool])
+  }, [edit, source, tool, editingTextId])
+
+  // The stage's height on screen, so the text box matches the drawn text size.
+  useEffect(() => {
+    const stage = stageRef.current
+    if (!stage) return
+    const observer = new ResizeObserver(() => setStageHeight(stage.getBoundingClientRect().height))
+    observer.observe(stage)
+    return () => observer.disconnect()
+  }, [source])
 
   // Filter swatches: this photo through each filter, small.
   useEffect(() => {
@@ -164,6 +182,9 @@ export default function PhotoPage({ photos, onSave, onImport }: { photos: MediaI
   /** Text and elements are dragged around on the photo; the corner handle resizes an element. */
   const dragItem = (event: ReactPointerEvent, kind: 'text' | 'shape', id: string, resize = false) => {
     event.preventDefault(); event.stopPropagation()
+    // A click (no drag) on a text that is already selected starts typing in it.
+    const wasSelected = selected?.id === id
+    let moved = false
     setSelected({ kind, id })
     const box = (event.currentTarget.closest('[data-stage]') as HTMLElement).getBoundingClientRect()
     const item = kind === 'text' ? edit.texts.find(entry => entry.id === id) : edit.shapes.find(entry => entry.id === id)
@@ -172,12 +193,18 @@ export default function PhotoPage({ photos, onSave, onImport }: { photos: MediaI
     const x0 = event.clientX, y0 = event.clientY
     history.current.past.push(edit)
     const move = (moveEvent: PointerEvent) => {
+      if (!moved && Math.hypot(moveEvent.clientX - x0, moveEvent.clientY - y0) < 3) return
+      moved = true
       const dx = (moveEvent.clientX - x0) / box.width, dy = (moveEvent.clientY - y0) / box.height
       setEdit(current => kind === 'text'
         ? { ...current, texts: current.texts.map(entry => (entry.id === id ? { ...entry, x: clamp(start.x + dx), y: clamp(start.y + dy) } : entry)) }
         : { ...current, shapes: current.shapes.map(entry => (entry.id === id ? (resize ? { ...entry, width: clamp(start.width + dx * 2, 0.02, 2), height: clamp(start.height + dy * 2, 0.01, 2) } : { ...entry, x: clamp(start.x + dx), y: clamp(start.y + dy) }) : entry)) }, false)
     }
-    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up) }
+    const up = () => {
+      window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up)
+      if (!moved) history.current.past.pop()
+      if (!moved && wasSelected && kind === 'text') { editSeed.current = undefined; setEditingTextId(id) }
+    }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
   }
@@ -195,6 +222,26 @@ export default function PhotoPage({ photos, onSave, onImport }: { photos: MediaI
   const selectedText = selected?.kind === 'text' ? edit.texts.find(item => item.id === selected.id) ?? null : null
   const selectedShape = selected?.kind === 'shape' ? edit.shapes.find(item => item.id === selected.id) ?? null : null
   const updateText = (patch: Partial<PhotoText>, record = false) => selectedText && setEdit(current => ({ ...current, texts: current.texts.map(item => (item.id === selectedText.id ? { ...item, ...patch } : item)) }), record)
+  // With a text selected, typing writes into it straight away (Enter opens it too).
+  const typingTextId = selectedText && tool !== 'crop' && !editingTextId ? selectedText.id : null
+  useEffect(() => {
+    if (!typingTextId) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return
+      const target = event.target as HTMLElement | null
+      if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return
+      if (event.key.length !== 1 && event.key !== 'Enter') return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      editSeed.current = event.key.length === 1 ? event.key : undefined
+      setEditingTextId(typingTextId)
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [typingTextId])
+  const editingText = editingTextId ? edit.texts.find(item => item.id === editingTextId) ?? null : null
+  const setEditingValue = (id: string, value: string) => setEdit(current => ({ ...current, texts: current.texts.map(item => (item.id === id ? { ...item, text: value } : item)) }), false)
+
   const updateShape = (patch: Partial<PhotoShape>, record = false) => selectedShape && setEdit(current => ({ ...current, shapes: current.shapes.map(item => (item.id === selectedShape.id ? { ...item, ...patch } : item)) }), record)
 
   const removeBackground = async () => {
@@ -287,7 +334,7 @@ export default function PhotoPage({ photos, onSave, onImport }: { photos: MediaI
           <button type="button" onClick={() => { setEdit(() => structuredClone(NEW_EDIT)); setAspect('free') }} className="h-8 rounded-md px-2 text-[11px] text-muted-foreground hover:bg-white/[0.08] hover:text-foreground">Reset all</button>
         </div>
         <div className="relative flex min-h-0 flex-1 items-center justify-center bg-[repeating-conic-gradient(#17181c_0%_25%,#111215_0%_50%)] bg-[length:18px_18px] p-6" onPointerDown={() => setSelected(null)}>
-          <div data-stage className="relative max-h-full max-w-full" style={{ aspectRatio: `${frame.width} / ${frame.height}`, height: frame.width / frame.height < 1.4 ? '100%' : undefined, width: frame.width / frame.height >= 1.4 ? '100%' : undefined }}>
+          <div data-stage ref={stageRef} className="relative max-h-full max-w-full" style={{ aspectRatio: `${frame.width} / ${frame.height}`, height: frame.width / frame.height < 1.4 ? '100%' : undefined, width: frame.width / frame.height >= 1.4 ? '100%' : undefined }}>
             <canvas ref={display} className="h-full w-full rounded-[14px] shadow-[0_20px_60px_-20px_rgba(0,0,0,0.8)]" aria-label="Photo being edited" />
             {tool === 'crop' ? (
               <>
@@ -306,9 +353,53 @@ export default function PhotoPage({ photos, onSave, onImport }: { photos: MediaI
                     {selected?.id === shape.id ? <span onPointerDown={event => dragItem(event, 'shape', shape.id, true)} className="absolute -bottom-2 -right-2 h-4 w-4 cursor-nwse-resize rounded-sm border-2 border-white bg-primary" title="Drag to resize" /> : null}
                   </div>
                 ))}
-                {edit.texts.map(text => (
+                {edit.texts.filter(text => text.id !== editingTextId).map(text => (
                   <div key={text.id} onPointerDown={event => dragItem(event, 'text', text.id)} className={`absolute -translate-x-1/2 -translate-y-1/2 cursor-move rounded px-2 ${selected?.id === text.id ? 'outline outline-2 outline-primary' : 'hover:outline hover:outline-1 hover:outline-white/50'}`} style={{ left: `${text.x * 100}%`, top: `${text.y * 100}%`, height: `${text.size * 100 * Math.max(1, text.text.split('\n').length) * 1.2}%`, width: `${Math.min(100, text.size * 100 * (frame.height / frame.width) * Math.max(...text.text.split('\n').map(line => line.length)) * 0.6)}%` }} />
                 ))}
+                {editingText ? (() => {
+                  const size = editingText.size * stageHeight
+                  const lines = editingText.text.split('\n')
+                  return (
+                    <textarea
+                      autoFocus
+                      spellCheck={false}
+                      aria-label="Edit text"
+                      defaultValue={editingText.text}
+                      rows={Math.max(1, lines.length)}
+                      onPointerDown={event => event.stopPropagation()}
+                      onFocus={event => {
+                        snapshot()
+                        const field = event.currentTarget
+                        if (editSeed.current) { field.value += editSeed.current; setEditingValue(editingText.id, field.value) }
+                        editSeed.current = undefined
+                        field.setSelectionRange(field.value.length, field.value.length)
+                      }}
+                      onChange={event => {
+                        event.currentTarget.rows = Math.max(1, event.currentTarget.value.split('\n').length)
+                        setEditingValue(editingText.id, event.currentTarget.value)
+                      }}
+                      onBlur={() => setEditingTextId(null)}
+                      onKeyDown={event => {
+                        event.stopPropagation()
+                        if (event.key === 'Escape' || ((event.metaKey || event.ctrlKey) && event.key === 'Enter')) event.currentTarget.blur()
+                      }}
+                      className="absolute -translate-x-1/2 -translate-y-1/2 resize-none overflow-hidden rounded border-0 p-0 text-center outline outline-1 outline-dashed outline-primary [caret-color:#9dfab0]"
+                      style={{
+                        left: `${editingText.x * 100}%`,
+                        top: `${editingText.y * 100}%`,
+                        width: `${Math.max(2, Math.max(...lines.map(line => line.length)) * 0.62 + 1.2)}em`,
+                        maxWidth: '100%',
+                        fontFamily: `"${editingText.font}", system-ui, sans-serif`,
+                        fontWeight: editingText.weight,
+                        fontSize: size,
+                        lineHeight: 1.15,
+                        color: editingText.color,
+                        background: editingText.background ?? 'transparent',
+                        textShadow: editingText.shadow ? `0 ${size * 0.06}px ${size * 0.18}px rgba(0,0,0,0.55)` : undefined,
+                      }}
+                    />
+                  )
+                })() : null}
               </>
             )}
           </div>

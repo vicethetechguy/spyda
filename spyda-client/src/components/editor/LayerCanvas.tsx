@@ -294,6 +294,11 @@ export default function LayerCanvas({
   const [viewport, setViewport] = useState({ width: 0, height: 0 })
   const [hoveredId, setHoveredId] = useState<string | null>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
+  // How the on-canvas text box opens: double-click selects all the text; a
+  // click on a selected box or typing puts the caret at the end (after the
+  // typed character).
+  const editStartRef = useRef<{ caret: 'all' | 'end'; seed?: string }>({ caret: 'all' })
+  const pressedSelectedRef = useRef<string | null>(null)
   const [guides, setGuides] = useState<{ v: number[]; h: number[] }>({ v: [], h: [] })
   const anchorRef = useRef<string | null>(null)
   const selectedIds = useMemo(() => selectedIdsProp ?? (selectedId ? [selectedId] : []), [selectedId, selectedIdsProp])
@@ -559,6 +564,27 @@ export default function LayerCanvas({
     if (editingId && editingId !== selectedId) setEditingId(null)
   }, [editingId, selectedId])
 
+  // With one text box selected, typing writes into it straight away (Enter
+  // opens it too), rather than reaching the editor's one-key shortcuts.
+  const typingTarget = !many && selectedId ? document.objects.find(object => object.id === selectedId) ?? null : null
+  const typingTargetId = typingTarget && usesTextMetrics(typingTarget) && !isLocked(typingTarget) && onTextChange ? typingTarget.id : null
+  useEffect(() => {
+    if (!typingTargetId || editingId) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return
+      const target = event.target as HTMLElement | null
+      if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return
+      const printable = event.key.length === 1
+      if (!printable && event.key !== 'Enter') return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      editStartRef.current = { caret: 'end', seed: printable ? event.key : undefined }
+      setEditingId(typingTargetId)
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [typingTargetId, editingId])
+
   if (!display.width || !display.height) {
     return <div ref={containerRef} className={className} aria-busy="true" />
   }
@@ -682,6 +708,7 @@ export default function LayerCanvas({
                 }}
                 onMouseDown={event => {
                   if (event.evt.button === 2) return
+                  pressedSelectedRef.current = !many && selectedIds.length === 1 && selectedIds[0] === object.id ? object.id : null
                   if (event.evt.shiftKey || event.evt.metaKey || event.evt.ctrlKey) { onSelect(object.id, 'toggle'); return }
                   // Pressing a layer that is already part of the selection keeps the selection, so it drags together.
                   if (!selectedIds.includes(object.id)) onSelect(object.id, 'replace', event.evt.altKey)
@@ -689,6 +716,13 @@ export default function LayerCanvas({
                 onClick={event => {
                   // A click (no drag) on one layer of a multi-selection narrows it to that layer.
                   if (many && selectedIds.includes(object.id) && !event.evt.shiftKey && !event.evt.metaKey && !event.evt.ctrlKey) onSelect(object.id, 'replace', event.evt.altKey)
+                  // A click (no drag) on a text box that was already selected starts typing in it.
+                  if (pressedSelectedRef.current === object.id && event.evt.detail < 2 && usesTextMetrics(object) && !locked && onTextChange
+                      && !event.evt.shiftKey && !event.evt.metaKey && !event.evt.ctrlKey) {
+                    editStartRef.current = { caret: 'end' }
+                    setEditingId(object.id)
+                  }
+                  pressedSelectedRef.current = null
                 }}
                 onTouchStart={() => onSelect(object.id)}
                 onMouseEnter={() => { setHoveredId(object.id); const stage = nodeRefs.current.get(object.id)?.getStage(); if (stage) stage.container().style.cursor = movable ? 'move' : 'default' }}
@@ -699,11 +733,11 @@ export default function LayerCanvas({
                   onContextMenu?.(object.id, event.evt.clientX, event.evt.clientY)
                 }}
                 onDblClick={() => {
-                  if (usesTextMetrics(object) && !locked) setEditingId(object.id)
+                  if (usesTextMetrics(object) && !locked) { editStartRef.current = { caret: 'all' }; setEditingId(object.id) }
                   onEditText?.(object.id)
                 }}
                 onDblTap={() => {
-                  if (usesTextMetrics(object) && !locked) setEditingId(object.id)
+                  if (usesTextMetrics(object) && !locked) { editStartRef.current = { caret: 'all' }; setEditingId(object.id) }
                   onEditText?.(object.id)
                 }}
                 onDragMove={() => {
@@ -954,7 +988,17 @@ export default function LayerCanvas({
               event.stopPropagation()
               if (event.key === 'Escape' || ((event.metaKey || event.ctrlKey) && event.key === 'Enter')) setEditingId(null)
             }}
-            onFocus={event => event.currentTarget.select()}
+            onFocus={event => {
+              const field = event.currentTarget
+              const start = editStartRef.current
+              editStartRef.current = { caret: 'all' }
+              if (start.seed) {
+                field.value += start.seed
+                onTextChange?.(editingObject.id, field.value)
+              }
+              if (start.caret === 'end') field.setSelectionRange(field.value.length, field.value.length)
+              else field.select()
+            }}
             className="absolute z-10 resize-none overflow-hidden border-0 bg-transparent p-0 outline outline-1 outline-dashed outline-[#9dfab0] [caret-color:#9dfab0]"
             style={{
               left: (b.x / 100) * display.width,
