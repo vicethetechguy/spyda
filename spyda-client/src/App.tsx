@@ -39,6 +39,7 @@ const Auth = lazyRoute(() => import('./pages/Auth'))
 const Admin = lazyRoute(() => import('./pages/Admin'))
 const Editor = lazyRoute(() => import('./pages/Editor'))
 const NewCanvas = lazyRoute(() => import('./pages/NewCanvas'))
+const CanvasHome = lazyRoute(() => import('./pages/CanvasHome'))
 
 /** One editor per design: opening another design from the canvas mounts a fresh editor. */
 function KeyedEditor() {
@@ -149,6 +150,13 @@ function App() {
               <WorkspaceErrorBoundary>
                 <Workspace />
               </WorkspaceErrorBoundary>
+            </ProtectedRoute>
+          } />
+          <Route path="/canvas" element={
+            <ProtectedRoute>
+              <Suspense fallback={<SpydaSplash message="Opening canvas mode" />}>
+                <CanvasHome />
+              </Suspense>
             </ProtectedRoute>
           } />
           <Route path="/editor/new" element={

@@ -61,7 +61,6 @@ import { readProject, saveProject } from '../../lib/project-store'
 import { MOTION_FORMATS, type MotionFormat } from '../../lib/motion-harness'
 import SpydaSelect from '../ui/SpydaSelect'
 import { fetchBlob, useDownload } from '../DownloadProvider'
-import { canvasModePath } from '../../lib/canvas-launch'
 
 /**
  * The workspace home: bring a reference design and say what to change. In
@@ -914,7 +913,7 @@ export default function ChatView({ modelProvider, headerSlot, seed, onOpenWallet
       </button>
       <button
         type="button"
-        onClick={() => { if (flyer) void openCanvas(); else navigate(canvasModePath()) }}
+        onClick={() => { if (flyer) void openCanvas(); else navigate('/canvas') }}
         disabled={canvasBusy}
         title={flyer ? 'Open this flyer in canvas mode' : 'Open canvas mode'}
         className="inline-flex h-8 items-center gap-1.5 rounded-full bg-primary px-3 text-xs font-semibold text-primary-foreground transition-all hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] disabled:translate-y-0 disabled:bg-white/10 disabled:text-muted-foreground"

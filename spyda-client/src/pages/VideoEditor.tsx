@@ -1825,7 +1825,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
           </span>
         </div>
         <div role="tablist" aria-label="Editor" className="ml-3 hidden items-center gap-0.5 rounded-lg bg-black/30 p-0.5 sm:flex">
-          <button type="button" role="tab" aria-selected="false" onClick={() => { let back = '/editor/new'; try { back = window.sessionStorage.getItem('spyda.lastCanvas') || back } catch { /* storage off */ } navigate(back) }} title="Switch to Canvas mode" className="inline-flex h-6 items-center gap-1.5 rounded-md px-2.5 text-[11px] font-medium text-muted-foreground hover:text-foreground">
+          <button type="button" role="tab" aria-selected="false" onClick={() => { let back = '/canvas'; try { back = window.sessionStorage.getItem('spyda.lastCanvas') || back } catch { /* storage off */ } navigate(back) }} title="Switch to Canvas mode" className="inline-flex h-6 items-center gap-1.5 rounded-md px-2.5 text-[11px] font-medium text-muted-foreground hover:text-foreground">
             <Palette className="h-3 w-3" /> Design
           </button>
           <button type="button" role="tab" aria-selected="true" className="inline-flex h-6 items-center gap-1.5 rounded-md bg-white/[0.1] px-2.5 text-[11px] font-semibold">

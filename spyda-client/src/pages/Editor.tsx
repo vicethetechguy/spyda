@@ -647,6 +647,12 @@ export default function Editor() {
    * shape (a library frame, or the shape layer it replaces) instead of being
    * placed as a plain picture.
    */
+  /** The tool rail opens into labelled pills; the choice is remembered. */
+  const [railOpen, setRailOpen] = useState(() => { try { return window.localStorage.getItem('spyda.toolRailOpen') === '1' } catch { return false } })
+  const toggleRail = useCallback(() => setRailOpen(open => {
+    try { window.localStorage.setItem('spyda.toolRailOpen', open ? '0' : '1') } catch { /* storage off */ }
+    return !open
+  }), [])
   const pendingFrame = useRef<{ mask: PhotoMask; bounds: PercentBox; replace?: DesignObject } | null>(null)
   const choosePhotoFor = useCallback((frame: { mask: PhotoMask; bounds: PercentBox; replace?: DesignObject }) => {
     pendingFrame.current = frame
@@ -2117,9 +2123,12 @@ export default function Editor() {
 
       <div className="mac-workspace flex min-h-0 flex-1 flex-col lg:flex-row">
         {/* Tool column */}
-        <nav aria-label="Tools" className="mac-dock hidden w-11 shrink-0 flex-col items-center border-r border-white/[0.06] bg-[#111214] py-2 lg:flex">
+        <nav aria-label="Tools" className={`mac-dock hidden shrink-0 flex-col bg-[#0b0c0d] py-2 pl-2 transition-[width] duration-200 lg:flex ${railOpen ? 'w-[150px] pr-0' : 'w-[60px] pr-2'}`}>
           <CanvasToolbar
             orientation="vertical"
+            expanded={railOpen}
+            onToggleExpanded={toggleRail}
+            onHome={() => leaveTo('/canvas')}
             onSelectTool={() => { setSelectedId(null); setPenPoints(null) }}
             onAdd={kind => addLayer(kind)}
             onPen={choosePen}
