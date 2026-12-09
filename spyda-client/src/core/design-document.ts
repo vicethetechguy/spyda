@@ -104,6 +104,19 @@ export const ObjectEffectsSchema = z.object({
     length: z.number().min(0).max(2000),
     angle: z.number().finite(),
   }).strict().nullable().optional(),
+  /**
+   * Cuts a picture to a shape: a shape from the library (by id) or the layer's
+   * own outline (points as fractions of its box). The picture fills the shape
+   * like a photo in a frame; `zoom` (1 = just fills it) and `x`/`y` (-1 to 1)
+   * move it inside.
+   */
+  mask: z.object({
+    shape: z.string().max(60).nullable(),
+    points: z.array(z.tuple([z.number().finite(), z.number().finite()])).max(400).optional(),
+    zoom: z.number().min(1).max(5),
+    x: z.number().min(-1).max(1),
+    y: z.number().min(-1).max(1),
+  }).strict().nullable().optional(),
   /** A thick outline drawn behind the layer, like a die-cut sticker, in document pixels. */
   sticker: z.object({
     color: z.string(),

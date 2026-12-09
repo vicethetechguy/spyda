@@ -9,6 +9,9 @@ import ImageColorsPanel from './ImageColorsPanel'
 import { TextAlignControls, type HorizontalAlign } from './TextAlignControls'
 import SpydaSelect from '../ui/SpydaSelect'
 import { TEXT_STYLE_PRESETS, presetEdits, type TextStylePreset } from '../../lib/text-effects'
+import { maskShapes, newMask } from '../../lib/photo-masks'
+import type { LibraryShape } from '../../lib/shape-library'
+import { ShapeGlyph } from './ShapesPanel'
 
 /**
  * The inspector, laid out like Figma's Design panel: align, position and size
@@ -34,6 +37,8 @@ type PropertiesPanelProps = {
   onPreview?: () => void
   /** Several edits as one undo step (a text style sets colour, outline and effects together). */
   onIntents?: (intents: DesignEditIntent[], label: string, coalesceKey?: string) => void
+  /** A shape layer: put a photo inside it (the shape becomes the photo's frame). */
+  onFillWithPhoto?: () => void
 }
 
 const HEX = /^#?([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i
@@ -221,7 +226,7 @@ function Glyph({ name }: { name: string }) {
 }
 
 export default function PropertiesPanel({
-  object, image, canvas, onIntent, onReplaceImage, onRemoveBackground, onMagicLayers, onDuplicate, onDelete, onReorder, pictureBusy, onPreview, onIntents,
+  object, image, canvas, onIntent, onReplaceImage, onRemoveBackground, onMagicLayers, onDuplicate, onDelete, onReorder, pictureBusy, onPreview, onIntents, onFillWithPhoto,
 }: PropertiesPanelProps) {
   const fileRef = useRef<HTMLInputElement | null>(null)
   const locked = object.protection.locked
@@ -491,6 +496,26 @@ export default function PropertiesPanel({
         </Section>
       ) : null}
 
+      {isPicture && image ? (
+        <PhotoFrameSection
+          object={object}
+          image={image}
+          canvas={canvas}
+          disabled={locked}
+          onIntent={onIntent}
+          onIntents={onIntents ?? (intents => intents.forEach(onIntent))}
+        />
+      ) : null}
+
+      {onFillWithPhoto && !isText && !isPicture && !isBackground && object.geometry?.type !== 'line' && !(object.geometry?.type === 'path' && object.geometry.closed === false) ? (
+        <Section title="Photo">
+          <button type="button" onClick={onFillWithPhoto} disabled={locked} className="flex h-7 w-full items-center justify-center gap-1.5 rounded-md bg-primary/15 text-[11px] font-medium text-primary transition-colors hover:bg-primary/25 disabled:opacity-40">
+            <ImagePlus className="h-3.5 w-3.5" /> Fill this shape with a photo
+          </button>
+          <p className="mt-1 text-[10px] leading-4 text-muted-foreground">The photo takes the shape's place and is cut to its outline.</p>
+        </Section>
+      ) : null}
+
       {(isPicture || isBackground) && image ? (
         <ImageColorsPanel image={image} fx={object.style.fx} disabled={locked} onFx={patch => onIntent({ objectId: object.id, property: 'fx', value: patch })} />
       ) : null}
@@ -664,6 +689,77 @@ function TextEffectsSection({ object, canvas, disabled, onIntent, onIntents }: {
         ], on ? 'Outline text' : 'Fill text'), (
           <p className="text-[9px] leading-3 text-muted-foreground">Set the outline colour and width under Stroke.</p>
         ))}
+      </div>
+    </Section>
+  )
+}
+
+/**
+ * Photo frame: cut a picture to a shape, then zoom and slide the picture
+ * inside it, like placing a photo in a frame.
+ */
+function PhotoFrameSection({ object, image, canvas, disabled, onIntent, onIntents }: {
+  object: DesignObject
+  image: HTMLImageElement
+  canvas: { width: number; height: number }
+  disabled: boolean
+  onIntent: (intent: DesignEditIntent) => void
+  onIntents: (intents: DesignEditIntent[], label: string, coalesceKey?: string) => void
+}) {
+  const mask = object.style.fx?.mask ?? null
+  const setMask = (patch: Partial<NonNullable<typeof mask>>) => {
+    if (mask) onIntent({ objectId: object.id, property: 'fx', value: { mask: { ...mask, ...patch } } })
+  }
+  const choose = (item: LibraryShape | null) => {
+    const box = object.transform.bounds
+    const intents: DesignEditIntent[] = [{ objectId: object.id, property: 'fx', value: { mask: item ? newMask(item.id) : null } }]
+    if (box) {
+      // The frame takes the shape's own proportions (or, with no frame, the picture's), keeping its width and centre.
+      const ratio = item ? item.aspect : image.naturalWidth / Math.max(1, image.naturalHeight)
+      const widthPx = (box.width / 100) * canvas.width
+      const height = ((widthPx / ratio) / canvas.height) * 100
+      intents.push({ objectId: object.id, property: 'bounds', value: { ...box, y: box.y + (box.height - height) / 2, height }, explicitGeometryChange: true })
+    }
+    onIntents(intents, item ? `Frame: ${item.name.toLowerCase()}` : 'Remove frame')
+  }
+  return (
+    <Section title="Photo frame">
+      <div className="space-y-2">
+        <div className="grid grid-cols-6 gap-1">
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => choose(null)}
+            title="No frame"
+            aria-label="No frame"
+            aria-pressed={!mask}
+            className={`grid aspect-square place-items-center rounded-md text-[9px] transition-colors disabled:opacity-40 ${!mask ? 'bg-primary/20 text-primary ring-1 ring-primary/50' : 'bg-white/[0.04] text-muted-foreground hover:bg-white/[0.08]'}`}
+          >
+            None
+          </button>
+          {maskShapes().map(item => (
+            <button
+              key={item.id}
+              type="button"
+              disabled={disabled}
+              onClick={() => choose(item)}
+              title={item.name}
+              aria-label={`Frame: ${item.name}`}
+              aria-pressed={mask?.shape === item.id}
+              className={`grid aspect-square place-items-center rounded-md p-1.5 transition-colors disabled:opacity-40 ${mask?.shape === item.id ? 'bg-primary/20 text-primary ring-1 ring-primary/50' : 'bg-white/[0.04] text-muted-foreground hover:bg-white/[0.08] hover:text-foreground'}`}
+            >
+              <ShapeGlyph item={item} className="h-full w-full" />
+            </button>
+          ))}
+        </div>
+        {mask ? (
+          <div className="space-y-1 rounded-md bg-white/[0.02] p-1.5">
+            <SpacingRow label="Zoom the photo inside the frame" short="Zoom" value={mask.zoom} min={1} max={5} step={0.05} reset={1} suffix="×" disabled={disabled} onChange={zoom => setMask({ zoom })} />
+            <SpacingRow label="Slide the photo left or right" short="Left/right" value={mask.x} min={-1} max={1} step={0.01} reset={0} disabled={disabled} onChange={x => setMask({ x })} />
+            <SpacingRow label="Slide the photo up or down" short="Up/down" value={mask.y} min={-1} max={1} step={0.01} reset={0} disabled={disabled} onChange={y => setMask({ y })} />
+            <p className="text-[9px] leading-3 text-muted-foreground">Add a border under Stroke; it follows the frame. Double-click a slider to reset it.</p>
+          </div>
+        ) : null}
       </div>
     </Section>
   )

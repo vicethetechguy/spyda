@@ -1,6 +1,6 @@
 import { Trash2 } from '../ui/icons'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Circle, Ellipse, Group, Image as KonvaImage, Layer, Line, Rect, Stage, Text, TextPath, Transformer } from 'react-konva'
+import { Circle, Ellipse, Group, Image as KonvaImage, Layer, Line, Rect, Shape, Stage, Text, TextPath, Transformer } from 'react-konva'
 import Konva from 'konva'
 import { compositeOf, gradientProps, motionAt, needsFilters, playLength, shadowProps } from '../../lib/canvas-fx'
 import type { DesignDocument, DesignObject, PercentBox } from '../../core/design-document'
@@ -10,6 +10,7 @@ import { TextAlignControls, type HorizontalAlign, type VerticalAlign } from './T
 import { fitFontSize } from '../../lib/text-fit'
 import { KEEP_ON_ARTBOARD } from '../../core/constraint-engine'
 import { curvePath, longShadowSteps } from '../../lib/text-effects'
+import { coverCrop, maskOutline, traceOutline } from '../../lib/photo-masks'
 
 /**
  * The editable canvas.
@@ -1013,19 +1014,41 @@ export default function LayerCanvas({
                   }
                   if (!copies.length) return words(paint, 'main')
                   return <Group>{copies}{words(fx?.sticker ? { ...paint, shadowEnabled: false } : paint, 'main')}</Group>
-                })() : source ? (
-                  <KonvaImage
-                    sceneFunc={smoothImage}
-                    image={source}
-                    width={widthPx}
-                    height={heightPx}
-                    crop={crop}
-                    cornerRadius={radiusPx}
-                    stroke={object.style.stroke || undefined}
-                    strokeWidth={object.style.stroke ? strokePx : 0}
-                    {...shadowProps(object.style.fx, display.scale)}
-                  />
-                ) : holdsPixels ? (
+                })() : source ? (() => {
+                  const outline = image ? maskOutline(object.style.fx?.mask) : null
+                  if (!outline || !object.style.fx?.mask) {
+                    return (
+                      <KonvaImage
+                        sceneFunc={smoothImage}
+                        image={source}
+                        width={widthPx}
+                        height={heightPx}
+                        crop={crop}
+                        cornerRadius={radiusPx}
+                        stroke={object.style.stroke || undefined}
+                        strokeWidth={object.style.stroke ? strokePx : 0}
+                        {...shadowProps(object.style.fx, display.scale)}
+                      />
+                    )
+                  }
+                  // A photo in a frame: the picture covers the shape without stretching, cut to its outline.
+                  const cut = coverCrop(source.naturalWidth, source.naturalHeight, widthPx / Math.max(1, heightPx), object.style.fx.mask)
+                  const trace = (context: Konva.Context) => traceOutline(context, outline, widthPx, heightPx)
+                  return (
+                    <Group>
+                      {object.style.fx.shadow ? (
+                        // The shadow follows the frame's outline, outside the cut.
+                        <Shape listening={false} fill="#000000" sceneFunc={(context, shape) => { trace(context); context.fillStrokeShape(shape) }} {...shadowProps(object.style.fx, display.scale)} />
+                      ) : null}
+                      <Group clipFunc={trace}>
+                        <KonvaImage sceneFunc={smoothImage} image={source} width={widthPx} height={heightPx} crop={cut} />
+                      </Group>
+                      {object.style.stroke ? (
+                        <Shape listening={false} stroke={object.style.stroke} strokeWidth={strokePx} lineJoin="round" sceneFunc={(context, shape) => { trace(context); context.strokeShape(shape) }} />
+                      ) : null}
+                    </Group>
+                  )
+                })() : holdsPixels ? (
                   // Found by the analyser, not cut out yet: keep the region
                   // clickable and visibly a layer, without pretending to hold
                   // pixels of its own.

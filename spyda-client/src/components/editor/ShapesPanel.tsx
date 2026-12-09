@@ -4,6 +4,7 @@ import {
   FLYER_ELEMENTS, SHAPES, SHAPE_CATEGORIES, findShape, searchShapes, shapePreviewPoints,
   type FlyerElement, type LibraryShape,
 } from '../../lib/shape-library'
+import { maskShapes } from '../../lib/photo-masks'
 
 const RECENT_KEY = 'spyda.recentShapes'
 
@@ -16,7 +17,7 @@ function readRecent(): string[] {
   }
 }
 
-function ShapeGlyph({ item, fill = 'currentColor', className = '' }: { item: LibraryShape; fill?: string; className?: string }) {
+export function ShapeGlyph({ item, fill = 'currentColor', className = '' }: { item: LibraryShape; fill?: string; className?: string }) {
   const { width, points } = shapePreviewPoints(item)
   const pad = 6
   const viewBox = `${-pad} ${-pad} ${width + pad * 2} ${100 + pad * 2}`
@@ -66,13 +67,15 @@ function ElementGlyph({ element }: { element: FlyerElement }) {
 type ShapesPanelProps = {
   onInsert: (item: LibraryShape) => void
   onInsertElement: (element: FlyerElement) => void
+  /** A photo frame: choose a picture, which goes in cut to this shape. */
+  onPhotoFrame?: (item: LibraryShape) => void
   onClose: () => void
 }
 
 /** The shape library: every shape by group, a search, recent picks, and ready-made flyer pieces. */
-export default function ShapesPanel({ onInsert, onInsertElement, onClose }: ShapesPanelProps) {
+export default function ShapesPanel({ onInsert, onInsertElement, onPhotoFrame, onClose }: ShapesPanelProps) {
   const [query, setQuery] = useState('')
-  const [tab, setTab] = useState<'shapes' | 'elements'>('shapes')
+  const [tab, setTab] = useState<'shapes' | 'elements' | 'frames'>('shapes')
   const [recent, setRecent] = useState<string[]>(() => (typeof window === 'undefined' ? [] : readRecent()))
   const panelRef = useRef<HTMLDivElement | null>(null)
   const searchRef = useRef<HTMLInputElement | null>(null)
@@ -124,7 +127,7 @@ export default function ShapesPanel({ onInsert, onInsertElement, onClose }: Shap
     >
       <div className="flex items-center gap-2 border-b border-white/[0.06] p-2">
         <div className="flex rounded-lg bg-white/[0.04] p-0.5 text-[11px] font-medium" role="tablist">
-          {(['shapes', 'elements'] as const).map(id => (
+          {(onPhotoFrame ? ['shapes', 'elements', 'frames'] as const : ['shapes', 'elements'] as const).map(id => (
             <button
               key={id}
               type="button"
@@ -133,7 +136,7 @@ export default function ShapesPanel({ onInsert, onInsertElement, onClose }: Shap
               onClick={() => setTab(id)}
               className={`rounded-md px-2.5 py-1 transition-colors ${tab === id ? 'bg-white/[0.1] text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
             >
-              {id === 'shapes' ? `Shapes · ${SHAPES.length}` : 'Flyer elements'}
+              {id === 'shapes' ? `Shapes · ${SHAPES.length}` : id === 'elements' ? 'Flyer elements' : 'Photo frames'}
             </button>
           ))}
         </div>
@@ -175,6 +178,39 @@ export default function ShapesPanel({ onInsert, onInsertElement, onClose }: Shap
             )}
           </div>
         </>
+      ) : tab === 'frames' && onPhotoFrame ? (
+        <div className="min-h-0 flex-1 overflow-y-auto p-2 [scrollbar-width:thin]">
+          <p className="mb-2 px-0.5 text-[11px] leading-relaxed text-muted-foreground">Pick a frame, then a photo: it goes in cut to the shape. Zoom and slide it inside the frame from its settings.</p>
+          <div className="grid grid-cols-4 gap-1.5">
+            {maskShapes().map(item => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onPhotoFrame(item)}
+                aria-label={`Photo frame: ${item.name}`}
+                title={item.name}
+                className="group flex flex-col items-center gap-1 rounded-lg bg-white/[0.03] p-2 transition-colors hover:bg-primary/10"
+              >
+                <span className="relative grid aspect-square w-full place-items-center">
+                  <svg viewBox="0 0 100 100" aria-hidden="true" className="h-full w-full">
+                    <defs>
+                      <linearGradient id={`frame-${item.id}`} x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0" stopColor="#9dfab0" />
+                        <stop offset="0.55" stopColor="#38bdf8" />
+                        <stop offset="1" stopColor="#7c5cff" />
+                      </linearGradient>
+                    </defs>
+                    <g transform={`translate(${50 - 44 * Math.min(1, item.aspect)} ${50 - 44 / Math.max(1, item.aspect)}) scale(${0.88 * Math.min(1, item.aspect)} ${0.88 / Math.max(1, item.aspect)})`}>
+                      <polygon points={item.points.map(([x, y]) => `${x * 100},${y * 100}`).join(' ')} fill={`url(#frame-${item.id})`} />
+                    </g>
+                    <g fill="#ffffff" opacity="0.85"><circle cx="38" cy="40" r="5" /><path d="M24 70 40 52l10 10 9-8 17 16Z" /></g>
+                  </svg>
+                </span>
+                <span className="w-full truncate text-center text-[10px] text-muted-foreground group-hover:text-foreground">{item.name}</span>
+              </button>
+            ))}
+          </div>
+        </div>
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto p-2 [scrollbar-width:thin]">
           <p className="mb-2 px-0.5 text-[11px] leading-relaxed text-muted-foreground">Shapes with words on them, added as a group. Click the words to change them.</p>

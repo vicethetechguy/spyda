@@ -45,6 +45,7 @@ import { PROJECTS_UPDATED_EVENT, patchProject, readProject, type StoredProject }
 import { addDesignPage, deleteDesignPage, designPages } from '../lib/canvas-launch'
 import ShapesPanel from '../components/editor/ShapesPanel'
 import { findShape, type FlyerElement, type LibraryShape } from '../lib/shape-library'
+import { newMask, type PhotoMask } from '../lib/photo-masks'
 import LayerCanvas from '../components/editor/LayerCanvas'
 import PropertiesPanel from '../components/editor/PropertiesPanel'
 import SelectionPanel, { type AlignMode } from '../components/editor/SelectionPanel'
@@ -587,6 +588,7 @@ export default function Editor() {
   const addLayer = useCallback((kind: NewLayerKind, options: Parameters<typeof makeLayer>[2] = {}) => {
     if (!design) return
     if (kind === 'image' && !options.assetRef) {
+      pendingFrame.current = null
       imageInputRef.current?.click()
       return
     }
@@ -640,8 +642,35 @@ export default function Editor() {
     setSelectedId(base.id)
   }, [applyStep, design, nextCenter, setSelectedId])
 
+  /**
+   * A photo on its way into a frame: the next picture chosen goes into this
+   * shape (a library frame, or the shape layer it replaces) instead of being
+   * placed as a plain picture.
+   */
+  const pendingFrame = useRef<{ mask: PhotoMask; bounds: PercentBox; replace?: DesignObject } | null>(null)
+  const choosePhotoFor = useCallback((frame: { mask: PhotoMask; bounds: PercentBox; replace?: DesignObject }) => {
+    pendingFrame.current = frame
+    imageInputRef.current?.click()
+  }, [])
+  const openPhotoFrame = useCallback((item: LibraryShape) => {
+    if (!design) return
+    const bounds = shapeLayer(design, item, { size: 0.45, center: nextCenter() }).transform.bounds!
+    choosePhotoFor({ mask: newMask(item.id), bounds })
+  }, [choosePhotoFor, design, nextCenter])
+  const fillShapeWithPhoto = useCallback((object: DesignObject) => {
+    if (!object.transform.bounds) return
+    const geometry = object.geometry
+    const rounded = geometry?.type === 'rect' && (object.style.borderRadius ?? 0) > 0
+    const mask = geometry?.type === 'ellipse' ? newMask('circle')
+      : geometry?.type === 'path' && geometry.points?.length ? newMask(null, geometry.points as [number, number][])
+        : newMask(rounded ? 'rounded-square' : 'square')
+    choosePhotoFor({ mask, bounds: object.transform.bounds, replace: object })
+  }, [choosePhotoFor])
+
   const handleImageFile = useCallback(async (file: File) => {
     if (!design) return
+    const frame = pendingFrame.current
+    pendingFrame.current = null
     try {
       // Every picture placed on the canvas is rendered at 4K, so it stays sharp at any zoom or export size.
       setNotice({ tone: 'info', text: 'Rendering the picture at 4K…' })
@@ -653,6 +682,29 @@ export default function Editor() {
       // centred: big enough to read its text and details without resizing it.
       const canvasRatio = (design.canvas.width || 1) / (design.canvas.height || 1)
       const pictureRatio = size.width / Math.max(1, size.height)
+      if (frame) {
+        // Into the frame: the photo fills the shape, cut to its outline.
+        const layer = makeLayer(design, 'image', {
+          assetRef: `asset:${id}`,
+          name: frame.replace ? `${frame.replace.name} photo` : 'Photo frame',
+          bounds: frame.bounds,
+          zIndex: frame.replace?.zIndex,
+        })
+        layer.style.fx = { ...(frame.replace?.style.fx ?? {}), mask: frame.mask }
+        if (frame.replace) {
+          layer.transform.rotation = frame.replace.transform.rotation
+          layer.transform.opacity = frame.replace.transform.opacity
+          // A shape's outline carries over as the frame's border.
+          if (frame.replace.style.stroke) { layer.style.stroke = frame.replace.style.stroke; layer.style.strokeWidth = frame.replace.style.strokeWidth ?? 4 }
+          layer.relationships.groupId = frame.replace.relationships.groupId
+        }
+        applyStep([
+          ...(frame.replace ? [{ objectId: frame.replace.id, property: 'removed' as const, value: true }] : []),
+          { objectId: layer.id, property: 'create', value: layer },
+        ], frame.replace ? 'Fill shape with photo' : 'Add photo frame')
+        setSelectedId(layer.id)
+        return
+      }
       let width = 90
       let height = (width * canvasRatio) / pictureRatio
       if (height > 90) { height = 90; width = (height * pictureRatio) / canvasRatio }
@@ -664,7 +716,7 @@ export default function Editor() {
     } catch (error) {
       setNotice({ tone: 'error', text: error instanceof Error ? error.message : 'That picture could not be added.' })
     }
-  }, [addLayer, design])
+  }, [addLayer, applyStep, design, setSelectedId])
 
   const handleExport = useCallback(async (options: Delivery = { format: 'png', scale: 1, name: '' }) => {
     const stage = stageRef.current
@@ -1405,6 +1457,7 @@ export default function Editor() {
       onReorder={direction => handleReorder(selectedObject.id, direction)}
       pictureBusy={pictureBusy}
       onPreview={play}
+      onFillWithPhoto={() => fillShapeWithPhoto(selectedObject)}
       onIntents={(intents, label, coalesceKey) => {
         // A style on text Magic Layers lifted turns its pixels into live text first.
         const lifted = (selectedObject.kind === 'text' || selectedObject.kind === 'action') && selectedObject.content.assetRef
@@ -2409,6 +2462,7 @@ export default function Editor() {
         <ShapesPanel
           onInsert={insertShape}
           onInsertElement={insertFlyerElement}
+          onPhotoFrame={item => { setShapesOpen(false); openPhotoFrame(item) }}
           onClose={() => setShapesOpen(false)}
         />
       ) : null}
