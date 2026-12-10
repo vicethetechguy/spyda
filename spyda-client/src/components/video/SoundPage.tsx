@@ -71,8 +71,10 @@ export default function SoundPage(props: {
   onUpdate: (id: string, patch: Partial<AudioTrackItem>, key?: string) => void
   onRemove: (id: string) => void
   onImport: () => void
+  /** Opens the voice recorder. */
+  onRecord?: () => void
 }) {
-  const { media, audio, videoClipsWithSound, sound, onSound, duck, onDuck, time, end, playing, onPlay, onStop, onSeek, levels, onAdd, onUpdate, onRemove, onImport } = props
+  const { media, audio, videoClipsWithSound, sound, onSound, duck, onDuck, time, end, playing, onPlay, onStop, onSeek, levels, onAdd, onUpdate, onRemove, onImport, onRecord } = props
   const [filter, setFilter] = useState<'all' | 'music' | 'sfx'>('all')
   const [listening, setListening] = useState<string | null>(null)
   const preview = useRef<HTMLAudioElement | null>(null)
@@ -99,7 +101,10 @@ export default function SoundPage(props: {
       <aside className="mac-sidebar flex w-[280px] shrink-0 flex-col overflow-y-auto border-r border-white/[0.06] bg-[#111214] p-3">
         <div className="mb-2 flex items-center justify-between">
           <p className="text-[12px] font-semibold">Audio library</p>
-          <button type="button" onClick={onImport} className="inline-flex h-7 items-center gap-1 rounded-md bg-white/[0.06] px-2 text-[10px] font-semibold hover:bg-white/[0.1]"><Upload className="h-3 w-3" /> Import</button>
+          <div className="flex items-center gap-1">
+            {onRecord ? <button type="button" onClick={onRecord} title="Record a voice-over at the playhead" className="group inline-flex h-7 items-center gap-1 rounded-md bg-primary/15 px-2 text-[10px] font-semibold text-primary hover:bg-primary/25"><Mic className="h-3 w-3 transition-transform group-hover:-rotate-12" /> Record</button> : null}
+            <button type="button" onClick={onImport} className="inline-flex h-7 items-center gap-1 rounded-md bg-white/[0.06] px-2 text-[10px] font-semibold hover:bg-white/[0.1]"><Upload className="h-3 w-3" /> Import</button>
+          </div>
         </div>
         <div role="radiogroup" aria-label="Show" className="mb-2 grid grid-cols-3 gap-0.5 rounded-md bg-white/[0.04] p-0.5">
           {([['all', 'All'], ['music', 'Music & voice'], ['sfx', 'Effects']] as const).map(([id, label]) => (
