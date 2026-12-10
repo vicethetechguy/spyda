@@ -561,14 +561,19 @@ export default function Editor() {
       setNotice({ tone: 'info', text: 'Rendering the picture at 4K…' })
       const id = await putAsset((await pictureAt4K(file)).blob)
       setNotice(null)
-      applyIntent({ objectId, property: 'assetRef', value: `asset:${id}` })
+      // The new photo keeps the box, frame and zoom; the old focal point was about the old picture, so it goes.
+      const old = design?.objects.find(object => object.id === objectId)
+      applyStep([
+        { objectId, property: 'assetRef', value: `asset:${id}` },
+        ...(old?.style.fx?.focus ? [{ objectId, property: 'fx' as const, value: { focus: null } }] : []),
+      ], 'Replace photo')
     } catch (error) {
       setNotice({
         tone: 'error',
         text: error instanceof Error ? error.message : 'That picture could not be stored.',
       })
     }
-  }, [applyIntent])
+  }, [applyStep, design])
 
   const handleReorder = useCallback((objectId: string, direction: 'up' | 'down') => {
     if (!design) return

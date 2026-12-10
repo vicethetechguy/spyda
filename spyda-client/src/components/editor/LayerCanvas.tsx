@@ -848,7 +848,10 @@ export default function LayerCanvas({
                 width: Math.max(1, (sample.width / 100) * source.naturalWidth),
                 height: Math.max(1, (sample.height / 100) * source.naturalHeight),
               }
-              : image && object.legacy.resizeCover ? coverCrop(image.naturalWidth,image.naturalHeight,widthPx/heightPx,{zoom:1,x:Number(object.legacy.resizeFocus)||0,y:Number(object.legacy.resizeFocus)||0}) : undefined
+              : image && object.legacy.resizeCover ? coverCrop(image.naturalWidth,image.naturalHeight,widthPx/heightPx,{zoom:1,x:Number(object.legacy.resizeFocus)||0,y:Number(object.legacy.resizeFocus)||0},object.style.fx?.focus)
+              // A photo fills its box like a frame, never stretched: a swapped picture keeps the box, centred on its focal point.
+              : image && object.kind === 'image' ? coverCrop(image.naturalWidth,image.naturalHeight,widthPx/Math.max(1,heightPx),{zoom:1,x:0,y:0},object.style.fx?.focus)
+              : undefined
 
             return (
               <Group
@@ -1049,7 +1052,7 @@ export default function LayerCanvas({
                     )
                   }
                   // A photo in a frame: the picture covers the shape without stretching, cut to its outline.
-                  const cut = coverCrop(source.naturalWidth, source.naturalHeight, widthPx / Math.max(1, heightPx), object.style.fx.mask)
+                  const cut = coverCrop(source.naturalWidth, source.naturalHeight, widthPx / Math.max(1, heightPx), object.style.fx.mask, object.style.fx.focus)
                   const trace = (context: Konva.Context) => traceOutline(context, outline, widthPx, heightPx)
                   return (
                     <Group>

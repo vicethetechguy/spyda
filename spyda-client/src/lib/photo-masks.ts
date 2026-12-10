@@ -33,8 +33,10 @@ export function maskOutline(mask: PhotoMask | null | undefined): Point[] | null 
 /**
  * The part of the picture shown in a box of `boxRatio` (width / height): it
  * covers the box without stretching, `zoom` closer in, slid by `x` and `y`.
+ * With a focal point (fractions of the picture), the crop centres on it
+ * instead, as far as the picture's edges allow.
  */
-export function coverCrop(naturalWidth: number, naturalHeight: number, boxRatio: number, mask: Pick<PhotoMask, 'zoom' | 'x' | 'y'>) {
+export function coverCrop(naturalWidth: number, naturalHeight: number, boxRatio: number, mask: Pick<PhotoMask, 'zoom' | 'x' | 'y'>, focus?: { x: number; y: number } | null) {
   const pictureRatio = naturalWidth / Math.max(1, naturalHeight)
   let width = naturalWidth, height = naturalHeight
   if (pictureRatio > boxRatio) width = naturalHeight * boxRatio
@@ -42,6 +44,15 @@ export function coverCrop(naturalWidth: number, naturalHeight: number, boxRatio:
   width /= mask.zoom
   height /= mask.zoom
   const slackX = naturalWidth - width, slackY = naturalHeight - height
+  if (focus) {
+    const clamp = (value: number, max: number) => Math.min(Math.max(0, value), Math.max(0, max))
+    return {
+      x: clamp(focus.x * naturalWidth - width / 2, slackX),
+      y: clamp(focus.y * naturalHeight - height / 2, slackY),
+      width: Math.max(1, width),
+      height: Math.max(1, height),
+    }
+  }
   return {
     x: (slackX / 2) * (1 + mask.x),
     y: (slackY / 2) * (1 + mask.y),

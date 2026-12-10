@@ -9,7 +9,7 @@ import ImageColorsPanel from './ImageColorsPanel'
 import { TextAlignControls, type HorizontalAlign } from './TextAlignControls'
 import SpydaSelect from '../ui/SpydaSelect'
 import { TEXT_STYLE_PRESETS, presetEdits, type TextStylePreset } from '../../lib/text-effects'
-import { maskShapes, newMask } from '../../lib/photo-masks'
+import { coverCrop, maskShapes, newMask } from '../../lib/photo-masks'
 import type { EnhanceStrength } from '../../lib/image-enhance'
 import type { VectorizeOptions } from '../../lib/vectorize'
 import type { LibraryShape } from '../../lib/shape-library'
@@ -288,6 +288,24 @@ export default function PropertiesPanel({
         </p>
       ) : null}
 
+      {isPicture ? (
+        // Replace photo comes first: the new picture takes this one's place, frame, crop and focal point.
+        <div className="pb-2.5">
+          <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={event => { const file = event.target.files?.[0]; if (file) onReplaceImage(file); event.target.value = '' }} />
+          <button type="button" onClick={() => fileRef.current?.click()} disabled={!can('assetRef')} className="group flex w-full items-center gap-2.5 rounded-xl bg-primary/[0.1] p-1.5 pr-3 text-left ring-1 ring-primary/25 transition-colors hover:bg-primary/[0.16] disabled:opacity-40">
+            <span className="relative h-10 w-10 shrink-0 overflow-hidden rounded-lg bg-black/30 ring-1 ring-white/10">
+              {image ? <img src={image.src} alt="" className="h-full w-full object-cover" /> : null}
+              <span className="absolute inset-0 flex items-center justify-center bg-black/45 opacity-0 transition-opacity group-hover:opacity-100"><ImagePlus className="h-4 w-4 text-white" /></span>
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[12px] font-semibold text-primary">Replace photo</span>
+              <span className="block truncate text-[9.5px] text-muted-foreground">Keeps the frame, crop and position</span>
+            </span>
+            <ImagePlus className="h-4 w-4 shrink-0 text-primary" />
+          </button>
+        </div>
+      ) : null}
+
       {!isBackground ? (
         <Section title="Align to frame">
           <div className="flex gap-1.5">
@@ -485,10 +503,6 @@ export default function PropertiesPanel({
       {isPicture ? (
         <Section title="Picture">
           <div className="space-y-1.5">
-            <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={event => { const file = event.target.files?.[0]; if (file) onReplaceImage(file); event.target.value = '' }} />
-            <button type="button" onClick={() => fileRef.current?.click()} disabled={!can('assetRef')} className="flex h-7 w-full items-center justify-center gap-1.5 rounded-md bg-white/[0.05] text-[11px] font-medium transition-colors hover:bg-white/[0.09] disabled:opacity-40">
-              <ImagePlus className="h-3.5 w-3.5" /> Replace image
-            </button>
             <button type="button" onClick={onRemoveBackground} disabled={!can('assetRef') || Boolean(pictureBusy)} className="flex h-7 w-full items-center justify-center gap-1.5 rounded-md bg-white/[0.05] text-[11px] font-medium transition-colors hover:bg-white/[0.09] disabled:opacity-40">
               {pictureBusy === 'background' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Wand2 className="h-3.5 w-3.5" />}
               {pictureBusy === 'background' ? 'Removing background…' : 'Remove background'}
@@ -501,6 +515,10 @@ export default function PropertiesPanel({
             <p className="text-[10px] leading-4 text-muted-foreground">Magic layers splits this picture, right here, into live text, its subject, its logos and a filled-in background. Undo puts it back.</p>
           </div>
         </Section>
+      ) : null}
+
+      {object.kind === 'image' && image ? (
+        <FocalPointSection object={object} image={image} canvas={canvas} disabled={locked} onIntents={onIntents ?? (intents => intents.forEach(onIntent))} />
       ) : null}
 
       {isPicture && image ? (
@@ -719,7 +737,8 @@ function PhotoFrameSection({ object, image, canvas, disabled, onIntent, onIntent
 }) {
   const mask = object.style.fx?.mask ?? null
   const setMask = (patch: Partial<NonNullable<typeof mask>>) => {
-    if (mask) onIntent({ objectId: object.id, property: 'fx', value: { mask: { ...mask, ...patch } } })
+    // Sliding by hand takes over from the focal point.
+    if (mask) onIntent({ objectId: object.id, property: 'fx', value: { mask: { ...mask, ...patch }, ...('x' in patch || 'y' in patch ? { focus: null } : {}) } })
   }
   const choose = (item: LibraryShape | null) => {
     const box = object.transform.bounds
@@ -870,6 +889,73 @@ function VectorizeSection({ object, busy, disabled, onVectorize }: {
         </div>
         <p className="text-[9px] leading-3 text-muted-foreground">Turns this layer into flat colour shapes, grouped, that stay sharp at any size: recolour, move or resize each one. The original is kept hidden underneath; undo puts it back.</p>
       </div>
+    </Section>
+  )
+}
+
+/**
+ * Focal point: tap the part of the photo that matters (a face, a dish). Every
+ * crop of it, in its frame and in every Smart Resize format, centres there.
+ * The outline shows what the layer's box shows now.
+ */
+function FocalPointSection({ object, image, canvas, disabled, onIntents }: {
+  object: DesignObject
+  image: HTMLImageElement
+  canvas: { width: number; height: number }
+  disabled: boolean
+  onIntents: (intents: DesignEditIntent[], label: string, coalesceKey?: string) => void
+}) {
+  const focus = object.style.fx?.focus ?? null
+  const mask = object.style.fx?.mask ?? null
+  const box = object.transform.bounds ?? { x: 0, y: 0, width: 100, height: 100 }
+  const boxRatio = ((box.width / 100) * canvas.width) / Math.max(1, (box.height / 100) * canvas.height)
+  const w = image.naturalWidth || 1, h = image.naturalHeight || 1
+  const cut = coverCrop(w, h, boxRatio, mask ?? { zoom: 1, x: 0, y: 0 }, focus)
+  const set = (next: { x: number; y: number } | null) => onIntents(
+    [{ objectId: object.id, property: 'fx', value: { focus: next, ...(mask ? { mask: { ...mask, x: 0, y: 0 } } : {}) } }],
+    next ? 'Set focal point' : 'Clear focal point',
+    next ? `focus-${object.id}` : undefined,
+  )
+  const at = (event: React.PointerEvent<HTMLDivElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect()
+    const clamp = (value: number) => Math.round(Math.min(1, Math.max(0, value)) * 1000) / 1000
+    set({ x: clamp((event.clientX - rect.left) / rect.width), y: clamp((event.clientY - rect.top) / rect.height) })
+  }
+  return (
+    <Section title="Focal point" action={focus ? <button type="button" disabled={disabled} onClick={() => set(null)} className="text-[10px] text-muted-foreground hover:text-foreground disabled:opacity-40">Reset</button> : null}>
+      <div className="flex justify-center rounded-lg bg-black/25 p-1.5 ring-1 ring-white/[0.05]">
+        <div
+          role="slider"
+          tabIndex={disabled ? -1 : 0}
+          aria-label="Focal point"
+          aria-valuetext={focus ? `${Math.round(focus.x * 100)}% across, ${Math.round(focus.y * 100)}% down` : 'Centre'}
+          aria-disabled={disabled}
+          className={`relative touch-none select-none overflow-hidden rounded-md ${disabled ? 'opacity-50' : 'cursor-crosshair'}`}
+          style={{ aspectRatio: `${w} / ${h}`, width: w >= h ? '100%' : undefined, height: w < h ? 150 : undefined, maxHeight: 150 }}
+          onPointerDown={event => { if (disabled) return; event.currentTarget.setPointerCapture(event.pointerId); at(event) }}
+          onPointerMove={event => { if (!disabled && event.currentTarget.hasPointerCapture(event.pointerId)) at(event) }}
+          onKeyDown={event => {
+            const step = event.shiftKey ? 0.1 : 0.02
+            const move = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[event.key]
+            if (!move || disabled) return
+            event.preventDefault(); event.stopPropagation()
+            const from = focus ?? { x: 0.5, y: 0.5 }
+            set({ x: Math.min(1, Math.max(0, from.x + move[0])), y: Math.min(1, Math.max(0, from.y + move[1])) })
+          }}
+        >
+          <img src={image.src} alt="" draggable={false} className="pointer-events-none h-full w-full object-fill" />
+          {/* What the layer shows now: the rest is dimmed. */}
+          <span
+            className="pointer-events-none absolute rounded-[3px] ring-1 ring-white/80"
+            style={{ left: `${(cut.x / w) * 100}%`, top: `${(cut.y / h) * 100}%`, width: `${(cut.width / w) * 100}%`, height: `${(cut.height / h) * 100}%`, boxShadow: '0 0 0 999px rgba(0,0,0,0.5)' }}
+          />
+          <span
+            className="pointer-events-none absolute h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-primary/80 shadow-[0_0_0_3px_rgba(0,0,0,0.35)] transition-[left,top] duration-75"
+            style={{ left: `${(focus?.x ?? 0.5) * 100}%`, top: `${(focus?.y ?? 0.5) * 100}%`, opacity: focus ? 1 : 0.55 }}
+          />
+        </div>
+      </div>
+      <p className="mt-1.5 text-[9.5px] leading-3 text-muted-foreground">{focus ? 'This spot stays in view in every frame, crop and resized format.' : 'Tap the face or dish that matters, and it stays in view in every format.'}</p>
     </Section>
   )
 }

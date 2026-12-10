@@ -33,3 +33,16 @@ describe('Photo frames', () => {
     expect(() => parseDesignDocument(moved.document)).not.toThrow()
   })
 })
+
+describe('coverCrop with a focal point', () => {
+  it('centres the crop on the focal point, stopping at the picture edges', () => {
+    // A 2000×1000 picture in a square box: a 1000-wide window slides across.
+    expect(coverCrop(2000, 1000, 1, { zoom: 1, x: 0, y: 0 }, { x: 0.6, y: 0.5 })).toEqual({ x: 700, y: 0, width: 1000, height: 1000 })
+    expect(coverCrop(2000, 1000, 1, { zoom: 1, x: 0, y: 0 }, { x: 0.05, y: 0.5 }).x).toBe(0)
+    expect(coverCrop(2000, 1000, 1, { zoom: 1, x: 0, y: 0 }, { x: 0.99, y: 0.5 }).x).toBe(1000)
+  })
+  it('keeps the point in view when zoomed in', () => {
+    const cut = coverCrop(1000, 1000, 1, { zoom: 4, x: 0, y: 0 }, { x: 0.8, y: 0.2 })
+    expect(cut).toEqual({ x: 675, y: 75, width: 250, height: 250 })
+  })
+})

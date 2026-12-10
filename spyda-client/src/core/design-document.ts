@@ -117,6 +117,15 @@ export const ObjectEffectsSchema = z.object({
     x: z.number().min(-1).max(1),
     y: z.number().min(-1).max(1),
   }).strict().nullable().optional(),
+  /**
+   * A photo's focal point (a face, a dish), as fractions of the picture
+   * (0 to 1). Whatever box or frame the photo fills, in any format, the crop
+   * keeps this point as near the centre as the picture allows.
+   */
+  focus: z.object({
+    x: z.number().min(0).max(1),
+    y: z.number().min(0).max(1),
+  }).strict().nullable().optional(),
   /** A thick outline drawn behind the layer, like a die-cut sticker, in document pixels. */
   sticker: z.object({
     color: z.string(),
