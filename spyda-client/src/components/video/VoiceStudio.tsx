@@ -69,18 +69,55 @@ function useUnlocks() {
   return { owns, unlock, balance, signedIn: Boolean(user) || preview, preview, ownedCount: PAID_VOICES.filter(id => unlocked.has(id)).length }
 }
 
-export default function VoiceStudio({ at, onClose, onAdd, onPlayVideo, onStopVideo }: {
+/**
+ * A live copy of the editor's video picture, so you can watch the video while
+ * you talk. The editor keeps drawing its preview canvas even when its page is
+ * hidden; this redraws it here every frame.
+ */
+function VideoMirror({ source, time, recording }: { source: HTMLCanvasElement | null; time: string; recording: boolean }) {
+  const ref = useRef<HTMLCanvasElement | null>(null)
+  useEffect(() => {
+    let frame = 0
+    const draw = () => {
+      const target = ref.current
+      if (source && target && source.width && source.height) {
+        const scale = Math.min(1, 960 / source.width)
+        const width = Math.round(source.width * scale), height = Math.round(source.height * scale)
+        if (target.width !== width || target.height !== height) { target.width = width; target.height = height }
+        target.getContext('2d')?.drawImage(source, 0, 0, width, height)
+      }
+      frame = requestAnimationFrame(draw)
+    }
+    frame = requestAnimationFrame(draw)
+    return () => cancelAnimationFrame(frame)
+  }, [source])
+  return (
+    <div className={`relative mx-auto flex max-h-[38dvh] w-full items-center justify-center overflow-hidden rounded-2xl bg-black ring-1 ${recording ? 'ring-red-500/60' : 'ring-white/[0.08]'}`} style={source ? { aspectRatio: `${source.width} / ${source.height}` } : undefined}>
+      <canvas ref={ref} className="block h-full max-h-[38dvh] w-full object-contain" aria-label="Your video" />
+      <span className="absolute bottom-2 right-2 rounded-md bg-black/70 px-1.5 py-0.5 font-mono text-[10px] text-white/90">{time}</span>
+    </div>
+  )
+}
+
+export default function VoiceStudio({ at, onClose, onAdd, onPlayVideo, onStopVideo, onSeekVideo, videoSource, hasVideo = false }: {
   /** Where the take goes on the Voice track, in seconds. */
   at: number
   onClose: () => void
   onAdd: (file: File, at: number) => Promise<void> | void
   onPlayVideo?: () => void
   onStopVideo?: () => void
+  /** Moves the editor's playhead (the video starts from `at` when you record). */
+  onSeekVideo?: (time: number) => void
+  /** The editor's preview canvas, shown live while you record. */
+  videoSource?: HTMLCanvasElement | null
+  /** Whether the edit has any clips to watch. */
+  hasVideo?: boolean
 }) {
   const [phase, setPhase] = useState<Phase>({ step: 'ready' })
   const [error, setError] = useState<string | null>(null)
   const [countIn, setCountIn] = useState(true)
-  const [playAlong, setPlayAlong] = useState(false)
+  const [playAlong, setPlayAlong] = useState(hasVideo)
+  const [withVideo, setWithVideo] = useState(hasVideo)
   const [elapsed, setElapsed] = useState(0)
   const [voiceId, setVoiceId] = useState<string>(FREE_VOICES[0])
   const [rendering, setRendering] = useState<string | null>(null)
@@ -101,10 +138,12 @@ export default function VoiceStudio({ at, onClose, onAdd, onPlayVideo, onStopVid
   const player = useRef<{ ctx: AudioContext; source: AudioBufferSourceNode } | null>(null)
 
   const voice = VOICE_STYLES.find(item => item.id === voiceId)!
+  const videoPlaying = useRef(false)
   const stopPlayback = useCallback(() => {
     if (player.current) { try { player.current.source.stop() } catch { /* already stopped */ } void player.current.ctx.close(); player.current = null }
+    if (videoPlaying.current) { videoPlaying.current = false; onStopVideo?.() }
     setPlaying(false)
-  }, [])
+  }, [onStopVideo])
 
   const release = useCallback(() => {
     stream.current?.getTracks().forEach(track => track.stop())
@@ -176,7 +215,7 @@ export default function VoiceStudio({ at, onClose, onAdd, onPlayVideo, onStopVid
     next.start(250)
     startedAt.current = performance.now()
     setElapsed(0)
-    if (playAlong) onPlayVideo?.()
+    if (playAlong) { onSeekVideo?.(at); onPlayVideo?.() }
     setPhase({ step: 'recording' })
   }
 
@@ -242,6 +281,7 @@ export default function VoiceStudio({ at, onClose, onAdd, onPlayVideo, onStopVid
       source.buffer = buffer
       source.connect(ctx.destination)
       source.onended = () => { if (player.current?.source === source) stopPlayback() }
+      if (withVideo && hasVideo && owns(style)) { onSeekVideo?.(at); onPlayVideo?.(); videoPlaying.current = true }
       source.start()
       player.current = { ctx, source }
       setPlaying(true)
@@ -300,9 +340,10 @@ export default function VoiceStudio({ at, onClose, onAdd, onPlayVideo, onStopVid
       {error ? <p role="alert" className="mb-3 rounded-xl border border-red-400/30 bg-red-500/10 px-3 py-2 text-[12px] text-red-100">{error}</p> : null}
 
       {phase.step !== 'review' ? (
-        <div className="flex flex-col items-center gap-5 py-4">
+        <div className="flex flex-col items-center gap-4 py-2">
+          {hasVideo && videoSource ? <VideoMirror source={videoSource} recording={phase.step === 'recording'} time={phase.step === 'recording' && playAlong ? formatTime(at + elapsed) : formatTime(at)} /> : null}
           <div className={`relative w-full overflow-hidden rounded-2xl bg-black/40 ring-1 ${phase.step === 'recording' ? 'ring-primary/40' : 'ring-white/[0.06]'}`}>
-            <canvas ref={canvas} width={640} height={120} className="block h-[120px] w-full" />
+            <canvas ref={canvas} width={640} height={hasVideo && videoSource ? 64 : 120} className={`block w-full ${hasVideo && videoSource ? 'h-16' : 'h-[120px]'}`} />
             {phase.step === 'ready' ? <p className="absolute inset-0 flex items-center justify-center text-[12px] text-muted-foreground">Your voice will show here</p> : null}
             {phase.step === 'countdown' ? <p key={phase.left} className="rail-tool--pop absolute inset-0 flex items-center justify-center font-heading text-[44px] font-bold text-primary">{phase.left}</p> : null}
             {phase.step === 'recording' ? (
@@ -327,13 +368,15 @@ export default function VoiceStudio({ at, onClose, onAdd, onPlayVideo, onStopVid
           {phase.step === 'ready' ? (
             <div className="flex flex-wrap justify-center gap-2">
               <button type="button" aria-pressed={countIn} onClick={() => setCountIn(on => !on)} className={ui.chip}>3-second count-in</button>
-              {onPlayVideo ? <button type="button" aria-pressed={playAlong} onClick={() => setPlayAlong(on => !on)} title="Play the video while you talk. Use headphones so the mic does not pick it up." className={ui.chip}>Play the video while I record</button> : null}
+              {onPlayVideo && hasVideo ? <button type="button" aria-pressed={playAlong} onClick={() => setPlayAlong(on => !on)} title="The video plays from the playhead while you talk. Use headphones so the mic does not pick up its sound." className={ui.chip}>Play the video while I record</button> : null}
             </div>
           ) : null}
+          {hasVideo && playAlong && phase.step === 'ready' ? <p className="text-[11px] text-muted-foreground">Tip: wear headphones, so the mic only hears you.</p> : null}
           <p className="max-w-sm text-center text-[11px] leading-5 text-muted-foreground">Tap the mic and talk. Stop when you are done, then choose how your voice should sound: professional, on air, cinematic or playful.</p>
         </div>
       ) : (
         <div className="space-y-4">
+          {hasVideo && videoSource && withVideo ? <VideoMirror source={videoSource} recording={false} time={formatTime(at)} /> : null}
           <div className="flex items-center gap-3 rounded-2xl bg-white/[0.03] p-3 ring-1 ring-white/[0.06]">
             <button type="button" onClick={() => (playing ? stopPlayback() : void listen(voice))} aria-label={playing ? 'Pause' : `Play ${voice.name}`} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
               {rendering === voice.id ? <Loader2 className="h-4 w-4 animate-spin" /> : playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4 translate-x-[1px]" />}
@@ -342,6 +385,7 @@ export default function VoiceStudio({ at, onClose, onAdd, onPlayVideo, onStopVid
               <p className="truncate text-[13px] font-semibold">{voice.name} {!owns(voice) ? <span className="ml-1 text-[11px] font-normal text-muted-foreground">· taster, first {PREVIEW_LOCKED_SECONDS} s</span> : null}</p>
               <p className="truncate text-[11px] text-muted-foreground">{voice.blurb} · take {formatTime(take!.duration)}</p>
             </div>
+            {hasVideo ? <button type="button" aria-pressed={withVideo} onClick={() => { stopPlayback(); setWithVideo(on => !on) }} title="Play the video with the voice, to check the timing" className={`${ui.chip} shrink-0`}>With video</button> : null}
           </div>
 
           {confirm ? (

@@ -481,7 +481,8 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
   const [exporting, setExporting] = useState<number | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [importing, setImporting] = useState(false)
-  const [recordingVoice, setRecordingVoice] = useState(false)
+  /** Where a voice-over being recorded goes, fixed when the recorder opens (the playhead moves while the video plays along). */
+  const [recordingVoice, setRecordingVoice] = useState<number | null>(null)
   const [dropping, setDropping] = useState(false)
   const [dropMarker, setDropMarker] = useState<{ track: LaneId; x: number } | null>(null)
   const [quality, setQuality] = useState<(typeof QUALITIES)[number]['value']>(() => QUALITIES.find(item => item.value === initial.quality)?.value ?? 'high')
@@ -1940,16 +1941,19 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
           onUpdate={(id, patch, key) => updateAudio(id, patch, key)}
           onRemove={id => { musicElements.current.get(id)?.pause(); change(current => ({ ...current, audio: current.audio.filter(item => item.id !== id) })) }}
           onImport={() => fileRef.current?.click()}
-          onRecord={() => { stop(); setRecordingVoice(true) }}
+          onRecord={() => { stop(); setRecordingVoice(timeRef.current) }}
         />
       ) : null}
-      {recordingVoice ? (
+      {recordingVoice != null ? (
         <VoiceStudio
-          at={time}
-          onClose={() => setRecordingVoice(false)}
+          at={recordingVoice}
+          onClose={() => setRecordingVoice(null)}
           onAdd={async (file, at) => { await importFiles([file], { at, lane: 'voice' }); setNotice(`Added ${file.name.replace(/\.wav$/, '')} to the Voice track.`) }}
           onPlayVideo={play}
           onStopVideo={stop}
+          onSeekVideo={seek}
+          videoSource={outputRef.current}
+          hasVideo={project.clips.length + (project.overlays?.length ?? 0) > 0}
         />
       ) : null}
       {page === 'export' ? (
@@ -2324,7 +2328,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
               <button type="button" onClick={split} disabled={!placed.length && !project.audio.length} title="Split the selected clip or music at the playhead (S)" aria-label="Split at playhead" className={toolButton}><ScissorsGlyph /><span className="transport-label">Split</span></button>
               <button type="button" onClick={() => addTitle()} title="Add a title at the playhead" aria-label="Add a title" className={toolButton}><Type className="h-3.5 w-3.5 shrink-0" /><span className="transport-label">Title</span></button>
               <button type="button" onClick={() => fileRef.current?.click()} title="Import media" aria-label="Import media" className={toolButton}><Plus className="h-3.5 w-3.5 shrink-0" /><span className="transport-label">Media</span></button>
-              <button type="button" onClick={() => { stop(); setRecordingVoice(true) }} title="Record a voice-over at the playhead" aria-label="Record a voice-over" className={toolButton}><Mic className="h-3.5 w-3.5 shrink-0" /><span className="transport-label">Voice</span></button>
+              <button type="button" onClick={() => { stop(); setRecordingVoice(timeRef.current) }} title="Record a voice-over at the playhead" aria-label="Record a voice-over" className={toolButton}><Mic className="h-3.5 w-3.5 shrink-0" /><span className="transport-label">Voice</span></button>
               <button type="button" onClick={saveFrame} disabled={!placed.length} title="Save this frame as a PNG" aria-label="Save this frame as a PNG" className={`${toolButton} hidden lg:inline-flex`}><ImagePlus className="h-3.5 w-3.5 shrink-0" /><span className="transport-label">Save frame</span></button>
               <button type="button" onClick={addMarker} title="Add a marker at the playhead (M)" aria-label="Add a marker" className={toolButton}><span className="inline-block h-3 w-2.5 bg-current" style={{ clipPath: 'polygon(0 0, 100% 0, 100% 70%, 50% 100%, 0 70%)' }} /><span className="transport-label">Marker</span></button>
               {page === 'cut' ? (
