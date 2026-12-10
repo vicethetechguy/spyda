@@ -129,6 +129,19 @@ const PAGE_ORDER: EditorPage[] = ['design', 'text', 'colour', 'media', 'animate'
 type Delivery = { format: 'png' | 'jpeg'; scale: number; name: string }
 type LayerFilter = 'all' | 'text' | 'pictures' | 'logos' | 'shapes'
 
+/** Each page icon's small gesture on hover, like the tool rail's: the pen tilts, the clock winds back… */
+const PAGE_HOVER: Record<EditorPage, string> = {
+  design: 'group-hover:-rotate-[14deg] group-hover:-translate-y-0.5 group-hover:scale-110',
+  text: 'group-hover:scale-y-110 group-hover:scale-x-95 group-hover:-translate-y-0.5',
+  colour: 'group-hover:rotate-[18deg] group-hover:scale-110',
+  media: 'group-hover:-translate-y-0.5 group-hover:scale-110',
+  animate: 'group-hover:translate-x-0.5 group-hover:scale-[1.18]',
+  ai: 'group-hover:rotate-[20deg] group-hover:scale-[1.2]',
+  deliver: 'group-hover:translate-y-[3px]',
+  history: 'group-hover:-rotate-[50deg]',
+  brand: 'group-hover:-translate-y-0.5 group-hover:-rotate-6 group-hover:scale-110',
+}
+
 const FILTERS: { id: LayerFilter; label: string }[] = [
   { id: 'all', label: 'All layers' },
   { id: 'text', label: 'Text' },
@@ -2291,13 +2304,15 @@ export default function Editor() {
               aria-selected={page === item.id}
               onClick={() => setPage(item.id)}
               title={`${item.label} (Shift+${index + 1})`}
-              className={`flex h-7 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-[11px] transition-colors ${
+              className={`group flex h-7 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-[11px] transition-colors ${
                 page === item.id
                   ? item.id === 'ai' ? 'bg-primary font-semibold text-primary-foreground' : 'bg-white/[0.1] font-semibold text-foreground'
                   : 'text-muted-foreground hover:text-foreground'
               }`}
             >
-              <item.icon className={`h-3.5 w-3.5 ${page === item.id && item.id !== 'ai' ? 'text-primary' : ''}`} />
+              <span key={page === item.id ? 'on' : 'off'} className={`rail-tool grid place-items-center transition-transform duration-300 ease-[cubic-bezier(.34,1.56,.64,1)] group-active:scale-[0.82] group-active:duration-100 ${PAGE_HOVER[item.id]} ${page === item.id ? 'rail-tool--pop' : ''}`}>
+                <item.icon className={`h-3.5 w-3.5 ${page === item.id && item.id !== 'ai' ? 'text-primary' : ''}`} />
+              </span>
               {item.label}
             </button>
           ))}

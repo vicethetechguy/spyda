@@ -211,11 +211,10 @@ function ToolRail({ onSelectTool, onAdd, onPen, penActive, onAssist, assistActiv
               {expanded ? (
                 <>
                   <span className={`truncate text-[12px] ${item.active ? 'font-semibold' : 'font-medium'}`}>{item.label}</span>
-                  {item.key ? <span className="ml-auto font-mono text-[9.5px] text-white/35">{item.key}</span> : null}
                 </>
               ) : (
                 <span className="pointer-events-none absolute left-full top-1/2 z-50 ml-3 hidden -translate-y-1/2 whitespace-nowrap rounded-md border border-white/10 bg-[#1b1c1f] px-2 py-1 text-[11px] text-foreground shadow-lg group-hover:block">
-                  {item.label} {item.key ? <span className="ml-1 font-mono text-[10px] text-muted-foreground">{item.key}</span> : null}
+                  {item.label}
                 </span>
               )}
             </button>
