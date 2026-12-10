@@ -163,7 +163,7 @@ function ToolRail({ onSelectTool, onAdd, onPen, penActive, onAssist, assistActiv
       }
       return index === 1 || index === 6 ? ['gap', item] : item
     }).flat(),
-    ...(onShapes ? [{ id: 'shapes', label: 'Shapes', key: 'S', icon: Shapes, active: shapesActive, run: onShapes } as Item] : []),
+    ...(onShapes ? [{ id: 'shapes', label: 'Elements', key: 'S', icon: Shapes, active: shapesActive, run: onShapes } as Item] : []),
     'gap',
     { id: 'ai', label: 'Spyda AI', icon: Sparkles, active: assistActive, run: onAssist, accent: true },
   ]

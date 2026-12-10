@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { X } from '../ui/icons'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Search, X } from '../ui/icons'
 import {
-  FLYER_ELEMENTS, SHAPES, SHAPE_CATEGORIES, findShape, searchShapes, shapePreviewPoints,
+  FLYER_ELEMENTS, SHAPES, findShape, shapePreviewPoints,
   type FlyerElement, type LibraryShape,
 } from '../../lib/shape-library'
 import { maskShapes } from '../../lib/photo-masks'
+import { ELEMENT_ICONS, type ElementIcon } from '../../lib/element-icons.generated'
+import { PHOTO_GRIDS, type PhotoGrid } from '../../lib/photo-grids'
 
 const RECENT_KEY = 'spyda.recentShapes'
 
@@ -69,18 +71,114 @@ type ShapesPanelProps = {
   onInsertElement: (element: FlyerElement) => void
   /** A photo frame: choose a picture, which goes in cut to this shape. */
   onPhotoFrame?: (item: LibraryShape) => void
+  onInsertIcon?: (icon: ElementIcon, color: string) => void
+  onInsertGrid?: (grid: PhotoGrid) => void
   onClose: () => void
 }
 
-/** The shape library: every shape by group, a search, recent picks, and ready-made flyer pieces. */
-export default function ShapesPanel({ onInsert, onInsertElement, onPhotoFrame, onClose }: ShapesPanelProps) {
+type Kind = 'shapes' | 'icons' | 'badges' | 'dividers' | 'frames' | 'grids' | 'flyer'
+type Entry = { key: string; kind: Kind; name: string; search: string; wide?: boolean; glyph: ReactNode; insert: () => void }
+
+const KINDS: Array<{ id: Kind; label: string }> = [
+  { id: 'shapes', label: 'Shapes' },
+  { id: 'icons', label: 'Icons' },
+  { id: 'badges', label: 'Badges' },
+  { id: 'dividers', label: 'Dividers' },
+  { id: 'frames', label: 'Photo frames' },
+  { id: 'grids', label: 'Grids' },
+  { id: 'flyer', label: 'Flyer pieces' },
+]
+const ICON_COLOURS = [['#0b1210', 'Dark'], ['#ffffff', 'White'], ['#7cf08a', 'Green'], ['#f5b942', 'Gold'], ['#ef4444', 'Red']] as const
+const FAVOURITES_KEY = 'spyda.favouriteElements'
+
+function readFavourites(): string[] {
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(FAVOURITES_KEY) || '[]')
+    return Array.isArray(parsed) ? parsed.filter((key): key is string => typeof key === 'string').slice(0, 200) : []
+  } catch {
+    return []
+  }
+}
+
+/** A five-point star, outlined or filled, for favourites. */
+function Star({ className, fill }: { className?: string; fill: string }) {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className={className}>
+      <path d="M12 2.8l2.8 5.7 6.3.9-4.55 4.43 1.07 6.27L12 17.15 6.38 20.1l1.07-6.27L2.9 9.4l6.3-.9z" fill={fill} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+function FrameGlyph({ item }: { item: LibraryShape }) {
+  return (
+    <svg viewBox="0 0 100 100" aria-hidden="true" className="h-full w-full">
+      <defs>
+        <linearGradient id={`frame-${item.id}`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#9dfab0" /><stop offset="0.55" stopColor="#38bdf8" /><stop offset="1" stopColor="#7c5cff" />
+        </linearGradient>
+      </defs>
+      <g transform={`translate(${50 - 44 * Math.min(1, item.aspect)} ${50 - 44 / Math.max(1, item.aspect)}) scale(${0.88 * Math.min(1, item.aspect)} ${0.88 / Math.max(1, item.aspect)})`}>
+        <polygon points={item.points.map(([x, y]) => `${x * 100},${y * 100}`).join(' ')} fill={`url(#frame-${item.id})`} />
+      </g>
+      <g fill="#ffffff" opacity="0.85"><circle cx="38" cy="40" r="5" /><path d="M24 70 40 52l10 10 9-8 17 16Z" /></g>
+    </svg>
+  )
+}
+
+/** A divider drawn at its real, thin proportions across the tile. */
+function DividerGlyph({ item }: { item: LibraryShape }) {
+  const band = Math.max(3, Math.min(14, 120 / item.aspect))
+  const points = item.points.map(([x, y]) => `${4 + x * 92},${20 - band / 2 + y * band}`).join(' ')
+  return (
+    <svg viewBox="0 0 100 40" aria-hidden="true" className="h-full w-full">
+      {item.open || item.native === 'line'
+        ? <polyline points={item.native === 'line' ? '4,20 96,20' : points} fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+        : <polygon points={points} fill="currentColor" />}
+    </svg>
+  )
+}
+
+function GridGlyph({ grid }: { grid: PhotoGrid }) {
+  const w = grid.aspect >= 1 ? 88 : 88 * grid.aspect, h = grid.aspect >= 1 ? 88 / grid.aspect : 88
+  const x0 = (100 - w) / 2, y0 = (100 - h) / 2
+  return (
+    <svg viewBox="0 0 100 100" aria-hidden="true" className="h-full w-full">
+      {grid.cells.map(([x, y, cw, ch], i) => (
+        <rect key={i} x={x0 + x * w + 1.5} y={y0 + y * h + 1.5} width={Math.max(1, cw * w - 3)} height={Math.max(1, ch * h - 3)} rx="3" fill="currentColor" opacity={0.35 + ((i * 37) % 50) / 100} />
+      ))}
+    </svg>
+  )
+}
+
+/**
+ * Elements: shapes, icons, badges, dividers, photo frames, photo grids and
+ * ready-made flyer pieces in one searchable library. Star anything to keep
+ * it under Favourites.
+ */
+export default function ShapesPanel({ onInsert, onInsertElement, onPhotoFrame, onInsertIcon, onInsertGrid, onClose }: ShapesPanelProps) {
   const [query, setQuery] = useState('')
-  const [tab, setTab] = useState<'shapes' | 'elements' | 'frames'>('shapes')
+  const [kind, setKind] = useState<Kind | 'all' | 'favourites'>('all')
+  const [favourites, setFavourites] = useState<string[]>(() => (typeof window === 'undefined' ? [] : readFavourites()))
   const [recent, setRecent] = useState<string[]>(() => (typeof window === 'undefined' ? [] : readRecent()))
+  const [iconColour, setIconColour] = useState<string>(ICON_COLOURS[0][0])
   const panelRef = useRef<HTMLDivElement | null>(null)
   const searchRef = useRef<HTMLInputElement | null>(null)
 
-  useEffect(() => { searchRef.current?.focus() }, [])
+  useEffect(() => { if (window.matchMedia('(hover: hover)').matches) searchRef.current?.focus() }, [])
+  // On desktop the library opens just right of the tool rail, however wide the rail is.
+  const [left, setLeft] = useState<number | null>(null)
+  useEffect(() => {
+    const rail = document.querySelector('[data-shapes-toggle]')?.closest('nav')
+    const update = () => {
+      const box = rail?.getBoundingClientRect()
+      setLeft(window.innerWidth >= 1024 && box && box.width > 0 ? Math.round(box.right + 8) : null)
+    }
+    update()
+    const observer = rail ? new ResizeObserver(update) : null
+    if (rail) observer?.observe(rail)
+    window.addEventListener('resize', update)
+    return () => { observer?.disconnect(); window.removeEventListener('resize', update) }
+  }, [])
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
     const onDown = (event: PointerEvent) => {
@@ -92,144 +190,173 @@ export default function ShapesPanel({ onInsert, onInsertElement, onPhotoFrame, o
     return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('pointerdown', onDown, true) }
   }, [onClose])
 
-  const results = useMemo(() => searchShapes(query), [query])
-  const pick = (item: LibraryShape) => {
+  const pickShape = (item: LibraryShape) => {
     const next = [item.id, ...recent.filter(id => id !== item.id)].slice(0, 8)
     setRecent(next)
     try { window.localStorage.setItem(RECENT_KEY, JSON.stringify(next)) } catch { /* a full store just forgets recents */ }
     onInsert(item)
   }
+  const toggleFavourite = (key: string) => setFavourites(current => {
+    const next = current.includes(key) ? current.filter(item => item !== key) : [key, ...current]
+    try { window.localStorage.setItem(FAVOURITES_KEY, JSON.stringify(next)) } catch { /* favourites are a convenience */ }
+    return next
+  })
 
-  const grid = (items: LibraryShape[]) => (
-    <div className="grid grid-cols-5 gap-1">
-      {items.map(item => (
+  const entries = useMemo<Entry[]>(() => {
+    const shapeEntry = (item: LibraryShape, as: Kind): Entry => ({
+      key: `shape:${item.id}`, kind: as, name: item.name, search: `${item.name} ${item.keywords ?? ''} ${item.category}`, wide: item.aspect >= 4,
+      glyph: as === 'dividers' || item.category === 'lines' ? <DividerGlyph item={item} /> : <ShapeGlyph item={item} className="h-full w-full" />, insert: () => pickShape(item),
+    })
+    return [
+      ...SHAPES.filter(item => !['badges', 'dividers', 'frames'].includes(item.category)).map(item => shapeEntry(item, 'shapes')),
+      ...(onInsertIcon ? ELEMENT_ICONS.map((icon): Entry => ({
+        key: `icon:${icon.id}`, kind: 'icons', name: icon.name, search: `${icon.name} ${icon.tags} icon`,
+        glyph: <svg viewBox="0 0 24 24" aria-hidden="true" className="h-full w-full" dangerouslySetInnerHTML={{ __html: icon.svg }} />,
+        insert: () => onInsertIcon(icon, iconColour),
+      })) : []),
+      ...SHAPES.filter(item => item.category === 'badges').map(item => shapeEntry(item, 'badges')),
+      ...SHAPES.filter(item => item.category === 'dividers' || item.category === 'frames').map(item => shapeEntry(item, item.category === 'frames' ? 'shapes' : 'dividers')),
+      ...(onPhotoFrame ? maskShapes().map((item): Entry => ({
+        key: `frame:${item.id}`, kind: 'frames', name: `${item.name} frame`, search: `${item.name} photo frame picture mask ${item.keywords ?? ''}`,
+        glyph: <FrameGlyph item={item} />, insert: () => onPhotoFrame(item),
+      })) : []),
+      ...(onInsertGrid ? PHOTO_GRIDS.map((grid): Entry => ({
+        key: `grid:${grid.id}`, kind: 'grids', name: grid.name, search: `${grid.name} ${grid.keywords} grid photo layout collage`,
+        glyph: <GridGlyph grid={grid} />, insert: () => onInsertGrid(grid),
+      })) : []),
+      ...FLYER_ELEMENTS.map((element): Entry => ({
+        key: `flyer:${element.id}`, kind: 'flyer', name: element.name, search: `${element.name} ${element.text} badge sticker label flyer`, wide: true,
+        glyph: <ElementGlyph element={element} />, insert: () => onInsertElement(element),
+      })),
+    ]
+    // pickShape reads `recent`; rebuilding on it keeps recents in order.
+  }, [onInsertIcon, onPhotoFrame, onInsertGrid, onInsertElement, iconColour, recent]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const matching = words.length ? entries.filter(entry => words.every(word => entry.search.toLowerCase().includes(word))) : entries
+  const byKey = new Map(entries.map(entry => [entry.key, entry]))
+  const favouriteEntries = favourites.map(key => byKey.get(key)).filter((entry): entry is Entry => Boolean(entry))
+  const recentEntries = recent.map(id => byKey.get(`shape:${id}`)).filter((entry): entry is Entry => Boolean(entry))
+  const kinds = KINDS.filter(item => entries.some(entry => entry.kind === item.id))
+  const showIcons = kind === 'icons' || (kind === 'all' && (words.length ? matching.some(entry => entry.kind === 'icons') : false))
+
+  const tile = (entry: Entry) => {
+    const starred = favourites.includes(entry.key)
+    return (
+      <div key={entry.key} className={`group relative ${entry.wide ? 'col-span-2' : ''}`}>
         <button
-          key={item.id}
           type="button"
-          onClick={() => pick(item)}
-          title={item.name}
-          aria-label={`Add ${item.name}`}
-          className="group grid aspect-square place-items-center rounded-lg bg-white/[0.03] p-2 text-[#9dfab0] transition-colors hover:bg-primary/15 hover:text-primary focus-visible:outline focus-visible:outline-1 focus-visible:outline-primary"
+          onClick={entry.insert}
+          title={entry.name}
+          aria-label={`Add ${entry.name}`}
+          className={`grid w-full place-items-center rounded-xl bg-white/[0.03] p-2 ring-1 ring-white/[0.04] transition-colors hover:bg-primary/[0.12] hover:ring-primary/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${entry.wide ? 'aspect-[2/1]' : 'aspect-square'} ${entry.kind === 'icons' ? 'p-3 text-foreground/90 hover:text-primary' : 'text-[#9dfab0] hover:text-primary'}`}
         >
-          <ShapeGlyph item={item} className="h-full w-full transition-transform group-hover:scale-110" />
+          <span className="block h-full w-full transition-transform duration-200 group-hover:scale-110">{entry.glyph}</span>
         </button>
-      ))}
+        <button
+          type="button"
+          onClick={() => toggleFavourite(entry.key)}
+          aria-pressed={starred}
+          aria-label={starred ? `Remove ${entry.name} from favourites` : `Add ${entry.name} to favourites`}
+          title={starred ? 'Remove from favourites' : 'Add to favourites'}
+          className={`absolute right-0.5 top-0.5 grid h-5 w-5 place-items-center rounded-full transition-opacity focus-visible:opacity-100 [@media(hover:none)]:opacity-100 ${starred ? 'text-amber-300 opacity-100' : 'bg-black/40 text-white/80 opacity-0 hover:text-amber-200 group-hover:opacity-100'}`}
+        >
+          <Star className="h-3 w-3" fill={starred ? 'currentColor' : 'none'} />
+        </button>
+      </div>
+    )
+  }
+  const grid = (items: Entry[]) => <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-5">{items.map(tile)}</div>
+  const heading = (label: string, more?: () => void, count?: number) => (
+    <div className="mb-1.5 flex items-center justify-between px-0.5">
+      <h3 className="text-[9.5px] font-semibold uppercase tracking-[0.14em] text-muted-foreground/80">{label}</h3>
+      {more ? <button type="button" onClick={more} className="text-[10.5px] text-primary hover:underline">See all{count ? ` ${count}` : ''}</button> : null}
     </div>
   )
+  const chip = (id: Kind | 'all' | 'favourites', label: ReactNode) => (
+    <button key={id} type="button" role="tab" aria-selected={kind === id} aria-pressed={kind === id} onClick={() => setKind(id)}
+      className="flex h-7 shrink-0 items-center gap-1 rounded-full px-3 text-[11px] font-medium text-muted-foreground ring-1 ring-white/[0.08] transition-colors hover:text-foreground aria-pressed:bg-primary/[0.15] aria-pressed:text-primary aria-pressed:ring-primary/30">
+      {label}
+    </button>
+  )
+
+  let content: ReactNode
+  if (kind === 'favourites') {
+    const items = favouriteEntries.filter(entry => matching.includes(entry))
+    content = items.length ? grid(items) : (
+      <p className="px-4 py-10 text-center text-[11.5px] leading-5 text-muted-foreground">{favourites.length ? 'No favourites match that search.' : 'Tap the star on any element to keep it here.'}</p>
+    )
+  } else if (kind !== 'all') {
+    const items = matching.filter(entry => entry.kind === kind)
+    content = items.length ? (
+      <>
+        {kind === 'frames' ? <p className="mb-2 px-0.5 text-[11px] leading-relaxed text-muted-foreground">Pick a frame, then a photo: it goes in cut to the shape.</p> : null}
+        {kind === 'grids' ? <p className="mb-2 px-0.5 text-[11px] leading-relaxed text-muted-foreground">Adds a grid of placeholders. Select a cell, then Fill this shape with a photo.</p> : null}
+        {grid(items)}
+      </>
+    ) : <p className="px-4 py-10 text-center text-[11.5px] text-muted-foreground">Nothing matches “{query}”.</p>
+  } else if (words.length) {
+    content = matching.length ? kinds.map(item => {
+      const items = matching.filter(entry => entry.kind === item.id)
+      return items.length ? <section key={item.id}>{heading(item.label)}{grid(items)}</section> : null
+    }) : <p className="px-4 py-10 text-center text-[11.5px] text-muted-foreground">Nothing matches “{query}”. Try star, phone, frame or divider.</p>
+  } else {
+    content = (
+      <>
+        {favouriteEntries.length ? <section>{heading('Favourites', () => setKind('favourites'), favouriteEntries.length)}{grid(favouriteEntries.slice(0, 10))}</section> : null}
+        {recentEntries.length ? <section>{heading('Recently used')}{grid(recentEntries.slice(0, 5))}</section> : null}
+        {kinds.map(item => {
+          const items = entries.filter(entry => entry.kind === item.id)
+          return <section key={item.id}>{heading(item.label, () => setKind(item.id), items.length)}{grid(items.slice(0, item.id === 'flyer' ? 4 : 10))}</section>
+        })}
+      </>
+    )
+  }
 
   return (
     <div
       ref={panelRef}
       role="dialog"
-      aria-label="Shapes"
+      aria-label="Elements"
+      style={left !== null ? { left } : undefined}
       onKeyDown={event => { event.stopPropagation(); if (event.key === 'Escape') onClose() }}
-      className="fixed inset-x-2 bottom-16 z-40 flex max-h-[62vh] flex-col overflow-hidden rounded-2xl border border-white/[0.1] bg-[#141517]/[0.97] shadow-[0_24px_70px_rgba(0,0,0,0.6)] backdrop-blur-xl lg:inset-x-auto lg:bottom-auto lg:left-14 lg:top-[92px] lg:max-h-[calc(100vh-120px)] lg:w-[330px]"
+      className="fixed inset-x-2 bottom-16 z-40 flex max-h-[70dvh] flex-col overflow-hidden rounded-[20px] bg-[#0f1012]/[0.97] shadow-[0_24px_70px_rgba(0,0,0,0.6)] ring-1 ring-white/[0.08] backdrop-blur-xl lg:inset-x-auto lg:bottom-auto lg:left-14 lg:top-[92px] lg:max-h-[calc(100vh-120px)] lg:w-[360px]"
     >
-      <div className="flex items-center gap-2 border-b border-white/[0.06] p-2">
-        <div className="flex rounded-lg bg-white/[0.04] p-0.5 text-[11px] font-medium" role="tablist">
-          {(onPhotoFrame ? ['shapes', 'elements', 'frames'] as const : ['shapes', 'elements'] as const).map(id => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={tab === id}
-              onClick={() => setTab(id)}
-              className={`rounded-md px-2.5 py-1 transition-colors ${tab === id ? 'bg-white/[0.1] text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
-            >
-              {id === 'shapes' ? `Shapes · ${SHAPES.length}` : id === 'elements' ? 'Flyer elements' : 'Photo frames'}
-            </button>
-          ))}
+      <div className="space-y-2.5 border-b border-white/[0.06] p-3 pb-2.5">
+        <div className="flex items-center gap-2">
+          <h2 className="font-heading text-[14px] font-semibold">Elements</h2>
+          <span className="text-[10.5px] text-muted-foreground">{entries.length} items</span>
+          <button type="button" onClick={onClose} aria-label="Close elements" className="ml-auto grid h-7 w-7 place-items-center rounded-full bg-white/[0.05] text-muted-foreground hover:bg-white/[0.1] hover:text-foreground">
+            <X className="h-3.5 w-3.5" />
+          </button>
         </div>
-        <button type="button" onClick={onClose} aria-label="Close shapes" className="ml-auto grid h-7 w-7 place-items-center rounded-md text-muted-foreground hover:bg-white/[0.06] hover:text-foreground">
-          <X className="h-3.5 w-3.5" />
-        </button>
+        <label className="relative block">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+          <input
+            ref={searchRef}
+            value={query}
+            onChange={event => setQuery(event.target.value)}
+            placeholder="Search icons, badges, frames, dividers…"
+            aria-label="Search elements"
+            className="h-9 w-full rounded-full bg-white/[0.05] pl-8 pr-3 text-[12px] outline-none ring-1 ring-white/[0.07] placeholder:text-muted-foreground/70 focus:ring-primary/50"
+          />
+        </label>
+        <div role="tablist" aria-label="Element types" className="-mx-3 flex gap-1.5 overflow-x-auto px-3 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {chip('all', 'All')}
+          {chip('favourites', <><Star className="h-3 w-3" fill={favourites.length ? 'currentColor' : 'none'} />Favourites</>)}
+          {kinds.map(item => chip(item.id, item.label))}
+        </div>
+        {showIcons && onInsertIcon ? (
+          <div className="flex items-center gap-1.5">
+            <span className="text-[10.5px] text-muted-foreground">Icon colour</span>
+            {ICON_COLOURS.map(([value, label]) => (
+              <button key={value} type="button" onClick={() => setIconColour(value)} aria-pressed={iconColour === value} aria-label={`${label} icons`} title={label}
+                className="h-5 w-5 rounded-full ring-1 ring-white/25 transition-transform hover:scale-110 aria-pressed:ring-2 aria-pressed:ring-primary aria-pressed:ring-offset-2 aria-pressed:ring-offset-[#0f1012]" style={{ backgroundColor: value }} />
+            ))}
+          </div>
+        ) : null}
       </div>
-
-      {tab === 'shapes' ? (
-        <>
-          <div className="p-2 pb-0">
-            <input
-              ref={searchRef}
-              value={query}
-              onChange={event => setQuery(event.target.value)}
-              placeholder="Search shapes: star, arrow, heart, frame…"
-              aria-label="Search shapes"
-              className="h-8 w-full rounded-lg bg-white/[0.05] px-2.5 text-[12px] outline-none placeholder:text-muted-foreground/70 focus:ring-1 focus:ring-primary/60"
-            />
-          </div>
-          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-2 [scrollbar-width:thin]">
-            {query.trim() ? (
-              results.length ? grid(results) : <p className="px-1 py-6 text-center text-[11px] text-muted-foreground">No shape matches “{query}”.</p>
-            ) : (
-              <>
-                {recent.length ? (
-                  <section>
-                    <h3 className="mb-1.5 px-0.5 text-[9px] font-semibold uppercase tracking-[0.16em] text-muted-foreground/80">Recently used</h3>
-                    {grid(recent.map(id => findShape(id)!).filter(Boolean))}
-                  </section>
-                ) : null}
-                {SHAPE_CATEGORIES.map(category => (
-                  <section key={category.id}>
-                    <h3 className="mb-1.5 px-0.5 text-[9px] font-semibold uppercase tracking-[0.16em] text-muted-foreground/80">{category.label}</h3>
-                    {grid(SHAPES.filter(item => item.category === category.id))}
-                  </section>
-                ))}
-              </>
-            )}
-          </div>
-        </>
-      ) : tab === 'frames' && onPhotoFrame ? (
-        <div className="min-h-0 flex-1 overflow-y-auto p-2 [scrollbar-width:thin]">
-          <p className="mb-2 px-0.5 text-[11px] leading-relaxed text-muted-foreground">Pick a frame, then a photo: it goes in cut to the shape. Zoom and slide it inside the frame from its settings.</p>
-          <div className="grid grid-cols-4 gap-1.5">
-            {maskShapes().map(item => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => onPhotoFrame(item)}
-                aria-label={`Photo frame: ${item.name}`}
-                title={item.name}
-                className="group flex flex-col items-center gap-1 rounded-lg bg-white/[0.03] p-2 transition-colors hover:bg-primary/10"
-              >
-                <span className="relative grid aspect-square w-full place-items-center">
-                  <svg viewBox="0 0 100 100" aria-hidden="true" className="h-full w-full">
-                    <defs>
-                      <linearGradient id={`frame-${item.id}`} x1="0" y1="0" x2="1" y2="1">
-                        <stop offset="0" stopColor="#9dfab0" />
-                        <stop offset="0.55" stopColor="#38bdf8" />
-                        <stop offset="1" stopColor="#7c5cff" />
-                      </linearGradient>
-                    </defs>
-                    <g transform={`translate(${50 - 44 * Math.min(1, item.aspect)} ${50 - 44 / Math.max(1, item.aspect)}) scale(${0.88 * Math.min(1, item.aspect)} ${0.88 / Math.max(1, item.aspect)})`}>
-                      <polygon points={item.points.map(([x, y]) => `${x * 100},${y * 100}`).join(' ')} fill={`url(#frame-${item.id})`} />
-                    </g>
-                    <g fill="#ffffff" opacity="0.85"><circle cx="38" cy="40" r="5" /><path d="M24 70 40 52l10 10 9-8 17 16Z" /></g>
-                  </svg>
-                </span>
-                <span className="w-full truncate text-center text-[10px] text-muted-foreground group-hover:text-foreground">{item.name}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      ) : (
-        <div className="min-h-0 flex-1 overflow-y-auto p-2 [scrollbar-width:thin]">
-          <p className="mb-2 px-0.5 text-[11px] leading-relaxed text-muted-foreground">Shapes with words on them, added as a group. Click the words to change them.</p>
-          <div className="grid grid-cols-2 gap-1.5">
-            {FLYER_ELEMENTS.map(element => (
-              <button
-                key={element.id}
-                type="button"
-                onClick={() => onInsertElement(element)}
-                aria-label={`Add ${element.name}`}
-                className="flex flex-col items-stretch gap-1 rounded-lg bg-white/[0.03] p-2 text-left transition-colors hover:bg-primary/10"
-              >
-                <span className="block aspect-[4/3] w-full"><ElementGlyph element={element} /></span>
-                <span className="truncate text-[10px] text-muted-foreground">{element.name}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] [scrollbar-width:thin]">{content}</div>
     </div>
   )
 }

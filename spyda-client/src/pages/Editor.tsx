@@ -52,6 +52,8 @@ import { PROJECTS_UPDATED_EVENT, MAX_PROJECTS, readProjects, saveProject, patchP
 import { addDesignPage, deleteDesignPage, designPages } from '../lib/canvas-launch'
 import RefineCutout from '../components/editor/RefineCutout'
 import ShapesPanel from '../components/editor/ShapesPanel'
+import type { ElementIcon } from '../lib/element-icons.generated'
+import { gridCells, type PhotoGrid } from '../lib/photo-grids'
 import { findShape, type FlyerElement, type LibraryShape } from '../lib/shape-library'
 import { newMask, type PhotoMask } from '../lib/photo-masks'
 import LayerCanvas from '../components/editor/LayerCanvas'
@@ -680,6 +682,48 @@ export default function Editor() {
     const bounds = shapeLayer(design, item, { size: 0.45, center: nextCenter() }).transform.bounds!
     choosePhotoFor({ mask: newMask(item.id), bounds })
   }, [choosePhotoFor, design, nextCenter])
+  /** An icon from the Elements library: a crisp SVG picture in the chosen colour. */
+  const insertIcon = useCallback(async (icon: ElementIcon, color: string) => {
+    if (!design) return
+    try {
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="512" height="512" color="${color}">${icon.svg}</svg>`
+      const ref = await putAsset(new Blob([svg], { type: 'image/svg+xml' }))
+      const canvasW = design.canvas.width || 1080, canvasH = design.canvas.height || 1350
+      const sizePx = Math.min(canvasW, canvasH) * 0.16
+      const [cx, cy] = nextCenter()
+      const width = (sizePx / canvasW) * 100, height = (sizePx / canvasH) * 100
+      const layer = makeLayer(design, 'image', { name: icon.name, assetRef: `asset:${ref}`, bounds: { x: cx - width / 2, y: cy - height / 2, width, height } })
+      layer.kind = 'icon'
+      layer.constraints.lockAspectRatio = true
+      applyStep([{ objectId: layer.id, property: 'create', value: layer }], `Add ${icon.name.toLowerCase()} icon`)
+      setSelectedId(layer.id)
+    } catch {
+      setNotice({ tone: 'error', text: 'That icon could not be added.' })
+    }
+  }, [applyStep, design, nextCenter, setSelectedId])
+  /** A photo grid: placeholder cells, grouped, each ready for "Fill this shape with a photo". */
+  const insertGrid = useCallback((grid: PhotoGrid) => {
+    const cell = findShape('rounded-square')
+    if (!design || !cell) return
+    const canvasW = design.canvas.width || 1080, canvasH = design.canvas.height || 1350
+    let widthPx = canvasW * 0.8, heightPx = widthPx / grid.aspect
+    if (heightPx > canvasH * 0.75) { heightPx = canvasH * 0.75; widthPx = heightPx * grid.aspect }
+    const width = (widthPx / canvasW) * 100, height = (heightPx / canvasH) * 100
+    const [cx, cy] = nextCenter()
+    const box = { x: cx - width / 2, y: cy - height / 2, width, height }
+    const gap = Math.round(Math.min(canvasW, canvasH) * 0.012)
+    const groupId = `group-${newObjectId().slice(6)}`
+    const layers = gridCells(grid, box, canvasW, canvasH, gap).map((bounds, index) => {
+      const layer = shapeLayer(design, cell, { bounds, fill: index % 2 ? '#d7dbe0' : '#e4e7eb', name: `Photo cell ${index + 1}` })
+      layer.style.borderRadius = Math.round(gap * 1.2)
+      layer.zIndex += index
+      layer.relationships.groupId = groupId
+      return layer
+    })
+    applyStep(layers.map(layer => ({ objectId: layer.id, property: 'create' as const, value: layer })), `Add ${grid.name.toLowerCase()} grid`)
+    setSelectedId(layers[0].id)
+    setNotice({ tone: 'info', text: 'Grid added. Select a cell, then Fill this shape with a photo.' })
+  }, [applyStep, design, nextCenter, setSelectedId])
   const fillShapeWithPhoto = useCallback((object: DesignObject) => {
     if (!object.transform.bounds) return
     const geometry = object.geometry
@@ -2727,6 +2771,8 @@ export default function Editor() {
           onInsert={insertShape}
           onInsertElement={insertFlyerElement}
           onPhotoFrame={item => { setShapesOpen(false); openPhotoFrame(item) }}
+          onInsertIcon={(icon, color) => void insertIcon(icon, color)}
+          onInsertGrid={insertGrid}
           onClose={() => setShapesOpen(false)}
         />
       ) : null}

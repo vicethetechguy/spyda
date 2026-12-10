@@ -9,7 +9,7 @@
 
 export type Point = [number, number]
 
-export type ShapeCategory = 'basic' | 'stars' | 'badges' | 'arrows' | 'callouts' | 'decor' | 'frames' | 'lines'
+export type ShapeCategory = 'basic' | 'stars' | 'badges' | 'arrows' | 'callouts' | 'decor' | 'frames' | 'lines' | 'dividers'
 
 export type LibraryShape = {
   id: string
@@ -35,6 +35,7 @@ export const SHAPE_CATEGORIES: Array<{ id: ShapeCategory; label: string }> = [
   { id: 'decor', label: 'Nature & decor' },
   { id: 'frames', label: 'Frames' },
   { id: 'lines', label: 'Lines & strokes' },
+  { id: 'dividers', label: 'Dividers' },
 ]
 
 const TAU = Math.PI * 2
@@ -284,6 +285,17 @@ export const SHAPES: LibraryShape[] = [
   shape('arc', 'Arc', 'lines', sample(60, t => [0.5 + 0.5 * Math.cos(Math.PI + t * Math.PI), 0.5 * Math.sin(Math.PI + t * Math.PI) + 0.5] as Point, 0, 1), { open: true, aspect: 2, keywords: 'curve' }),
   shape('spiral', 'Spiral', 'lines', sample(200, t => { const a = t * TAU * 3; const r = 0.05 + t * 0.95; return [r * Math.cos(a), r * Math.sin(a)] as Point }, 0, 1), { open: true, keywords: 'swirl' }),
   shape('loop', 'Loop', 'lines', sample(120, t => { const a = t * TAU * 1.2 - 0.3; return [t * 2 + 0.35 * Math.sin(a * 2.5), 0.4 * Math.cos(a * 2.5)] as Point }, 0, 1), { open: true, keywords: 'scribble doodle' }),
+  // Dividers: thin filled rules to set sections of a flyer apart.
+  shape('divider-diamond', 'Diamond divider', 'dividers', [[0, 0.44], [0.46, 0.44], [0.5, 0], [0.54, 0.44], [1, 0.44], [1, 0.56], [0.54, 0.56], [0.5, 1], [0.46, 0.56], [0, 0.56]], { aspect: 14, keywords: 'rule separator line ornament' }),
+  shape('divider-taper', 'Tapered divider', 'dividers', [[0, 0.5], [0.5, 0], [1, 0.5], [0.5, 1]], { aspect: 40, keywords: 'rule separator line thin elegant' }),
+  shape('divider-arrows', 'Arrow divider', 'dividers', [[0, 0.5], [0.04, 0.1], [0.04, 0.4], [0.96, 0.4], [0.96, 0.1], [1, 0.5], [0.96, 0.9], [0.96, 0.6], [0.04, 0.6], [0.04, 0.9]], { aspect: 16, keywords: 'rule separator arrows both ends' }),
+  shape('divider-three', 'Ornament divider', 'dividers', [
+    [0, 0.45], [0.36, 0.45], [0.39, 0.2], [0.42, 0.45], [0.46, 0.45], [0.5, 0], [0.54, 0.45], [0.58, 0.45], [0.61, 0.2], [0.64, 0.45], [1, 0.45],
+    [1, 0.55], [0.64, 0.55], [0.61, 0.8], [0.58, 0.55], [0.54, 0.55], [0.5, 1], [0.46, 0.55], [0.42, 0.55], [0.39, 0.8], [0.36, 0.55], [0, 0.55],
+  ], { aspect: 12, keywords: 'rule separator diamonds fancy' }),
+  shape('divider-split', 'Split divider', 'dividers', [[0, 0.4], [0.44, 0.4], [0.44, 0.6], [0, 0.6], [0, 0.4], [0.47, 0.4], [0.53, 0.4], [0.53, 0.6], [0.47, 0.6], [0.47, 0.4], [0.56, 0.4], [1, 0.4], [1, 0.6], [0.56, 0.6], [0.56, 0.4]], { aspect: 30, keywords: 'rule separator dashes gap' }),
+  shape('divider-scallop', 'Scallop divider', 'dividers', sample(160, t => [t, 0.5 - 0.5 * Math.abs(Math.sin(t * Math.PI * 8))] as Point, 0, 1), { open: true, aspect: 10, keywords: 'rule separator waves bumps' }),
+  shape('divider-wave', 'Wave divider', 'dividers', sample(120, t => [t, 0.5 + 0.5 * Math.sin(t * TAU * 5)] as Point, 0, 1), { open: true, aspect: 14, keywords: 'rule separator squiggle' }),
   shape('underline', 'Brush underline', 'lines', sample(50, t => [t, 0.6 - 0.4 * Math.sin(t * Math.PI) + 0.1 * t] as Point, 0, 1), { open: true, aspect: 6, keywords: 'highlight emphasis' }),
 ]
 
