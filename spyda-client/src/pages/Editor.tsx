@@ -795,6 +795,7 @@ export default function Editor() {
       await download({
         name: `${base}.${options.format === 'jpeg' ? 'jpg' : 'png'}`,
         kind: 'image',
+        format: options.format === 'jpeg' ? 'jpg' : 'png',
         title: 'Download your design',
         produce: async () => {
           setSelectedId(null)

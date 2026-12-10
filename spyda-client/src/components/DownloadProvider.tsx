@@ -5,6 +5,7 @@ import { useAuth } from '../lib/AuthContext'
 import { supabase } from '../lib/supabase'
 import { canCompressVideo, compressImage, compressVideo, formatBytes } from '../lib/compress'
 import { devPreviewEnabled } from '../lib/dev-preview'
+import { IMAGE_FORMATS, canWriteWebp, convertImage, formatOfName, withExtension, type ImageFormat } from '../lib/image-format'
 
 /**
  * Every download in Spyda goes through here. A Spyda card shows the price
@@ -29,6 +30,12 @@ export type DownloadRequest = {
   produce: (report: (progress: number, label?: string) => void) => Promise<Blob>
   /** Offer the compressor (images and video). Defaults to true for those kinds. */
   compressible?: boolean
+  /** Pictures: the format to start on. Otherwise the user's last pick. The user can change it on the card. */
+  format?: ImageFormat
+}
+
+const savedFormat = (): ImageFormat | null => {
+  try { return formatOfName(`.${window.localStorage.getItem('spyda.downloadFormat') ?? ''}`) } catch { return null }
 }
 
 type Phase =
@@ -93,11 +100,14 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
     try { return window.localStorage.getItem('spyda.compressDownloads') === 'true' } catch { return false }
   })
   const [balance, setBalance] = useState<number | null>(null)
+  const [format, setFormat] = useState<ImageFormat>('png')
   const closeTimer = useRef(0)
 
   const download = useCallback((request: DownloadRequest) => new Promise<boolean>(resolve => {
     window.clearTimeout(closeTimer.current)
     setPhase({ step: 'confirm' })
+    const start = request.format ?? savedFormat() ?? 'png'
+    setFormat(start === 'webp' && !canWriteWebp() ? 'png' : start)
     setPending({ request, resolve })
   }), [])
 
@@ -121,7 +131,14 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
   }, [pending])
 
   const request = pending?.request
-  const canCompress = Boolean(request && (request.compressible ?? request.kind !== 'file') && (request.kind !== 'video' || canCompressVideo()))
+  const isImage = request?.kind === 'image'
+  const pickFormat = (next: ImageFormat) => {
+    setFormat(next)
+    try { window.localStorage.setItem('spyda.downloadFormat', next) } catch { /* storage off */ }
+  }
+  const fileName = request ? (isImage ? withExtension(request.name, format) : request.name) : ''
+  // PNG is already lossless and PDF wraps the picture, so the compressor is for JPG and WebP.
+  const canCompress = Boolean(request && (request.compressible ?? request.kind !== 'file') && (request.kind !== 'video' || canCompressVideo()) && (!isImage || format === 'jpg' || format === 'webp'))
   const useCompressor = canCompress && compress
   const price = DOWNLOAD_PRICE + (useCompressor ? COMPRESS_PRICE : 0)
   const short = balance != null && balance < price
@@ -132,14 +149,19 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
       setPhase({ step: 'working', label: request.kind === 'video' ? 'Rendering your video…' : 'Preparing your file…', progress: 0 })
       const report = (progress: number, label?: string) => setPhase(current => (current.step === 'working' ? { step: 'working', label: label ?? current.label, progress: useCompressor ? progress * 0.6 : progress } : current))
       let blob = await request.produce(report)
-      let name = request.name
+      let name = fileName
+      // The file is made in the picked format, whatever the source was stored as.
+      if (isImage) {
+        setPhase({ step: 'working', label: `Saving as ${format.toUpperCase()}…`, progress: 0.5 })
+        blob = await convertImage(blob, format)
+      }
       const before = blob.size
       let compressed = false
       if (useCompressor) {
         setPhase({ step: 'working', label: request.kind === 'video' ? 'Compressing — keeping every detail…' : 'Compressing — checking every pixel…', progress: 0.6 })
         const result = request.kind === 'video'
           ? await compressVideo(blob, name, progress => setPhase({ step: 'working', label: 'Compressing — keeping every detail…', progress: 0.6 + progress * 0.37 }))
-          : await compressImage(blob, name)
+          : await compressImage(blob, name, isImage && (format === 'jpg' || format === 'webp') ? format : undefined)
         blob = result.blob
         name = result.name
         compressed = result.compressed
@@ -168,13 +190,30 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary"><Download className="h-5 w-5" /></span>
               <div className="min-w-0 flex-1">
                 <h2 className="text-[15px] font-semibold">{phase.step === 'done' ? 'Downloaded' : request.title ?? 'Download'}</h2>
-                <p className="truncate text-[11px] text-muted-foreground">{phase.step === 'done' ? phase.name : request.name}</p>
+                <p className="truncate text-[11px] text-muted-foreground">{phase.step === 'done' ? phase.name : fileName}</p>
               </div>
               {!working ? <button type="button" onClick={() => finish(phase.step === 'done')} aria-label="Close" className="rounded-md p-1 text-muted-foreground hover:bg-white/[0.08] hover:text-foreground"><X className="h-4 w-4" /></button> : null}
             </div>
 
             {phase.step === 'confirm' ? (
               <>
+                {isImage ? (
+                  <div className="mt-4">
+                    <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Format</p>
+                    <div role="radiogroup" aria-label="File format" className="grid grid-cols-4 gap-1 rounded-xl bg-white/[0.04] p-1">
+                      {IMAGE_FORMATS.map(option => {
+                        const off = option.id === 'webp' && !canWriteWebp()
+                        return (
+                          <button key={option.id} type="button" role="radio" aria-checked={format === option.id} aria-label={option.label} disabled={off} onClick={() => pickFormat(option.id)} title={off ? 'This browser cannot save WebP' : option.hint}
+                            className={`h-8 rounded-lg text-[12px] font-semibold transition-colors disabled:opacity-35 ${format === option.id ? 'bg-primary/[0.15] text-primary ring-1 ring-inset ring-primary/40' : 'text-muted-foreground hover:bg-white/[0.06] hover:text-foreground'}`}>
+                            {option.label}
+                          </button>
+                        )
+                      })}
+                    </div>
+                    <p className="mt-1.5 text-[10px] text-muted-foreground">{IMAGE_FORMATS.find(option => option.id === format)?.hint}.{format === 'png' || format === 'pdf' ? ' The compressor works with JPG and WebP.' : ''}</p>
+                  </div>
+                ) : null}
                 {canCompress ? (
                   <button type="button" role="switch" aria-checked={compress} onClick={() => setCompress(value => !value)} className={`mt-4 flex w-full items-start gap-3 rounded-xl border p-3 text-left transition-colors ${compress ? 'border-primary/50 bg-primary/[0.08]' : 'border-white/[0.08] bg-white/[0.02] hover:border-white/20'}`}>
                     <Gauge className={`mt-0.5 h-4 w-4 shrink-0 ${compress ? 'text-primary' : 'text-muted-foreground'}`} />

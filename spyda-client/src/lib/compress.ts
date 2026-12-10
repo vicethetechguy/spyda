@@ -54,7 +54,11 @@ async function pixelsOf(blob: Blob, width: number, height: number) {
   return context.getImageData(0, 0, width, height).data
 }
 
-export async function compressImage(blob: Blob, name: string): Promise<CompressResult> {
+/**
+ * Shrinks a picture. With `format`, it stays in that format (the user picked
+ * it); without, it may switch between JPEG and WebP, whichever is smaller.
+ */
+export async function compressImage(blob: Blob, name: string, format?: 'jpg' | 'webp'): Promise<CompressResult> {
   const keep: CompressResult = { blob, name, before: blob.size, after: blob.size, compressed: false }
   const bitmap = await createImageBitmap(blob)
   const { width, height } = bitmap
@@ -71,8 +75,8 @@ export async function compressImage(blob: Blob, name: string): Promise<CompressR
   // JPEG cannot hold transparency, so a transparent picture only tries WebP.
   const tries: Array<{ type: string; ext: string; quality: number }> = []
   for (const quality of [0.97, 0.95, 0.93, 0.9, 0.86, 0.82, 0.78]) {
-    tries.push({ type: 'image/webp', ext: 'webp', quality })
-    if (!transparent) tries.push({ type: 'image/jpeg', ext: 'jpg', quality })
+    if (format !== 'jpg') tries.push({ type: 'image/webp', ext: 'webp', quality })
+    if (format === 'jpg' || (!format && !transparent)) tries.push({ type: 'image/jpeg', ext: 'jpg', quality })
   }
   let best: { blob: Blob; ext: string } | null = null
   for (const attempt of tries) {
