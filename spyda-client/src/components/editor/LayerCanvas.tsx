@@ -36,6 +36,7 @@ export type LayerCanvasProps = {
    * freshly opened project is a set of dashed boxes, which reads as broken rather
    * than as "press Make it editable".
    */
+  fallbackBoxes?: Record<string, PercentBox>
   fallbackImage?: HTMLImageElement | null
   selectedId: string | null
   /** Every selected layer (the primary one last). */
@@ -288,7 +289,7 @@ function isLocked(object: DesignObject) {
 export default function LayerCanvas({
   document,
   images,
-  fallbackImage,
+  fallbackImage, fallbackBoxes,
   selectedId,
   selectedIds: selectedIdsProp,
   onSelect,
@@ -839,19 +840,21 @@ export default function LayerCanvas({
             // full-frame backdrop would appear twice, at the analyser's box and at
             // the source's original position, which reads as a broken editor.
             const source = image ?? (holdsPixels ? fallbackImage ?? undefined : undefined)
+            const sample = fallbackBoxes?.[object.id] ?? bounds
             const crop = source && !image
               ? {
-                x: (bounds.x / 100) * source.naturalWidth,
-                y: (bounds.y / 100) * source.naturalHeight,
-                width: Math.max(1, (bounds.width / 100) * source.naturalWidth),
-                height: Math.max(1, (bounds.height / 100) * source.naturalHeight),
+                x: (sample.x / 100) * source.naturalWidth,
+                y: (sample.y / 100) * source.naturalHeight,
+                width: Math.max(1, (sample.width / 100) * source.naturalWidth),
+                height: Math.max(1, (sample.height / 100) * source.naturalHeight),
               }
-              : undefined
+              : image && object.legacy.resizeCover ? coverCrop(image.naturalWidth,image.naturalHeight,widthPx/heightPx,{zoom:1,x:Number(object.legacy.resizeFocus)||0,y:Number(object.legacy.resizeFocus)||0}) : undefined
 
             return (
               <Group
                 key={object.id}
                 id={object.id}
+                cutoutLayerId={object.id}
                 x={(bounds.x / 100) * display.width}
                 y={(bounds.y / 100) * display.height}
                 width={widthPx}

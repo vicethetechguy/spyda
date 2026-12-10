@@ -298,6 +298,7 @@ export default function Workspace() {
   const handleUseBrandAsset = useCallback((asset: BrandAsset) => {
     if (asset.kind === 'image') seedChat({ image: asset.value, name: asset.name, text: `Use my ${asset.name} in my flyer.` })
     if (asset.kind === 'color') seedChat({ text: `Use my brand colour ${asset.value} in my flyer.` })
+    if (asset.kind === 'contact') seedChat({ text: `Add my ${asset.name} to the flyer: ${asset.value}` })
     if (asset.kind === 'font') seedChat({ text: `Use my brand font ${asset.value} in my flyer.` })
   }, [seedChat])
 

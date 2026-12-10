@@ -4,14 +4,24 @@
     {
       "name": "spyda-client",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev"],
+      "runtimeArgs": [
+        "run",
+        "dev"
+      ],
       "cwd": "spyda-client",
       "port": 5173
     },
     {
       "name": "spyda-client-preview",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "preview", "--", "--port", "4310", "--strictPort"],
+      "runtimeArgs": [
+        "run",
+        "preview",
+        "--",
+        "--port",
+        "4310",
+        "--strictPort"
+      ],
       "cwd": "spyda-client",
       "port": 4310
     }

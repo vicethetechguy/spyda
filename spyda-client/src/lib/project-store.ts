@@ -9,7 +9,7 @@
 
 export const SAVED_PROJECTS_KEY = 'spyda.savedProjects.v1'
 export const PROJECTS_UPDATED_EVENT = 'spyda-projects-updated'
-const MAX_PROJECTS = 24
+export const MAX_PROJECTS = 24
 
 export type StoredProject = {
   id: string

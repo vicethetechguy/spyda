@@ -1,3 +1,5 @@
+import { TEMPLATE_LIBRARY } from '../../lib/flyer-templates'
+import { profiles, defaultProfile, assetKey, createProfile } from '../../lib/brand-kit'
 import { fetchBlob, useDownload } from '../DownloadProvider'
 import SpydaSelect from '../ui/SpydaSelect'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -89,14 +91,13 @@ export type WorkspaceProject = {
 
 export type BrandAsset = {
   id: string
-  kind: 'image' | 'color' | 'font'
+  kind: 'image' | 'color' | 'font' | 'contact'
   name: string
   value: string
   createdAt: string
 }
 
 const SAVED_PROJECTS_KEY = 'spyda.savedProjects.v1'
-const BRAND_ASSETS_KEY = 'spyda.brandAssets.v1'
 const PROJECTS_EVENT = 'spyda-projects-updated'
 
 function readJson<T>(key: string, fallback: T): T {
@@ -297,18 +298,7 @@ export function ProjectsView({ initialFilter, onOpenProject, onNewDesign }: { in
   )
 }
 
-const TEMPLATE_LIBRARY = [
-  ['Product launch', 'Technology', '/assets/spyda-sample-03.jpeg'],
-  ['Fintech campaign', 'Finance', '/assets/spyda-sample-04.jpeg'],
-  ['Promotional offer', 'Marketing', '/assets/spyda-sample-05.jpeg'],
-  ['App launch', 'Technology', '/assets/spyda-sample-06.jpeg'],
-  ['Payments campaign', 'Finance', '/assets/spyda-sample-07.jpeg'],
-  ['Subscription offer', 'Marketing', '/assets/spyda-sample-08.jpeg'],
-  ['Mobile product', 'Technology', '/assets/spyda-sample-09.jpeg'],
-  ['Brand introduction', 'Business', '/assets/spyda-sample-10.jpeg'],
-  ['Waitlist campaign', 'Marketing', '/assets/spyda-sample-11.jpeg'],
-  ['Digital services', 'Business', '/assets/spyda-sample-12.jpeg'],
-] as const
+
 
 function SpydaCreditMark({ className = '' }: { className?: string }) {
   return <img src="/assets/spyda-credit.png" alt="" aria-hidden="true" className={`shrink-0 object-contain ${className}`} />
@@ -808,7 +798,7 @@ async function imageAssetDataUrl(file: File) {
         const context = canvas.getContext('2d')
         if (!context) return reject(new Error('Could not prepare this image.'))
         context.drawImage(image, 0, 0, canvas.width, canvas.height)
-        resolve(canvas.toDataURL(file.type === 'image/png' ? 'image/png' : 'image/jpeg', 0.86))
+        resolve(canvas.toDataURL('image/webp', 0.86))
       }
       image.onerror = () => reject(new Error('Could not read this image.'))
       image.src = String(reader.result)
@@ -818,8 +808,25 @@ async function imageAssetDataUrl(file: File) {
   })
 }
 
-export function BrandAssetsView({ onUseAsset }: { onUseAsset: (asset: BrandAsset) => void }) {
-  const [assets, setAssets] = useState<BrandAsset[]>(() => readJson(BRAND_ASSETS_KEY, []))
+export function BrandAssetsView({ onUseAsset, scope, hint }: { onUseAsset: (asset: BrandAsset) => void | Promise<void>; scope?: string; hint?: (asset: BrandAsset) => string | undefined }) {
+  const selectionKey = 'spyda.selectedKit.' + (scope || 'workspace')
+  const [choices,setChoices] = useState(() => profiles(localStorage))
+  const [active,setActive] = useState(() => choices.find(k=>k.id===localStorage.getItem(selectionKey))?.id || defaultProfile.id)
+  const key = assetKey(active)
+  const [assets, setAssets] = useState<BrandAsset[]>(() => readJson(key, []))
+  const [newName,setNewName] = useState('')
+  const [contact,setContact] = useState('')
+  const [contactLabel,setContactLabel] = useState('Phone')
+  const [busy,setBusy] = useState(false)
+  useEffect(() => {
+    const refresh = () => { setAssets(readJson(key, [])); setChoices(profiles(localStorage)) }
+    refresh(); window.addEventListener('storage', refresh)
+    return () => window.removeEventListener('storage', refresh)
+  }, [key])
+  function choose(id:string) {
+    localStorage.setItem(selectionKey,id);setActive(id);setAssets(readJson(assetKey(id),[]))
+    setError('');setContact('');setColorName('');setColor('#22C55E');setFontName('Space Grotesk')
+  }
   const [color, setColor] = useState('#22C55E')
   const [colorName, setColorName] = useState('Primary green')
   const [fontName, setFontName] = useState('Space Grotesk')
@@ -827,10 +834,10 @@ export function BrandAssetsView({ onUseAsset }: { onUseAsset: (asset: BrandAsset
   const fileRef = useRef<HTMLInputElement>(null)
 
   const saveAssets = (next: BrandAsset[]) => {
+    window.localStorage.setItem(key, JSON.stringify(next))
     setAssets(next)
-    window.localStorage.setItem(BRAND_ASSETS_KEY, JSON.stringify(next))
   }
-  const add = (asset: Omit<BrandAsset, 'id' | 'createdAt'>) => saveAssets([{ ...asset, id: typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `asset-${Date.now()}`, createdAt: new Date().toISOString() }, ...assets])
+  const add = (asset: Omit<BrandAsset, 'id' | 'createdAt'>) => saveAssets([{ ...asset, id: typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `asset-${Date.now()}`, createdAt: new Date().toISOString() }, ...readJson<BrandAsset[]>(key, [])])
   const addColor = () => {
     if (!/^#[0-9a-fA-F]{6}$/.test(color)) return setError('Enter a six-digit HEX color, such as #22C55E.')
     add({ kind: 'color', name: colorName.trim() || color.toUpperCase(), value: color.toUpperCase() }); setError('')
@@ -841,28 +848,39 @@ export function BrandAssetsView({ onUseAsset }: { onUseAsset: (asset: BrandAsset
   }
   const uploadImage = async (file?: File) => {
     if (!file) return
-    try { add({ kind: 'image', name: file.name.replace(/\.[^.]+$/, ''), value: await imageAssetDataUrl(file) }); setError('') } catch (caught) { setError(caught instanceof Error ? caught.message : 'Could not save this asset.') }
+    setBusy(true)
+    try { add({ kind: 'image', name: file.name.replace(/\.[^.]+$/, ''), value: await imageAssetDataUrl(file) }); setError('') } catch (caught) { setError(caught instanceof Error ? caught.message : 'Could not save this asset.') } finally {setBusy(false)}
   }
 
   return (
-    <div className="mx-auto w-full max-w-6xl p-5 sm:p-8">
-      <PageIntro eyebrow="Reusable identity" title="Brand Assets" copy="Keep logos, brand colors, and type choices ready to apply to any Spyda design." action={<><input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={event => uploadImage(event.target.files?.[0])} /><button type="button" onClick={() => fileRef.current?.click()} className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-4 text-xs font-semibold text-primary-foreground"><Upload className="h-4 w-4" /> Upload logo or image</button></>} />
-      <div className="mt-6 grid gap-3 lg:grid-cols-2">
-        <div className="rounded-lg border border-white/[0.08] bg-surface p-4"><div className="flex items-center gap-2"><Palette className="h-4 w-4 text-primary" /><h3 className="text-sm font-semibold">Add brand color</h3></div><div className="mt-4 grid gap-2 sm:grid-cols-[1fr_140px_auto]"><input value={colorName} onChange={event => setColorName(event.target.value)} aria-label="Color name" placeholder="Color name" className="h-10 rounded-lg border border-white/[0.08] bg-background px-3 text-sm outline-none focus:border-primary/50" /><label className="flex h-10 items-center gap-2 rounded-lg border border-white/[0.08] bg-background px-2"><input type="color" value={color} onChange={event => setColor(event.target.value.toUpperCase())} className="h-6 w-6 cursor-pointer border-0 bg-transparent" /><input value={color} onChange={event => setColor(event.target.value.toUpperCase())} aria-label="HEX color" className="min-w-0 flex-1 bg-transparent font-mono text-xs outline-none" /></label><button type="button" onClick={addColor} className="h-10 rounded-lg border border-primary/30 px-4 text-xs font-semibold text-primary">Add</button></div></div>
-        <div className="rounded-lg border border-white/[0.08] bg-surface p-4"><div className="flex items-center gap-2"><Type className="h-4 w-4 text-primary" /><h3 className="text-sm font-semibold">Add brand font</h3></div><div className="mt-4 flex gap-2"><input value={fontName} onChange={event => setFontName(event.target.value)} aria-label="Font name" placeholder="Font name" className="h-10 min-w-0 flex-1 rounded-lg border border-white/[0.08] bg-background px-3 text-sm outline-none focus:border-primary/50" /><button type="button" onClick={addFont} className="h-10 rounded-lg border border-primary/30 px-4 text-xs font-semibold text-primary">Add</button></div></div>
+    <div className={scope ? 'space-y-2 p-1' : 'mx-auto w-full max-w-6xl p-5 sm:p-8'} onKeyDown={e=>{if(/INPUT|SELECT/.test((e.target as HTMLElement).tagName))e.stopPropagation()}}>
+      <label className="block text-xs font-semibold">Active brand kit<select disabled={busy} value={active} onChange={e=>choose(e.target.value)} className="my-1 block w-full rounded bg-surface p-2">{choices.map(k=><option key={k.id} value={k.id}>{k.name}</option>)}</select></label>
+      <form className="mb-3 flex gap-2" onSubmit={e=>{e.preventDefault();try{const k=createProfile(localStorage,newName);setChoices(profiles(localStorage));choose(k.id);setNewName('')}catch(err){setError(err instanceof Error?err.message:'Could not create kit.')}}}>
+        <input className="min-w-0 flex-1 rounded bg-surface p-2 text-xs" aria-label="New kit name" value={newName} onChange={e=>setNewName(e.target.value)} placeholder="New business or kit name"/>
+        <button disabled={busy||!newName.trim()} className="text-xs text-primary">Create kit</button></form>
+      <p className="text-xs text-muted-foreground">Kits are saved in this browser.</p>
+      {scope ? <label className="block cursor-pointer rounded border border-white/15 p-2 text-center text-xs">Upload logo<input type="file" aria-label="Upload logo" accept="image/*" disabled={busy} className="block w-full text-xs" onChange={e=>{void uploadImage(e.target.files?.[0]);e.target.value=''}}/></label> : <PageIntro eyebrow="Reusable identity" title="Brand Assets" copy="Keep logos, brand colors, and type choices ready to apply to any Spyda design." action={<><input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={event => uploadImage(event.target.files?.[0])} /><button type="button" onClick={() => fileRef.current?.click()} className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-4 text-xs font-semibold text-primary-foreground"><Upload className="h-4 w-4" /> Upload logo or image</button></>} />}
+      <div className={scope?'grid gap-2':'mt-6 grid gap-3 lg:grid-cols-2'}>
+        <div className="rounded-lg border border-white/[0.08] bg-surface p-4"><div className="flex items-center gap-2"><Palette className="h-4 w-4 text-primary" /><h3 className="text-sm font-semibold">Add brand color</h3></div><div className={scope?'mt-2 grid gap-2':'mt-4 grid gap-2 sm:grid-cols-[1fr_140px_auto]'}><input value={colorName} onChange={event => setColorName(event.target.value)} aria-label="Color name" placeholder="Color name" className="h-10 rounded-lg border border-white/[0.08] bg-background px-3 text-sm outline-none focus:border-primary/50" /><label className="flex h-10 items-center gap-2 rounded-lg border border-white/[0.08] bg-background px-2"><input type="color" value={color} onChange={event => setColor(event.target.value.toUpperCase())} className="h-6 w-6 cursor-pointer border-0 bg-transparent" /><input value={color} onChange={event => setColor(event.target.value.toUpperCase())} aria-label="HEX color" className="min-w-0 flex-1 bg-transparent font-mono text-xs outline-none" /></label><button type="button" onClick={()=>{try{addColor()}catch(e){setError(String(e))}}} className="h-10 rounded-lg border border-primary/30 px-4 text-xs font-semibold text-primary">Add</button></div></div>
+        <div className="rounded-lg border border-white/[0.08] bg-surface p-4"><div className="flex items-center gap-2"><Type className="h-4 w-4 text-primary" /><h3 className="text-sm font-semibold">Add brand font</h3></div><div className="mt-4 flex gap-2"><input value={fontName} onChange={event => setFontName(event.target.value)} aria-label="Font name" placeholder="Font name" className="h-10 min-w-0 flex-1 rounded-lg border border-white/[0.08] bg-background px-3 text-sm outline-none focus:border-primary/50" /><button type="button" onClick={()=>{try{addFont()}catch(e){setError(String(e))}}} className="h-10 rounded-lg border border-primary/30 px-4 text-xs font-semibold text-primary">Add</button></div></div>
       </div>
+      <form className="my-3 grid gap-2 rounded border border-white/10 p-3 text-xs" onSubmit={e=>{e.preventDefault();try{add({kind:'contact',name:contactLabel,value:contact.trim()});setContact('');setError('')}catch(err){setError(String(err))}}}>
+        <label>Contact detail<select aria-label="Contact type" className="ml-2 rounded bg-background p-1" value={contactLabel} onChange={e=>setContactLabel(e.target.value)}>{['Phone','Email','Website','Address'].map(v=><option key={v}>{v}</option>)}</select></label>
+        <input aria-label="Contact value" placeholder={contactLabel} value={contact} onChange={e=>setContact(e.target.value)} className="rounded bg-background p-2"/><button disabled={!contact.trim()} className="text-primary">Save contact</button>
+      </form>
       {error && <p className="mt-3 text-xs text-red-300">{error}</p>}
       {!assets.length ? <div className="mt-6"><EmptyLibrary icon={Palette} title="Build your brand kit" copy="Upload a logo, save your HEX colors, and add the fonts you use most often." /></div> : (
-        <div className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
+        <div className={scope?'grid gap-2':'mt-6 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4'}>
           {assets.map(asset => (
             <article key={asset.id} className="rounded-lg border border-white/[0.08] bg-surface p-4">
-              <div className="flex aspect-[4/3] items-center justify-center overflow-hidden rounded-lg border border-white/[0.06] bg-black/20">
+              <div className={(scope ? "h-12 " : "aspect-[4/3] ") + "flex items-center justify-center overflow-hidden rounded-lg border border-white/[0.06] bg-black/20"}>
                 {asset.kind === 'image' && <img src={asset.value} alt={asset.name} className="h-full w-full object-contain p-3" />}
                 {asset.kind === 'color' && <div className="h-16 w-16 rounded-full border border-white/20" style={{ backgroundColor: asset.value }} />}
+                {asset.kind === 'contact' && <span className="break-all p-1 text-xs">{asset.value}</span>}
                 {asset.kind === 'font' && <span className="text-4xl" style={{ fontFamily: asset.value }}>Aa</span>}
               </div>
-              <div className="mt-3 flex items-start justify-between gap-2"><div className="min-w-0"><p className="truncate text-sm font-semibold">{asset.name}</p><p className="mt-1 truncate text-[10px] uppercase text-muted-foreground">{asset.kind === 'color' ? asset.value : asset.kind}</p></div><button type="button" onClick={() => saveAssets(assets.filter(item => item.id !== asset.id))} title="Delete asset" aria-label="Delete asset" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-red-500/10 hover:text-red-300"><Trash2 className="h-4 w-4" /></button></div>
-              <button type="button" onClick={() => onUseAsset(asset)} className="mt-3 inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg border border-primary/30 text-xs font-semibold text-primary"><Copy className="h-3.5 w-3.5" /> Apply to canvas</button>
+              <div className="mt-3 flex items-start justify-between gap-2"><div className="min-w-0"><p className="truncate text-sm font-semibold">{asset.name}</p><p className="mt-1 truncate text-[10px] uppercase text-muted-foreground">{asset.kind === 'color' ? asset.value : asset.kind}</p></div><button type="button" onClick={() => saveAssets(readJson<BrandAsset[]>(key, []).filter(item => item.id !== asset.id))} title="Delete asset" aria-label="Delete asset" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-red-500/10 hover:text-red-300"><Trash2 className="h-4 w-4" /></button></div>
+              <button type="button" disabled={busy||!!hint?.(asset)} onClick={async()=>{setBusy(true);try{await onUseAsset(asset);setError('')}catch(err){setError(String(err))}finally{setBusy(false)}}} className="mt-3 inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg border border-primary/30 text-xs font-semibold text-primary"><Copy className="h-3.5 w-3.5" /> {hint?.(asset) || (scope ? (asset.kind==='image'?'Insert logo':asset.kind==='contact'?'Insert contact':'Apply to selection') : 'Apply to canvas')}</button>
             </article>
           ))}
         </div>

@@ -1,3 +1,7 @@
+import LayoutLibrary from '../components/editor/LayoutLibrary'
+import {snapshot as snapshotLayout} from '../lib/my-layouts'
+import SmartResize from '../components/editor/SmartResize'
+import { BrandAssetsView } from '../components/workspace/WorkspaceLibraryViews'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useDownload } from '../components/DownloadProvider'
@@ -44,8 +48,9 @@ import {
   undo,
   type IntentHistory,
 } from '../lib/intent-history'
-import { PROJECTS_UPDATED_EVENT, patchProject, readProject, type StoredProject } from '../lib/project-store'
+import { PROJECTS_UPDATED_EVENT, MAX_PROJECTS, readProjects, saveProject, patchProject, readProject, type StoredProject } from '../lib/project-store'
 import { addDesignPage, deleteDesignPage, designPages } from '../lib/canvas-launch'
+import RefineCutout from '../components/editor/RefineCutout'
 import ShapesPanel from '../components/editor/ShapesPanel'
 import { findShape, type FlyerElement, type LibraryShape } from '../lib/shape-library'
 import { newMask, type PhotoMask } from '../lib/photo-masks'
@@ -117,8 +122,8 @@ function streamKey(intent: DesignEditIntent) {
 type BootState = { project: StoredProject | null; history: IntentHistory | null }
 
 /** The editor's pages, like a video editor's: one job each, the canvas always in the middle. */
-type EditorPage = 'design' | 'text' | 'colour' | 'media' | 'animate' | 'ai' | 'deliver' | 'history'
-const PAGE_ORDER: EditorPage[] = ['design', 'text', 'colour', 'media', 'animate', 'ai', 'deliver', 'history']
+type EditorPage = 'design' | 'text' | 'colour' | 'media' | 'animate' | 'ai' | 'deliver' | 'history' | 'brand'
+const PAGE_ORDER: EditorPage[] = ['design', 'text', 'colour', 'media', 'animate', 'ai', 'deliver', 'history', 'brand']
 type Delivery = { format: 'png' | 'jpeg'; scale: number; name: string }
 type LayerFilter = 'all' | 'text' | 'pictures' | 'logos' | 'shapes'
 
@@ -604,6 +609,10 @@ export default function Editor() {
   }, [applyStep, design, setSelectedId])
 
   // The shape library: any shape, or a ready-made flyer piece (a shape and its words, grouped).
+  const [layoutsOpen,setLayoutsOpen]=useState(false)
+  const [smartResize,setSmartResize] = useState(false)
+  const [refining, setRefining] = useState(false)
+  const [merging, setMerging] = useState(false)
   const [shapesOpen, setShapesOpen] = useState(false)
   /** Where the next new shape goes: the middle, stepped down-right past any shape already sitting there. */
   const nextCenter = useCallback((): [number, number] => {
@@ -1539,9 +1548,43 @@ export default function Editor() {
     { id: 'ai', label: 'Spyda AI', icon: Sparkles },
     { id: 'deliver', label: 'Deliver', icon: Download },
     { id: 'history', label: 'History', icon: Clock },
+    { id: 'brand', label: 'Brand Kit', icon: Store },
   ]
 
+  const canRefine = (o: DesignObject) => ['image','logo','icon','qr-code'].includes(o.kind)
+    && !o.protection.locked && o.protection.editableProperties.includes('assetRef')
+    && !!o.content.assetRef && !!images[o.content.assetRef] && o.source.provider === 'magic-layers'
+  const mergeCutouts = async () => {
+    const stage = stageRef.current
+    if (!design || !stage || merging) return
+    setMerging(true)
+    try {
+      const ordered = [...selectedObjects].sort((a,b) => a.zIndex - b.zIndex)
+      const nodes = ordered.map(o => stage.findOne((n: Konva.Node) => n.getAttr('cutoutLayerId') === o.id))
+      if (nodes.some(n => !n)) throw new Error('Wait until all selected cutouts are visible.')
+      const boxes = nodes.map(n => n!.getClientRect())
+      const x = Math.max(0, Math.min(...boxes.map(b => b.x))), y = Math.max(0, Math.min(...boxes.map(b => b.y)))
+      const w = Math.min(stage.width(), Math.max(...boxes.map(b => b.x + b.width))) - x
+      const h = Math.min(stage.height(), Math.max(...boxes.map(b => b.y + b.height))) - y
+      if (w <= 0 || h <= 0) throw new Error('The selected cutouts are outside the artboard.')
+      const pixelRatio = Math.min(UHD_LONG_EDGE / Math.max(w,h), Math.max(1, (design.canvas.width || stage.width()) / stage.width()))
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.max(1, Math.ceil(w * pixelRatio)); canvas.height = Math.max(1, Math.ceil(h * pixelRatio))
+      const ctx = canvas.getContext('2d')!
+      for (const node of nodes) ctx.drawImage(node!.toCanvas({x,y,width:w,height:h,pixelRatio}),0,0)
+      const blob = await new Promise<Blob>((ok,fail) => canvas.toBlob(b => b ? ok(b) : fail(Error('Could not merge cutouts.')), 'image/png'))
+      const top = ordered[ordered.length - 1]
+      const layer = makeLayer(design, 'image', { name: 'Merged cutout', assetRef: 'asset:' + await putAsset(blob), bounds: { x:x/stage.width()*100, y:y/stage.height()*100, width:w/stage.width()*100, height:h/stage.height()*100 }, zIndex:top.zIndex })
+      layer.source = { provider:'magic-layers', confidence:null, evidence:['merged-cutouts'] }
+      layer.sectionId = top.sectionId
+      applyStep([...ordered.map(o => ({ objectId:o.id, property:'removed' as const, value:true })), { objectId:layer.id, property:'create', value:layer }], 'Merge cutouts')
+      setSelectedId(layer.id)
+    } catch (e) { reportRejection(e instanceof Error ? e.message : 'Could not merge cutouts.') }
+    finally { setMerging(false) }
+  }
+
   const selectionPanel = multi ? (
+    <>{selectedObjects.every(o => canRefine(o) && o.status.visible) && <button className="mb-2 rounded-md bg-white/10 px-3 py-2 text-xs" disabled={merging} onClick={() => void mergeCutouts()}>{merging ? 'Merging�' : 'Merge cutouts into one layer'}</button>}
     <SelectionPanel
       objects={selectedObjects}
       onAlign={alignMany}
@@ -1555,10 +1598,11 @@ export default function Editor() {
       onPreview={play}
       alignTo={alignTo}
       onAlignTo={setAlignTo}
-    />
+    /></>
   ) : null
 
   const inspector = selectedObject ? (
+    <>{canRefine(selectedObject) && <button className="mb-2 w-full rounded-md bg-primary/15 px-3 py-2 text-xs font-semibold text-primary" onClick={() => setRefining(true)}>Refine Cutout</button>}
     <PropertiesPanel
       object={selectedObject}
       image={selectedObject.content.assetRef ? images[selectedObject.content.assetRef] : undefined}
@@ -1580,7 +1624,7 @@ export default function Editor() {
         const lifted = (selectedObject.kind === 'text' || selectedObject.kind === 'action') && selectedObject.content.assetRef
         applyStep(lifted ? [...liveTextIntents(selectedObject), ...intents] : intents, label, lifted ? undefined : coalesceKey)
       }}
-    />
+    /></>
   ) : null
 
   const sectionLabel = (text: string) => (
@@ -1613,6 +1657,21 @@ export default function Editor() {
   ) : null
 
   const panels: Record<EditorPage, React.ReactNode> = {
+    brand: <BrandAssetsView key={projectId} scope={projectId || 'editor'}
+      hint={a => a.kind === 'color' && (!selectedFillable || multi) ? 'Select one layer with an editable fill' :
+        a.kind === 'font' && (multi || !selectedObject || selectedObject.protection.locked || !selectedObject.protection.editableProperties.includes('fontFamily')) ? 'Select one editable text layer' : undefined}
+      onUseAsset={async a => {
+        if (a.kind === 'image' && design) {
+          const image = new Image(); image.src = a.value; await image.decode()
+          const ratio = image.naturalWidth / image.naturalHeight
+          const board = (design.canvas.width || 1080) / (design.canvas.height || 1350)
+          const w = Math.min(32,32*ratio/board), h = w*board/ratio
+          const ref = await putAsset(await (await fetch(a.value)).blob())
+          addLayer('image',{name:a.name,assetRef:'asset:'+ref,bounds:{x:50-w/2,y:50-h/2,width:w,height:h}})
+        } else if (a.kind === 'contact') addLayer('text',{name:a.name,text:a.value})
+        else if (selectedObject && a.kind === 'font') applyIntent({objectId:selectedObject.id,property:'fontFamily',value:a.value})
+        else if (selectedObject && a.kind === 'color') applyIntent({objectId:selectedObject.id,property:'fill',value:a.value})
+      }}/>,
     design: multi ? (
       <div>
         {sectionLabel('Selection')}
@@ -2402,6 +2461,9 @@ export default function Editor() {
 
         {/* Dock: the studio page, layers, navigator and history */}
         <aside className="mac-sidebar flex w-full shrink-0 flex-col border-t border-white/[0.06] bg-[#111214] lg:h-full lg:w-[288px] lg:border-l lg:border-t-0">
+          <button disabled={!design || !!magic} className="mx-2 mt-2 rounded-md border border-white/10 px-3 py-1.5 text-left text-xs font-semibold hover:bg-white/10" onClick={()=>setLayoutsOpen(true)}>Templates and My Layouts</button>
+          <button disabled={!design?.canvas.width || !design.canvas.height || !!magic} className="mx-2 mt-2 rounded-md border border-white/10 px-3 py-1.5 text-left text-xs font-semibold hover:bg-white/10 disabled:opacity-40" onClick={()=>setSmartResize(true)}>Smart Resize</button>
+          <button className="mx-2 mt-2 rounded-md border border-white/10 px-3 py-1.5 text-left text-xs font-semibold hover:bg-white/10" onClick={() => setPage('brand')}>Brand Kit</button>
           <div className="flex min-h-[320px] flex-1 flex-col lg:min-h-0">
             {panelHeader(pageTitle || 'Design', true, () => setPage('design'), page === 'design' && selectedObject ? <span className="min-w-0 truncate text-[10px] text-muted-foreground">{selectedObject.name}</span> : null)}
             <div className={`min-h-0 flex-1 p-2.5 ${page === 'ai' ? 'flex flex-col overflow-hidden' : 'overflow-y-auto'}`}>
@@ -2581,6 +2643,62 @@ export default function Editor() {
         )
       })() : null}
 
+      {layoutsOpen && design && <LayoutLibrary source={design} title={project.name} onClose={()=>setLayoutsOpen(false)}
+        onSave={async locks=>{
+          const doc=snapshotLayout(design,locks)
+          for(const o of doc.objects){
+            if(o.status.removed || o.content.assetRef || !['image','icon','logo'].includes(o.kind) || !o.transform.bounds || !project.referencePreview) continue
+            o.content.assetRef='asset:'+await putAsset(await pictureBlob(o))
+          }
+          let preview=''
+          const stage=stageRef.current
+          if(stage?.width()){
+            const handles=stage.find('Transformer'), visible=handles.map(n=>n.visible())
+            try{handles.forEach(n=>n.hide());preview=stage.toDataURL({mimeType:'image/jpeg',quality:0.8,pixelRatio:Math.min(1,320/stage.width())})}
+            catch{ /* A thumbnail is optional when external images cannot be exported. */ }
+            finally{handles.forEach((n,i)=>n.visible(visible[i]))}
+          }
+          return {doc,preview}
+        }} onOpen={(doc,name)=>{
+          if(readProjects().length>=MAX_PROJECTS) throw Error('Your local project list is full. Free a project slot to open a copy.')
+          if(edited.current) persist(design)
+          const id='spyda-'+crypto.randomUUID(), now=new Date().toISOString(), copy=structuredClone(doc)
+          copy.id=id
+          saveProject({id,name,createdAt:now,updatedAt:now,breakdown:designDocumentToLegacyBreakdown(copy),magicLayers:'done'})
+          if(!readProject(id)) throw Error('Could not save the new design. Check the available browser storage.')
+          setLayoutsOpen(false);navigate('/editor/'+encodeURIComponent(id))
+        }}/>}
+      {smartResize && design && <SmartResize source={design} images={images} fallback={flatFlyer} missingFonts={missingFonts}
+        onClose={()=>setSmartResize(false)} onCreate={async(next,label)=>{
+          if(readProjects().length >= MAX_PROJECTS) throw new Error('Your local project list is full. Free a project slot before creating another copy.')
+          const copy=structuredClone(next), id='spyda-'+crypto.randomUUID(), now=new Date().toISOString()
+          copy.id=id
+          for(const o of copy.objects){
+            if(o.content.assetRef || !['image','icon','logo'].includes(o.kind) || !o.transform.bounds || !project.referencePreview) continue
+            const original=design.objects.find(item=>item.id===o.id)!
+            o.content.assetRef='asset:'+await putAsset(await pictureBlob(original))
+          }
+          if(edited.current) persist(design)
+          const name=project.name+' · '+label+' '+copy.canvas.width+'×'+copy.canvas.height
+          saveProject({id,name,createdAt:now,updatedAt:now,breakdown:designDocumentToLegacyBreakdown(copy),magicLayers:'done'})
+          if(!readProject(id)) throw new Error('The resized copy could not be saved. Check the available browser storage.')
+          navigate('/editor/'+encodeURIComponent(id))
+        }}/>}
+      {refining && selectedObject && canRefine(selectedObject) && (
+        <RefineCutout key={selectedObject.id} name={selectedObject.name} image={images[selectedObject.content.assetRef!]}
+          sourceRef={typeof selectedObject.legacy.refineSource === 'string' ? selectedObject.legacy.refineSource : undefined}
+          onClose={() => setRefining(false)}
+          onSave={async (blob, part) => {
+            const changes: DesignEditIntent[] = [{objectId:selectedObject.id, property:'assetRef', value:'asset:' + await putAsset(blob)}]
+            if (part) {
+              const copy = structuredClone(selectedObject)
+              copy.id = newObjectId(); copy.name += ' (split)'; copy.content.assetRef = 'asset:' + await putAsset(part)
+              copy.relationships = {parentId:null,childIds:[],anchoredToIds:[],groupId:null}
+              changes.push({objectId:copy.id, property:'create', value:copy})
+            }
+            applyStep(changes, part ? 'Split cutout' : 'Refine cutout')
+          }} />
+      )}
       {shapesOpen ? (
         <ShapesPanel
           onInsert={insertShape}

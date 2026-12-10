@@ -1,3 +1,4 @@
+import { components, groupSubjects } from './subject-components'
 import type { DesignDocument, DesignObject, PercentBox } from '../core/design-document'
 import { BUNDLED_FAMILIES, preloadFonts } from './fonts'
 import { makeLayer } from './editor-objects'
@@ -64,9 +65,9 @@ function dims(source: MagicLayersOptions['source']) {
 }
 
 function clampRect(rect: Rect, width: number, height: number): Rect {
-  const x = Math.max(0, Math.floor(rect.x))
-  const y = Math.max(0, Math.floor(rect.y))
-  return { x, y, w: Math.max(1, Math.min(width - x, Math.ceil(rect.w))), h: Math.max(1, Math.min(height - y, Math.ceil(rect.h))) }
+  const x = Math.min(width - 1, Math.max(0, Math.floor(rect.x)))
+  const y = Math.min(height - 1, Math.max(0, Math.floor(rect.y)))
+  return { x, y, w: Math.max(1, Math.min(width, Math.ceil(rect.x + rect.w)) - x), h: Math.max(1, Math.min(height, Math.ceil(rect.y + rect.h)) - y) }
 }
 
 function hex([r, g, b]: Rgb) {
@@ -156,42 +157,6 @@ function dilate(mask: Uint8Array, width: number, height: number, radius: number)
     }
   }
   return out
-}
-
-/** Labels 8-connected components; returns per-component pixel lists' stats. */
-function components(mask: Uint8Array, width: number, height: number) {
-  const labels = new Int32Array(mask.length)
-  const stats: { area: number; x0: number; y0: number; x1: number; y1: number; sumX: number; sumY: number }[] = []
-  const stack: number[] = []
-  for (let start = 0; start < mask.length; start += 1) {
-    if (!mask[start] || labels[start]) continue
-    const id = stats.length + 1
-    const stat = { area: 0, x0: width, y0: height, x1: 0, y1: 0, sumX: 0, sumY: 0 }
-    labels[start] = id
-    stack.push(start)
-    while (stack.length) {
-      const at = stack.pop()!
-      const x = at % width
-      const y = (at - x) / width
-      stat.area += 1; stat.sumX += x; stat.sumY += y
-      if (x < stat.x0) stat.x0 = x
-      if (x > stat.x1) stat.x1 = x
-      if (y < stat.y0) stat.y0 = y
-      if (y > stat.y1) stat.y1 = y
-      for (let dy = -1; dy <= 1; dy += 1) {
-        const ny = y + dy
-        if (ny < 0 || ny >= height) continue
-        for (let dx = -1; dx <= 1; dx += 1) {
-          const nx = x + dx
-          if (nx < 0 || nx >= width) continue
-          const next = ny * width + nx
-          if (mask[next] && !labels[next]) { labels[next] = id; stack.push(next) }
-        }
-      }
-    }
-    stats.push(stat)
-  }
-  return { labels, stats }
 }
 
 /* ── ink: the pixels of one text block or mark, separated from their backdrop ── */
@@ -654,7 +619,7 @@ function maskCanvas(mask: Uint8Array | Uint8ClampedArray, width: number, height:
   const image = context.createImageData(width, height)
   for (let i = 0; i < mask.length; i += 1) {
     image.data[i * 4] = 255; image.data[i * 4 + 1] = 255; image.data[i * 4 + 2] = 255
-    image.data[i * 4 + 3] = mask[i] > 1 ? mask[i] : mask[i] ? 255 : 0
+    image.data[i * 4 + 3] = mask instanceof Uint8ClampedArray ? mask[i] : mask[i] ? 255 : 0
   }
   context.putImageData(image, 0, 0)
   if (!feather) return canvas
@@ -1102,7 +1067,7 @@ export async function runMagicLayers(options: MagicLayersOptions): Promise<Magic
   }
 
   // Pass 1: lines OCR read with confidence, at their exact positions.
-  const accepted: string[] = []
+  const accepted: { text: string; rect: Rect }[] = []
   for (const [index, line] of lines.sort((a, b) => a.rect.y - b.rect.y || a.rect.x - b.rect.x).entries()) {
     progress('Lifting the text', 0.3 + 0.1 * (index / Math.max(1, lines.length)))
     const ink = findInk(image, line.rect, claimed, { x: Math.min(2, (line.rect.h * 6) / Math.max(1, line.rect.w)), y: 0.22 }, true)
@@ -1115,7 +1080,7 @@ export async function runMagicLayers(options: MagicLayersOptions): Promise<Magic
     const fill = ink.pixels / Math.max(1, ink.box.w * ink.box.h)
     if (covered < 0.55 || ink.box.h > line.rect.h * 1.7 || fill < 0.04 || fill > 0.8) continue
     const text = bestSpelling(line.text, analysed)
-    accepted.push(letters(text))
+    accepted.push({ text: letters(text), rect: line.rect })
     await lift(ink, text, line.confidence, 'ocr-line')
   }
 
@@ -1125,11 +1090,12 @@ export async function runMagicLayers(options: MagicLayersOptions): Promise<Magic
   const blocks = analysed.filter(object => TEXT_KINDS.has(object.kind) && (object.content.text || '').trim())
   for (const [index, object] of blocks.entries()) {
     progress('Lifting the text', 0.4 + 0.08 * (index / Math.max(1, blocks.length)))
-    const remaining = (object.content.text || '').split(/\n+/).map(line => line.trim()).filter(Boolean)
-      .filter(line => !accepted.some(done => similarity(done, letters(line)) >= 0.72 || (letters(line).length > 3 && done.includes(letters(line)))))
-    if (!remaining.length) continue
     const rect = analysedRect(object, W, H)
     if (!rect) continue
+    const nearby = accepted.filter(({ rect: r }) => r.x < rect.x + rect.w && rect.x < r.x + r.w && r.y < rect.y + rect.h && rect.y < r.y + r.h)
+    const remaining = (object.content.text || '').split(/\n+/).map(line => line.trim()).filter(Boolean)
+      .filter(line => !nearby.some(({ text: done }) => similarity(done, letters(line)) >= 0.72 || (letters(line).length > 3 && done.includes(letters(line)))))
+    if (!remaining.length) continue
     const ink = findInk(image, rect, searched, { x: 0.3, y: 0.45 }, false, true)
     if (!ink || !ocr) continue
     const glyphs = letters(remaining.join('')).length
@@ -1159,14 +1125,13 @@ export async function runMagicLayers(options: MagicLayersOptions): Promise<Magic
      photos) into a precise outline, all in one pass. Where it cannot run, the
      pixel methods below take over. */
   progress('Outlining each element', 0.48)
-  const markCandidates = analysed.filter(item => !item.status.removed && (MARK_KINDS.has(item.kind)
-    || (item.kind === 'image' && (item.transform.bounds?.width ?? 100) * (item.transform.bounds?.height ?? 100) < 400)))
+  const markCandidates = analysed.filter(item => !item.status.removed && MARK_KINDS.has(item.kind))
     .map(object => ({ object, rect: analysedRect(object, W, H) }))
     .filter((entry): entry is { object: DesignObject; rect: Rect } => Boolean(entry.rect) && entry.rect!.w * entry.rect!.h <= W * H * 0.12)
   const photoCandidates = analysed
     .filter(item => item.kind === 'image' && !item.status.removed)
     .map(object => ({ object, rect: analysedRect(object, W, H) }))
-    .filter((entry): entry is { object: DesignObject; rect: Rect } => Boolean(entry.rect) && entry.rect!.w * entry.rect!.h > W * H * 0.06)
+    .filter((entry): entry is { object: DesignObject; rect: Rect } => Boolean(entry.rect) && entry.rect!.w * entry.rect!.h >= 16)
   const grow = (rect: Rect, by: number) => clampRect({ x: rect.x - rect.w * by, y: rect.y - rect.h * by, w: rect.w * (1 + 2 * by), h: rect.h * (1 + 2 * by) }, W, H)
   // The analyser's icon boxes are often off-centre, and SAM outlines whatever
   // its prompt lands on. So each mark is found in the pixels first and the
@@ -1255,6 +1220,12 @@ export async function runMagicLayers(options: MagicLayersOptions): Promise<Magic
 
   /* Marks: logos, icons, coins and badges */
   progress('Lifting logos and icons', 0.52)
+  async function refineSource(sourceCanvas: HTMLCanvasElement, crop: Rect) {
+    const k = full.width / W
+    const c = canvasOf(Math.ceil(crop.w * k), Math.ceil(crop.h * k))
+    c.getContext('2d')!.drawImage(sourceCanvas, Math.floor(crop.x * k), Math.floor(crop.y * k), c.width, c.height, 0, 0, c.width, c.height)
+    return 'asset:' + await saveAsset(await encodeCanvas(c, true))
+  }
   const markLayers: DesignObject[] = []
   for (const [index, { object, rect }] of markCandidates.entries()) {
     // Every aim is judged: an icon outline must be confident, compact, of icon
@@ -1293,6 +1264,14 @@ export async function runMagicLayers(options: MagicLayersOptions): Promise<Magic
       const sizeRatio = (ink.box.w * ink.box.h) / Math.max(1, rect.w * rect.h)
       if (fill < 0.12 || sizeRatio < 0.12 || sizeRatio > 3) continue
       hole = dilate(markShape(ink.mask, ink.box, W), W, H, 1)
+      let fresh = 0, total = 0
+      for (let i = 0; i < hole.length; i++) {
+        if (!hole[i]) continue
+        total++
+        if (claimed[i]) hole[i] = 0
+        else fresh++
+      }
+      if (!fresh || fresh < total / 2) continue
       crop = clampRect({ x: ink.box.x - 2, y: ink.box.y - 2, w: ink.box.w + 4, h: ink.box.h + 4 }, W, H)
     }
     const id = alphaCanvas
@@ -1300,8 +1279,9 @@ export async function runMagicLayers(options: MagicLayersOptions): Promise<Magic
       : await saveAsset(await encodeCanvas(matteCrop(full, crop, W, hole, W, [0, 0, 0], null), true))
     for (let i = 0; i < hole.length; i += 1) if (hole[i]) claimed[i] = 1
     const layer = makeLayer(doc, 'image', { assetRef: `asset:${id}`, name: object.name || 'Logo', bounds: toDocPercent(crop), zIndex: 0 })
-    layer.kind = object.kind === 'qr-code' ? 'qr-code' : object.kind === 'image' ? 'icon' : 'logo'
+    layer.kind = object.kind
     layer.source = { provider: 'magic-layers', confidence: sam ? Math.round(outline!.score * 100) / 100 : 0.8, evidence: [evidence] }
+    layer.legacy.refineSource = await refineSource(full, crop)
     markLayers.push(layer)
   }
 
@@ -1345,7 +1325,7 @@ export async function runMagicLayers(options: MagicLayersOptions): Promise<Magic
   }
 
   const taken = new Uint8Array(W * H)
-  const addSubject = async (alpha: Uint8ClampedArray, name: string, evidence: string, confidence: number) => {
+  const addSubject = async (alpha: Uint8ClampedArray, name: string, evidence: string, confidence: number, minArea: number) => {
     let area = 0, x0 = W, y0 = H, x1 = 0, y1 = 0
     for (let i = 0; i < alpha.length; i += 1) {
       if (alpha[i] <= 24) continue
@@ -1356,14 +1336,15 @@ export async function runMagicLayers(options: MagicLayersOptions): Promise<Magic
       if (y < y0) y0 = y
       if (y > y1) y1 = y
     }
-    if (area < W * H * 0.015 || area > W * H * 0.8) return false
+    if (area < minArea || area > W * H * 0.8) return false
     const crop = clampRect({ x: x0 - 2, y: y0 - 2, w: x1 - x0 + 5, h: y1 - y0 + 5 }, W, H)
     // An opaque core with only the core filled behind it: nothing shows through before anything moves.
     const core = new Uint8Array(W * H)
-    for (let i = 0; i < core.length; i += 1) if (alpha[i] > 160) { core[i] = 1; alpha[i] = 255; taken[i] = 1 }
+    for (let i = 0; i < core.length; i += 1) { if (alpha[i]) taken[i] = 1; if (alpha[i] > 160) { core[i] = 1; alpha[i] = 255 } }
     const id = await cutout(clean, maskCanvas(alpha, W, H), crop, W, saveAsset)
     const layer = makeLayer(doc, 'image', { assetRef: `asset:${id}`, name, bounds: toDocPercent(crop), zIndex: 0 })
     layer.source = { provider: 'magic-layers', confidence, evidence: [evidence] }
+    layer.legacy.refineSource = await refineSource(clean, crop)
     subjectLayers.push(layer)
     const hole = dilate(core, W, H, 1)
     if (!subjectHole) subjectHole = hole
@@ -1371,9 +1352,11 @@ export async function runMagicLayers(options: MagicLayersOptions): Promise<Magic
     return true
   }
 
-  // Largest photos first, so a small one inside a big one keeps its own pixels.
+  // Give a smaller nested subject first claim on shared pixels.
+  const resolved = new Set<string>()
+  const minSubjectArea = (rect: Rect) => Math.max(16, Math.min(W * H * 0.015, rect.w * rect.h * 0.08))
   const photoOrder = photoCandidates.map((entry, index) => ({ ...entry, outline: photoOutlines[index], prompt: photoPrompts[index] }))
-    .sort((a, b) => b.rect.w * b.rect.h - a.rect.w * a.rect.h)
+    .sort((a, b) => a.rect.w * a.rect.h - b.rect.w * b.rect.h)
   for (const { object, rect, outline, prompt } of photoOrder) {
     // A subject may be cut by the picture's own edges, but not by all four sides of its box.
     const chosen = bestCandidate(outline, candidate => acceptOutline(candidate, rect, 0.7, 0.25, prompt, 2))
@@ -1390,26 +1373,34 @@ export async function runMagicLayers(options: MagicLayersOptions): Promise<Magic
       alpha[i] = edge >= 230 ? 255 : Math.max(edge, Math.min(soft, 255))
     }
     const label = (object.name && object.name.length < 40 ? object.name : object.content.description?.split(/[,.]/)[0]?.slice(0, 36)) || 'Subject'
-    await addSubject(alpha, label, 'sam-subject', Math.round(shape.score * 100) / 100)
+    if (await addSubject(alpha, label, 'sam-subject', Math.round(shape.score * 100) / 100, minSubjectArea(rect))) resolved.add(object.id)
   }
 
-  // No outline for any photo: one subject from the matte, as before.
-  if (!subjectLayers.length && matteData) {
-    const photos = photoCandidates.map(({ rect }) => ({ x0: rect.x - rect.w * 0.1, y0: rect.y - rect.h * 0.1, x1: rect.x + rect.w * 1.1, y1: rect.y + rect.h * 1.1 }))
-    const inPhoto = (x: number, y: number) => !photos.length || photos.some(r => x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1)
-    const alpha = new Uint8ClampedArray(W * H)
-    for (let i = 0; i < W * H; i += 1) {
-      const x = i % W, y = (i - x) / W
-      alpha[i] = !inPhoto(x, y) || claimed[i] ? 0 : matteData[i * 4 + 3]
-    }
-    // Only the largest connected subject (and pieces at least a fifth its size) survive.
+  const pending = photoCandidates.filter(({ object }) => !resolved.has(object.id))
+  if (matteData && (pending.length || !photoCandidates.length)) {
+    const regions = pending.map(({ rect }) => grow(rect, 0.1))
     const solid = new Uint8Array(W * H)
-    for (let i = 0; i < solid.length; i += 1) solid[i] = alpha[i] > 24 ? 1 : 0
+    const scan = regions.length ? regions : [{ x: 0, y: 0, w: W, h: H }]
+    for (const r of scan) for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) {
+      const i = y * W + x
+      if (!claimed[i] && !taken[i] && matteData[i * 4 + 3] > 24) solid[i] = 1
+    }
     const { labels, stats } = components(solid, W, H)
-    const largest = Math.max(0, ...stats.map(stat => stat.area))
-    for (let i = 0; i < solid.length; i += 1) if (!solid[i] || stats[labels[i] - 1].area < largest * 0.2) alpha[i] = 0
-    if (!(await addSubject(alpha, 'Subject', 'subject-matte', 0.8)) && !photos.length) warnings.push('No clear subject was found, so the picture stayed in the background.')
+    const groups = groupSubjects(stats, regions, W * H)
+    for (const { ids, bounds, owner } of groups) {
+      const candidate = pending[owner]
+      const alpha = new Uint8ClampedArray(W * H)
+      for (let y = bounds.y; y < bounds.y + bounds.h; y++) for (let x = bounds.x; x < bounds.x + bounds.w; x++) {
+        const i = y * W + x
+        if (ids.has(labels[i])) alpha[i] = matteData[i * 4 + 3]
+      }
+      const name = candidate?.object.name || `Subject ${subjectLayers.length + 1}`
+      if (await addSubject(alpha, name, 'subject-matte', 0.8, candidate ? minSubjectArea(candidate.rect) : Math.max(16, W * H * 0.003)) && candidate) resolved.add(candidate.object.id)
+    }
   }
+  const missed = photoCandidates.filter(({ object }) => !resolved.has(object.id))
+  if (missed.length) warnings.push(`Could not isolate ${missed.map(({ object }) => object.name || 'an image').join(', ')} into separate layers.`)
+  else if (!subjectLayers.length && matteData) warnings.push('No clear subject was found, so the picture stayed in the background.')
 
   /* Background */
   progress('Filling in the background', 0.84)
