@@ -22,6 +22,7 @@ import VoiceStudio from '../components/video/VoiceStudio'
 import CutAssistant from '../components/video/CutAssistant'
 import EditAssistant from '../components/video/EditAssistant'
 import { applyEditPlan } from '../lib/video/edit-ai'
+import { fastExport, fastExportExtension, type FrameSource } from '../lib/video/fast-export'
 import { rippleCut, savedSeconds, type Range as CutRange } from '../lib/video/cut-ai'
 import DeleteMediaButton from '../components/video/DeleteMediaButton'
 import { renderSoundEffects } from '../lib/video/sound-effects'
@@ -793,7 +794,8 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
 
   /* ── drawing a frame ─────────────────────────────────────────────── */
 
-  const draw = useCallback((t: number) => {
+  /** Draws the frame at `t`. An export passes its own decoded `frames` for the video clips. */
+  const draw = useCallback((t: number, frames?: Map<string, FrameSource>) => {
     const output = outputRef.current
     const gl = renderer.current
     if (!output || !gl || !glCanvas.current) return
@@ -802,12 +804,14 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
       const element = elementFor(item.clip)
       const info = mediaFor(item.clip)
       if (!element || !info) return null
-      if (element instanceof HTMLVideoElement && element.readyState < 2) return null
+      const decoded = frames && element instanceof HTMLVideoElement ? frames.get(item.clip.id) : undefined
+      if (frames && element instanceof HTMLVideoElement && !decoded) return null
+      if (!decoded && element instanceof HTMLVideoElement && element.readyState < 2) return null
       if (element instanceof HTMLImageElement && !element.complete) return null
       return {
-        source: element,
-        width: element instanceof HTMLVideoElement ? element.videoWidth : element.naturalWidth,
-        height: element instanceof HTMLVideoElement ? element.videoHeight : element.naturalHeight,
+        source: decoded?.source ?? element,
+        width: decoded?.width ?? (element instanceof HTMLVideoElement ? element.videoWidth : element.naturalWidth),
+        height: decoded?.height ?? (element instanceof HTMLVideoElement ? element.videoHeight : element.naturalHeight),
         fit: item.clip.fit,
         grade: before ? NEUTRAL_GRADE : item.clip.grade,
         effect: item.clip.effect,
@@ -1531,12 +1535,72 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
     const to = Math.max(from + 0.1, Math.min(request.to, end))
     const length = to - from
     const fileBase = request.name.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || `spyda-video-${format.id}`
-    if (typeof MediaRecorder === 'undefined') { setNotice('This browser cannot record video. Try Chrome or Edge.'); return }
-    const type = ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1.4D0028,mp4a.40.2', 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'].find(candidate => MediaRecorder.isTypeSupported(candidate))
-    if (!type) { setNotice('This browser cannot record video.'); return }
-    // The download card records the edit, compresses it when asked, then charges for it.
+    const bits = QUALITIES.find(item => item.value === quality)?.bits ?? 1
+    // Fast: rendered offline, frame by frame, with the browser's encoder. Older browsers record the edit as it plays.
+    const fastExtension = await fastExportExtension(output.width, output.height).catch(() => null)
+    const recordType = typeof MediaRecorder === 'undefined' ? undefined : ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1.4D0028,mp4a.40.2', 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'].find(candidate => MediaRecorder.isTypeSupported(candidate))
+    if (!fastExtension && !recordType) { setNotice('This browser cannot export video. Try Chrome or Edge.'); return }
+    const extension = fastExtension ?? (recordType!.includes('mp4') ? 'mp4' : 'webm')
+    const fileName = `${fileBase}.${extension}`
+
+    const renderFast = async (report: (share: number, label: string) => void) => {
+      // Pictures on the timeline have to be loaded before their frames are drawn.
+      const clips = [...placedRef.current, ...overlaysRef.current]
+      await Promise.all(clips.map(item => {
+        const element = elementFor(item.clip)
+        return element instanceof HTMLImageElement ? element.decode().catch(() => undefined) : undefined
+      }))
+      const { blob } = await fastExport({
+        project: projectRef.current,
+        media: mediaRef.current,
+        clips,
+        from, to, fps, bits,
+        canvas: output,
+        drawFrame: (t, frames) => draw(t, frames),
+        onProgress: (share, label) => { setExporting(share); report(share, label) },
+      })
+      return blob
+    }
+
+    /** The edit played in real time and recorded from the preview. */
+    const recordLive = async (report: (share: number, label: string) => void, type: string) => {
+      // Make sure the sound graph exists before recording starts.
+      for (const item of placed) { const element = elementFor(item.clip); if (element instanceof HTMLVideoElement) route(element, item.clip.muted ? 0 : item.clip.volume) }
+      await sync(from, false)
+      draw(from)
+      const stream = output.captureStream(fps)
+      const recorderAudio = audio.current?.recorder.stream.getAudioTracks() ?? []
+      for (const track of recorderAudio) stream.addTrack(track)
+      const recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: Math.round(project.width * project.height * fps * 0.27 * bits) })
+      const chunks: Blob[] = []
+      recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data) }
+      const finished = new Promise<void>(resolve => { recorder.onstop = () => resolve() })
+      recorder.start(250)
+      const startedAt = performance.now()
+      await sync(from, true)
+      await new Promise<void>(resolve => {
+        const frame = () => {
+          const t = from + (performance.now() - startedAt) / 1000
+          if (t >= to) { resolve(); return }
+          void sync(t, true)
+          draw(t)
+          const done = (t - from) / length
+          setExporting(done)
+          report(done, 'Rendering your video…')
+          setTime(t)
+          requestAnimationFrame(frame)
+        }
+        requestAnimationFrame(frame)
+      })
+      recorder.stop()
+      await finished
+      for (const track of recorderAudio) stream.removeTrack(track)
+      return new Blob(chunks, { type: type.split(';')[0] })
+    }
+
+    // The download card renders the edit, compresses it when asked, then charges for it.
     const saved = await download({
-      name: `${fileBase}.${type.includes('mp4') ? 'mp4' : 'webm'}`,
+      name: fileName,
       kind: 'video',
       title: 'Download your video',
       produce: async report => {
@@ -1544,47 +1608,28 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
         setSelection(null)
         setExporting(0)
         exportingRef.current = true
+        const startedAt = performance.now()
         try {
-          // Make sure the sound graph exists before recording starts.
-          for (const item of placed) { const element = elementFor(item.clip); if (element instanceof HTMLVideoElement) route(element, item.clip.muted ? 0 : item.clip.volume) }
-          await sync(from, false)
-          draw(from)
-          const stream = output.captureStream(fps)
-          const recorderAudio = audio.current?.recorder.stream.getAudioTracks() ?? []
-          for (const track of recorderAudio) stream.addTrack(track)
-          const bits = QUALITIES.find(item => item.value === quality)?.bits ?? 1
-          const recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: Math.round(project.width * project.height * fps * 0.27 * bits) })
-          const chunks: Blob[] = []
-          recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data) }
-          const finished = new Promise<void>(resolve => { recorder.onstop = () => resolve() })
-          recorder.start(250)
-          const startedAt = performance.now()
-          await sync(from, true)
-          await new Promise<void>(resolve => {
-            const frame = () => {
-              const t = from + (performance.now() - startedAt) / 1000
-              if (t >= to) { resolve(); return }
-              void sync(t, true)
-              draw(t)
-              const done = (t - from) / length
-              setExporting(done)
-              report(done, 'Rendering your video…')
-              setTime(t)
-              requestAnimationFrame(frame)
+          let result: Blob | null = null
+          if (fastExtension) {
+            try {
+              result = await renderFast(report)
+            } catch (error) {
+              // Only if the fast render fails, and the recorder can make the same kind of file.
+              if (!recordType || (recordType.includes('mp4') ? 'mp4' : 'webm') !== extension) throw error
+              console.warn('[export] fast render failed, recording instead', error)
             }
-            requestAnimationFrame(frame)
-          })
-          recorder.stop()
-          await finished
-          for (const track of recorderAudio) stream.removeTrack(track)
-          const result = new Blob(chunks, { type: type.split(';')[0] })
+          }
+          if (!result) result = await recordLive(report, recordType!)
           const megabytes = result.size / 1024 / 1024
-          setExportsDone(current => [{ name: `${fileBase}.${type.includes('mp4') ? 'mp4' : 'webm'}`, length, size: megabytes < 1 ? `${Math.max(1, Math.round(result.size / 1024))} KB` : `${megabytes.toFixed(1)} MB`, at: new Date().toISOString() }, ...current].slice(0, 8))
+          setExportsDone(current => [{ name: fileName, length, size: megabytes < 1 ? `${Math.max(1, Math.round(result.size / 1024))} KB` : `${megabytes.toFixed(1)} MB`, at: new Date().toISOString() }, ...current].slice(0, 8))
+          console.info(`[export] ${formatTime(length)} at ${project.width}×${project.height} ${fps} fps in ${((performance.now() - startedAt) / 1000).toFixed(1)} s`)
           return result
         } finally {
           stop()
           setExporting(null)
           exportingRef.current = false
+          void sync(timeRef.current, false).then(() => draw(timeRef.current))
         }
       },
     })

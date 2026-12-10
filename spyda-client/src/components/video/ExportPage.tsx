@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { FORMATS, formatTime } from '../../lib/video/timeline'
+import { canFastExport, exportBitrate } from '../../lib/video/fast-export'
 import { Check, Download, Loader2, Smartphone, Monitor, Square, Clapperboard } from '../ui/icons'
 
 /**
@@ -53,7 +54,8 @@ export default function ExportPage({ projectName, format, onFormat, fps, onFps, 
   const ready = clipCount > 0 && length >= 0.2 && exporting == null
   const estimate = useMemo(() => {
     const bits = quality === 'max' ? 2 : quality === 'standard' ? 0.5 : 1
-    const megabytes = (size.width * size.height * fps * 0.27 * bits * length) / 8 / 1024 / 1024
+    // The most it can be: simple footage comes out much smaller.
+    const megabytes = ((canFastExport() ? exportBitrate(size.width, size.height, fps, bits) : size.width * size.height * fps * 0.27 * bits) + 192_000) * length / 8 / 1024 / 1024
     return megabytes < 1 ? `${Math.max(1, Math.round(megabytes * 1024))} KB` : `${megabytes.toFixed(megabytes < 10 ? 1 : 0)} MB`
   }, [fps, length, quality, size.height, size.width])
 
@@ -127,7 +129,7 @@ export default function ExportPage({ projectName, format, onFormat, fps, onFps, 
 
           <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-4">
             <div className="flex items-center justify-between text-[11px]">
-              <span className="text-muted-foreground">About {estimate} · plays back in real time while it exports</span>
+              <span className="text-muted-foreground">Up to {estimate} · {canFastExport() ? 'renders faster than it plays' : 'plays back in real time while it exports'}</span>
               <span className="font-mono text-muted-foreground">{formatTime(length)}</span>
             </div>
             {exporting != null ? (
