@@ -220,6 +220,8 @@ export type Title = {
   shadow: boolean
   /** Lines wrap at this width (fraction of the frame). */
   maxWidth: number
+  /** Made by Spyda AI's captions, so a new set of captions replaces it. */
+  caption?: boolean
 }
 
 /** Older titles (and presets) fill in from these. */

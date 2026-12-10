@@ -20,6 +20,8 @@ import {
 import { BUNDLED_FAMILIES, loadFontPreviews, previewFamily } from '../lib/fonts'
 import VoiceStudio from '../components/video/VoiceStudio'
 import CutAssistant from '../components/video/CutAssistant'
+import EditAssistant from '../components/video/EditAssistant'
+import { applyEditPlan } from '../lib/video/edit-ai'
 import { rippleCut, savedSeconds, type Range as CutRange } from '../lib/video/cut-ai'
 import DeleteMediaButton from '../components/video/DeleteMediaButton'
 import { renderSoundEffects } from '../lib/video/sound-effects'
@@ -494,6 +496,8 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
   // Spyda AI on the Cut page, open by default on wide screens; and the cuts it proposes, shown on the timeline.
   const [cutAiOpen, setCutAiOpen] = useState(() => typeof window !== 'undefined' && window.innerWidth >= 1280)
   const [cutPreview, setCutPreview] = useState<CutRange[] | null>(null)
+  // Spyda AI on the Edit page; it takes the inspector's place while open.
+  const [editAiOpen, setEditAiOpen] = useState(false)
   const [dropping, setDropping] = useState(false)
   const [dropMarker, setDropMarker] = useState<{ track: LaneId; x: number } | null>(null)
   const [quality, setQuality] = useState<(typeof QUALITIES)[number]['value']>(() => QUALITIES.find(item => item.value === initial.quality)?.value ?? 'high')
@@ -2366,7 +2370,10 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
               <button type="button" onClick={() => addTitle()} title="Add a title at the playhead" aria-label="Add a title" className={toolButton}><Type className="h-3.5 w-3.5 shrink-0" /><span className="transport-label">Title</span></button>
               <button type="button" onClick={() => fileRef.current?.click()} title="Import media" aria-label="Import media" className={toolButton}><Plus className="h-3.5 w-3.5 shrink-0" /><span className="transport-label">Media</span></button>
               <button type="button" onClick={() => { stop(); setRecordingVoice(timeRef.current) }} title="Record a voice-over at the playhead" aria-label="Record a voice-over" className={toolButton}><Mic className="h-3.5 w-3.5 shrink-0" /><span className="transport-label">Voice</span></button>
-              {page === 'cut' ? <button type="button" onClick={() => setCutAiOpen(open => !open)} aria-pressed={cutAiOpen} title="Spyda AI: tell it what to cut" aria-label="Spyda AI" className={`${toolButton} ${cutAiOpen ? '!bg-primary/15 !text-primary' : ''}`}><Sparkles className="h-3.5 w-3.5 shrink-0" /><span className="transport-label">Spyda AI</span></button> : null}
+              {page === 'cut' || page === 'edit' ? (() => {
+                const open = page === 'cut' ? cutAiOpen : editAiOpen
+                return <button type="button" onClick={() => (page === 'cut' ? setCutAiOpen : setEditAiOpen)(value => !value)} aria-pressed={open} title={page === 'cut' ? 'Spyda AI: tell it what to cut' : 'Spyda AI: captions, titles and transitions'} aria-label="Spyda AI" className={`${toolButton} ${open ? '!bg-primary/15 !text-primary' : ''}`}><Sparkles className="h-3.5 w-3.5 shrink-0" /><span className="transport-label">Spyda AI</span></button>
+              })() : null}
               <button type="button" onClick={saveFrame} disabled={!placed.length} title="Save this frame as a PNG" aria-label="Save this frame as a PNG" className={`${toolButton} hidden lg:inline-flex`}><ImagePlus className="h-3.5 w-3.5 shrink-0" /><span className="transport-label">Save frame</span></button>
               <button type="button" onClick={addMarker} title="Add a marker at the playhead (M)" aria-label="Add a marker" className={toolButton}><span className="inline-block h-3 w-2.5 bg-current" style={{ clipPath: 'polygon(0 0, 100% 0, 100% 70%, 50% 100%, 0 70%)' }} /><span className="transport-label">Marker</span></button>
               {page === 'cut' ? (
@@ -2535,7 +2542,23 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
             />
           </aside>
         ) : null}
-        <aside className={`mac-sidebar w-[300px] shrink-0 overflow-y-auto border-l border-white/[0.06] bg-[#111214] ${page === 'edit' ? '' : 'hidden'}`}>
+        {page === 'edit' && editAiOpen ? (
+          <aside aria-label="Spyda AI" className="mac-sidebar fixed inset-x-0 bottom-0 z-40 flex h-[72dvh] flex-col overflow-hidden rounded-t-2xl border-t border-white/[0.08] bg-[#111214] shadow-[0_-20px_60px_rgba(0,0,0,0.5)] lg:static lg:z-auto lg:h-auto lg:w-[320px] lg:shrink-0 lg:rounded-none lg:border-l lg:border-t-0 lg:shadow-none">
+            <EditAssistant
+              project={project}
+              media={media}
+              captureStills={captureStills}
+              onSeek={seek}
+              onApply={(plan, use, parts) => {
+                setSelection(null)
+                change(current => applyEditPlan(current, plan, use))
+                setNotice(`Spyda AI added ${parts}. Ctrl+Z undoes it.`)
+              }}
+              onClose={() => setEditAiOpen(false)}
+            />
+          </aside>
+        ) : null}
+        <aside className={`mac-sidebar w-[300px] shrink-0 overflow-y-auto border-l border-white/[0.06] bg-[#111214] ${page === 'edit' && !editAiOpen ? '' : 'hidden'}`}>
           {selectedClip && selection?.kind === 'clip' ? (() => {
             const clip = selectedClip
             const info = mediaFor(clip)

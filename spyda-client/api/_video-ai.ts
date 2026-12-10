@@ -223,3 +223,153 @@ export async function planCuts(input: CutInput, client = new Anthropic()): Promi
     .join('');
   return readCutReply(text, input);
 }
+
+/* ── the edit plan (Edit page): captions, titles, transitions ────── */
+
+export const TRANSITION_IDS = ['cut', 'crossfade', 'dip-black', 'dip-white', 'push-left', 'push-up', 'slide-left', 'wipe', 'circle', 'zoom', 'whip', 'spin', 'glitch', 'blur', 'burn', 'luma'] as const;
+export const TITLE_STYLES = ['big', 'headline', 'lower-third', 'label'] as const;
+
+const EditSchema = z.object({
+  summary: z.string(),
+  captions: z.array(z.object({ start: z.number(), end: z.number(), text: z.string() })),
+  titles: z.array(z.object({ start: z.number(), duration: z.number(), text: z.string(), style: z.enum(TITLE_STYLES), reason: z.string() })),
+  transitions: z.array(z.object({ after_clip: z.number().int(), type: z.enum(TRANSITION_IDS), reason: z.string() })),
+});
+export type EditPlan = z.infer<typeof EditSchema>;
+
+export const EDIT_JSON_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['summary', 'captions', 'titles', 'transitions'],
+  properties: {
+    summary: { type: 'string', description: 'One or two plain sentences for the editor: what you added.' },
+    captions: {
+      type: 'array',
+      description: 'Caption lines timed to the speech, earliest first, not overlapping. Empty unless captions were asked for.',
+      items: {
+        type: 'object', additionalProperties: false, required: ['start', 'end', 'text'],
+        properties: { start: { type: 'number' }, end: { type: 'number' }, text: { type: 'string' } },
+      },
+    },
+    titles: {
+      type: 'array',
+      description: 'On-screen titles to add. Empty unless the request calls for titles.',
+      items: {
+        type: 'object', additionalProperties: false, required: ['start', 'duration', 'text', 'style', 'reason'],
+        properties: {
+          start: { type: 'number' },
+          duration: { type: 'number' },
+          text: { type: 'string' },
+          style: { type: 'string', enum: [...TITLE_STYLES], description: 'big: a title card; headline: a bold short line mid-frame; lower-third: a name or place at the bottom left (use a line break between name and role); label: a small chapter label at the top.' },
+          reason: { type: 'string' },
+        },
+      },
+    },
+    transitions: {
+      type: 'array',
+      description: 'Transitions to set. after_clip is the clip number (from the clip list) the transition leads out of; the last clip has none. Empty unless asked.',
+      items: {
+        type: 'object', additionalProperties: false, required: ['after_clip', 'type', 'reason'],
+        properties: { after_clip: { type: 'integer' }, type: { type: 'string', enum: [...TRANSITION_IDS] }, reason: { type: 'string' } },
+      },
+    },
+  },
+} as const;
+
+export type EditInput = {
+  request: string;
+  duration: number;
+  words: Word[];
+  clips: Array<{ start: number; end: number; name: string; transition: string }>;
+  titles: Array<{ start: number; duration: number; text: string }>;
+  frames: Array<{ t: number; image: string }>;
+};
+
+export function readEditInput(body: any): EditInput {
+  const base = readCutInput({ ...body, range: { start: 0, end: body?.duration } });
+  const clips = (Array.isArray(body?.clips) ? body.clips.slice(0, 500) : [])
+    .map((item: any) => ({ start: Number(item?.start), end: Number(item?.end), name: String(item?.name ?? '').slice(0, 120), transition: String(item?.transition ?? 'cut').slice(0, 20) }))
+    .filter((item: any) => Number.isFinite(item.start) && item.end > item.start);
+  const titles = (Array.isArray(body?.titles) ? body.titles.slice(0, 300) : [])
+    .map((item: any) => ({ start: Number(item?.start), duration: Number(item?.duration), text: String(item?.text ?? '').slice(0, 200) }))
+    .filter((item: any) => Number.isFinite(item.start) && item.duration > 0);
+  return { request: base.request, duration: base.duration, words: base.words, clips, titles, frames: base.frames };
+}
+
+const EDIT_SYSTEM = `You are Spyda AI, the editing assistant on the Edit page of Spyda's video editor. You add captions, on-screen titles and transitions; the editor adds them for you, and the person reviews them before they are applied.
+
+You get the person's request, the numbered clips on the main track (with the transition each one has now), the titles already on the timeline, a transcript with the time of every word (seconds of the timeline), and a few stills with their times.
+
+Captions (only when asked):
+- Cover the speech from start to end, one line on screen at a time, earliest first, never overlapping.
+- Short lines for phones: about 2 to 6 words, at most 32 characters. Break at natural pauses and phrase boundaries, never in the middle of a name or number.
+- Each caption starts at its first word's start and ends at its last word's end (you may hold it up to 0.3 s longer, but never past the next caption's start).
+- Write what was said, with correct spelling, capitals and light punctuation. Leave out filler words ("um", "uh"). Do not invent or rephrase words.
+
+Titles (only when the request calls for them):
+- A title card ("big") at the start when asked for an opening title; a "lower-third" for a person's name and role or a place; "headline" for a short punchy line that sums up a moment; "label" for a chapter or topic heading.
+- Use the transcript and stills to choose the words and the moment. Keep titles short (at most 6 words per line). Durations of 2 to 4 seconds. Do not cover another title.
+
+Transitions (only when asked):
+- Set them between clips (after_clip is the clip number the transition leads out of; never the last clip). Match the mood: crossfade or dip-black for calm or emotional edits, whip, push-left, zoom or glitch for energetic ones, cut where a hard cut is better. Do not change the transitions the request does not ask about.
+
+Return empty lists for anything the request does not ask for. If the request cannot be done with captions, titles or transitions, return empty lists and say why in the summary. The summary is shown to the person: one or two plain sentences, no jargon.`;
+
+export function buildEditRequest(input: EditInput) {
+  const facts = [
+    `The person asks: ${input.request}`,
+    `The edit is ${round(input.duration)} s long.`,
+    `Clips on the main track (number: start-end name, current transition out):\n${input.clips.map((item, index) => `${index}: ${round(item.start)}-${round(item.end)} ${item.name}, ${item.transition}`).join('\n') || '(none)'}`,
+    `Titles already on the timeline:\n${input.titles.map(item => `${round(item.start)}-${round(item.start + item.duration)} ${JSON.stringify(item.text)}`).join('\n') || '(none)'}`,
+    `Transcript, one word per line as start-end word:\n${wordLines(input.words, { start: 0, end: input.duration }) || '(no speech found)'}`,
+  ].join('\n\n');
+  const content: any[] = [];
+  for (const frame of input.frames) {
+    const [, type, data] = DATA_JPEG.exec(frame.image)!;
+    content.push({ type: 'text', text: `Still at ${round(frame.t)} s:` });
+    content.push({ type: 'image', source: { type: 'base64', media_type: `image/${type.toLowerCase()}`, data } });
+  }
+  content.push({ type: 'text', text: facts });
+  return {
+    model: VIDEO_AI_MODEL,
+    max_tokens: 64000,
+    betas: [VIDEO_AI_FALLBACK_BETA],
+    fallbacks: 'default' as const,
+    output_config: { effort: 'high' as const, format: { type: 'json_schema' as const, schema: EDIT_JSON_SCHEMA } },
+    system: [{ type: 'text' as const, text: EDIT_SYSTEM, cache_control: { type: 'ephemeral' as const } }],
+    messages: [{ role: 'user' as const, content }],
+  };
+}
+
+/** Checks the plan: inside the edit, captions sorted and not overlapping, titles 0.5-10 s, transitions on real clips. */
+export function readEditReply(text: string, input: { duration: number; clips: readonly unknown[] }): EditPlan {
+  let parsed: unknown;
+  try { parsed = JSON.parse(text); } catch { throw new HttpError(502, 'Spyda AI returned an unreadable plan. Your credits were refunded; try again.'); }
+  const plan = EditSchema.safeParse(parsed);
+  if (!plan.success) throw new HttpError(502, 'Spyda AI returned an unreadable plan. Your credits were refunded; try again.');
+  const end = input.duration;
+  const captions = plan.data.captions
+    .map(item => ({ start: round(Math.max(0, item.start)), end: round(Math.min(end, item.end)), text: item.text.trim().slice(0, 120) }))
+    .filter(item => item.text && item.end - item.start >= 0.2)
+    .sort((a, b) => a.start - b.start);
+  for (let i = 0; i < captions.length - 1; i++) captions[i].end = Math.min(captions[i].end, captions[i + 1].start);
+  const titles = plan.data.titles
+    .map(item => ({ ...item, start: round(Math.min(Math.max(0, item.start), Math.max(0, end - 0.5))), duration: round(Math.min(10, Math.max(0.5, item.duration))), text: item.text.trim().slice(0, 200), reason: item.reason.slice(0, 140) }))
+    .filter(item => item.text);
+  const seen = new Set<number>();
+  const transitions = plan.data.transitions
+    .filter(item => item.after_clip >= 0 && item.after_clip < input.clips.length - 1 && !seen.has(item.after_clip) && seen.add(item.after_clip))
+    .map(item => ({ ...item, reason: item.reason.slice(0, 140) }));
+  return { summary: plan.data.summary.slice(0, 600), captions: captions.filter(item => item.end - item.start >= 0.2), titles, transitions };
+}
+
+async function finalText(request: any, client: Anthropic) {
+  const message = await client.beta.messages.stream(request).finalMessage();
+  if (message.stop_reason === 'refusal') throw new HttpError(422, 'Spyda AI declined this request. Your credits were refunded; try asking differently.');
+  if (message.stop_reason === 'max_tokens') throw new HttpError(502, 'The plan was too long to finish. Your credits were refunded; try a shorter part of the edit.');
+  return message.content.filter(block => block.type === 'text').map(block => (block as { text: string }).text).join('');
+}
+
+export async function planEdit(input: EditInput, client = new Anthropic()): Promise<EditPlan> {
+  return readEditReply(await finalText(buildEditRequest(input), client), input);
+}

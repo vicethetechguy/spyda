@@ -206,7 +206,7 @@ function toBase64(bytes: Uint8Array) {
 
 /* ── the server ──────────────────────────────────────────────────── */
 
-async function call<T>(body: Record<string, unknown>): Promise<T> {
+export async function call<T>(body: Record<string, unknown>): Promise<T> {
   const { data } = await supabase.auth.getSession()
   const token = data.session?.access_token
   if (!token) throw new Error('Sign in to use Spyda AI.')
@@ -267,3 +267,26 @@ export function stillTimes(range: Range, count = 12) {
   return Array.from({ length: n }, (_, i) => Math.round((range.start + (span * (i + 0.5)) / n) * 100) / 100)
 }
 
+
+/* ── hearing the edit, once per version of the main track ───────── */
+
+export type Heard = { words: Word[]; silences: Range[] }
+let heardCache: { key: string; heard: Heard } | null = null
+
+/** The main track's sound changes only when its clips do. */
+export function soundKey(project: VideoProject) {
+  return JSON.stringify(project.clips.map(clip => [clip.mediaId, clip.in, clip.out, clip.speed, clip.muted, clip.volume]))
+}
+
+/** The words and quiet stretches of the edit; reused across pages until the main track changes. */
+export async function hearEdit(project: VideoProject, media: MediaItem[], onStep: (step: 'listen' | 'transcribe', share: number) => void): Promise<Heard> {
+  const key = soundKey(project)
+  if (heardCache?.key === key) return heardCache.heard
+  onStep('listen', 0)
+  const samples = await mixEditSound(project, media, share => onStep('listen', share))
+  const silences = findSilences(samples)
+  onStep('transcribe', 0)
+  const words = await transcribeEdit(samples, silences, share => onStep('transcribe', share))
+  heardCache = { key, heard: { words, silences } }
+  return heardCache.heard
+}

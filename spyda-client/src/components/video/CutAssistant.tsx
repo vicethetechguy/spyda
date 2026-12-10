@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Check, Loader2, Scissors, Sparkles, X } from '../ui/icons'
 import {
-  CUT_AI_CREDITS, clipList, findSilences, mixEditSound, normaliseRanges, requestCutPlan, savedSeconds, stillTimes, transcribeEdit,
-  type Cut, type CutPlan, type Range, type Word,
+  CUT_AI_CREDITS, clipList, hearEdit, normaliseRanges, requestCutPlan, savedSeconds, stillTimes,
+  type Cut, type CutPlan, type Range,
 } from '../../lib/video/cut-ai'
 import { formatTime, layout, type MediaItem, type VideoProject } from '../../lib/video/timeline'
 import { supabase } from '../../lib/supabase'
@@ -32,9 +32,6 @@ type Phase =
   | { step: 'review'; plan: CutPlan; range: Range }
   | { step: 'applied'; count: number; saved: number }
 
-/** Heard once per version of the main track, so a second request does not transcribe again. */
-type Heard = { key: string; words: Word[]; silences: Range[] }
-
 /**
  * Spyda AI on the Cut page: say what to cut, Claude Opus 5.5 proposes the
  * cuts (shown on the timeline), you untick any you want to keep and apply
@@ -57,12 +54,9 @@ export default function CutAssistant({ project, media, selected, captureStills, 
   const [phase, setPhase] = useState<Phase>({ step: 'ask' })
   const [error, setError] = useState('')
   const [off, setOff] = useState<Set<number>>(new Set())
-  const heard = useRef<Heard | null>(null)
   const [signedIn, setSignedIn] = useState(true)
   useEffect(() => { void supabase.auth.getSession().then(({ data }) => setSignedIn(Boolean(data.session))) }, [])
   const total = layout(project.clips).total
-  // The main track's sound changes only when its clips do.
-  const soundKey = useMemo(() => JSON.stringify(project.clips.map(clip => [clip.mediaId, clip.in, clip.out, clip.speed, clip.muted, clip.volume])), [project.clips])
 
   useEffect(() => { if (scope === 'clip' && !selected) setScope('all') }, [scope, selected])
   // The proposed cuts stay on the timeline while you review them.
@@ -76,16 +70,7 @@ export default function CutAssistant({ project, media, selected, captureStills, 
     setError('')
     const range = scope === 'clip' && selected ? { start: selected.start, end: selected.end } : { start: 0, end: total }
     try {
-      let sound = heard.current?.key === soundKey ? heard.current : null
-      if (!sound) {
-        setPhase({ step: 'working', at: 'listen', progress: 0 })
-        const samples = await mixEditSound(project, media, share => setPhase({ step: 'working', at: 'listen', progress: share }))
-        const silences = findSilences(samples)
-        setPhase({ step: 'working', at: 'transcribe', progress: 0 })
-        const words = await transcribeEdit(samples, silences, share => setPhase({ step: 'working', at: 'transcribe', progress: share }))
-        sound = { key: soundKey, words, silences }
-        heard.current = sound
-      }
+      const sound = await hearEdit(project, media, (at, progress) => setPhase({ step: 'working', at, progress }))
       setPhase({ step: 'working', at: 'look', progress: 0 })
       const frames = await captureStills(stillTimes(range))
       setPhase({ step: 'working', at: 'plan', progress: 0 })

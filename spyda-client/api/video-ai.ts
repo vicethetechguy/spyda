@@ -1,5 +1,5 @@
 import { HttpError, billingSummary, requireUser, sendError, withGenerationCharge } from './_billing.js';
-import { VIDEO_AI_MODEL, planCuts, readCutInput, readTranscribeInput, transcribe } from './_video-ai.js';
+import { VIDEO_AI_MODEL, planCuts, planEdit, readCutInput, readEditInput, readTranscribeInput, transcribe } from './_video-ai.js';
 
 declare const process: {
   env: Record<string, string | undefined>;
@@ -17,6 +17,10 @@ export const config = {
  * POST { action: 'cut', request, duration, range, words, silences, clips, frames }
  *   -> { ok, summary, cuts: [{ start, end, kind, reason }], model, billing }
  *   Charged at the 'video-cut' price before Claude runs, refunded if it fails.
+ *
+ * POST { action: 'edit', request, duration, words, clips, titles, frames }
+ *   -> { ok, summary, captions, titles, transitions, model, billing }
+ *   The Edit page's plan; same price as a cut plan ('video-cut').
  *
  * Signed-in callers only; this runs on Spyda's Anthropic and Groq accounts.
  */
@@ -39,6 +43,15 @@ export default async function handler(req: any, res: any) {
       }
       const input = readCutInput(req.body);
       const { result, charge } = await withGenerationCharge(user.id, 'video-cut', false, () => planCuts(input));
+      return res.status(200).json({ ok: true, ...result, model: VIDEO_AI_MODEL, billing: billingSummary(charge) });
+    }
+
+    if (action === 'edit') {
+      if (!process.env.ANTHROPIC_API_KEY) {
+        return res.status(500).json({ ok: false, error: 'ANTHROPIC_API_KEY is not configured, so Spyda AI cannot edit videos yet.' });
+      }
+      const input = readEditInput(req.body);
+      const { result, charge } = await withGenerationCharge(user.id, 'video-cut', false, () => planEdit(input));
       return res.status(200).json({ ok: true, ...result, model: VIDEO_AI_MODEL, billing: billingSummary(charge) });
     }
 
