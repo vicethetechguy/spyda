@@ -851,6 +851,7 @@ export default function LayerCanvas({
             return (
               <Group
                 key={object.id}
+                id={object.id}
                 x={(bounds.x / 100) * display.width}
                 y={(bounds.y / 100) * display.height}
                 width={widthPx}

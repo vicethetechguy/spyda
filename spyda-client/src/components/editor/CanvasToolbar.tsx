@@ -202,7 +202,12 @@ function ToolRail({ onSelectTool, onAdd, onPen, penActive, onAssist, assistActiv
                 ? item.accent ? 'text-primary' : 'text-white'
                 : `${item.accent ? 'text-primary/80' : 'text-white/60'} hover:text-white`} ${expanded && item.active ? 'bg-white/[0.08]' : ''}`}
             >
-              <RailIcon item={item} />
+              <span
+                key={item.active ? 'on' : 'off'}
+                className={`rail-tool grid place-items-center transition-transform duration-300 ease-[cubic-bezier(.34,1.56,.64,1)] group-active:scale-[0.82] group-active:duration-100 ${RAIL_HOVER[item.id] ?? 'group-hover:scale-110'} ${item.active ? 'rail-tool--pop' : ''}`}
+              >
+                <RailIcon item={item} />
+              </span>
               {expanded ? (
                 <>
                   <span className={`truncate text-[12px] ${item.active ? 'font-semibold' : 'font-medium'}`}>{item.label}</span>
@@ -223,6 +228,22 @@ function ToolRail({ onSelectTool, onAdd, onPen, penActive, onAssist, assistActiv
       ) : null}
     </div>
   )
+}
+
+/**
+ * How each tool moves when the pointer is over it: a small gesture that says
+ * what it does (the cursor points, the pen tilts to write, shapes turn).
+ */
+const RAIL_HOVER: Record<string, string> = {
+  select: 'group-hover:-translate-y-0.5 group-hover:-translate-x-0.5 group-hover:scale-110',
+  text: 'group-hover:scale-y-110 group-hover:scale-x-95 group-hover:-translate-y-0.5',
+  rect: 'group-hover:rotate-[14deg] group-hover:scale-110',
+  circle: 'group-hover:scale-[1.18]',
+  line: 'group-hover:-rotate-[22deg] group-hover:scale-110',
+  pen: 'group-hover:-rotate-[18deg] group-hover:-translate-y-0.5',
+  image: 'group-hover:-rotate-6 group-hover:scale-110',
+  shapes: 'group-hover:rotate-45 group-hover:scale-105',
+  ai: 'group-hover:rotate-[20deg] group-hover:scale-[1.18]',
 }
 
 /** A rail icon: drawn in outline, and filled while its tool is in use. */

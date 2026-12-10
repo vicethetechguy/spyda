@@ -11,6 +11,7 @@ import SpydaSelect from '../ui/SpydaSelect'
 import { TEXT_STYLE_PRESETS, presetEdits, type TextStylePreset } from '../../lib/text-effects'
 import { maskShapes, newMask } from '../../lib/photo-masks'
 import type { EnhanceStrength } from '../../lib/image-enhance'
+import type { VectorizeOptions } from '../../lib/vectorize'
 import type { LibraryShape } from '../../lib/shape-library'
 import { ShapeGlyph } from './ShapesPanel'
 
@@ -33,9 +34,11 @@ type PropertiesPanelProps = {
   onDuplicate: () => void
   onDelete: () => void
   onReorder: (direction: 'up' | 'down') => void
-  pictureBusy: 'background' | 'magic' | 'enhance' | null
+  pictureBusy: 'background' | 'magic' | 'enhance' | 'vectorize' | null
   /** Image Enhancer: restores clarity, detail and colour. */
   onEnhance?: (strength: EnhanceStrength) => void
+  /** Vectorize: trace the layer into editable vector shapes, or download it as an SVG. */
+  onVectorize?: (options: VectorizeOptions, output: 'layers' | 'svg') => void
   /** Plays the design, to see this layer's animation. */
   onPreview?: () => void
   /** Several edits as one undo step (a text style sets colour, outline and effects together). */
@@ -229,7 +232,7 @@ function Glyph({ name }: { name: string }) {
 }
 
 export default function PropertiesPanel({
-  object, image, canvas, onIntent, onReplaceImage, onRemoveBackground, onMagicLayers, onDuplicate, onDelete, onReorder, pictureBusy, onPreview, onIntents, onFillWithPhoto, onEnhance,
+  object, image, canvas, onIntent, onReplaceImage, onRemoveBackground, onMagicLayers, onDuplicate, onDelete, onReorder, pictureBusy, onPreview, onIntents, onFillWithPhoto, onEnhance, onVectorize,
 }: PropertiesPanelProps) {
   const fileRef = useRef<HTMLInputElement | null>(null)
   const locked = object.protection.locked
@@ -524,6 +527,10 @@ export default function PropertiesPanel({
         <ImageColorsPanel image={image} fx={object.style.fx} disabled={locked} onFx={patch => onIntent({ objectId: object.id, property: 'fx', value: patch })} />
       ) : null}
 
+      {onVectorize && !isBackground ? (
+        <VectorizeSection object={object} busy={pictureBusy} disabled={Boolean(pictureBusy)} onVectorize={onVectorize} />
+      ) : null}
+
       {!isBackground ? (
         <EffectsPanel object={object} disabled={locked} onPreview={onPreview} onFx={patch => onIntent({ objectId: object.id, property: 'fx', value: patch })} />
       ) : null}
@@ -796,5 +803,73 @@ function EnhanceControls({ busy, disabled, onEnhance }: { busy: string | null; d
       </button>
       <p className="text-[9px] leading-3 text-muted-foreground">Cleans noise, sharpens details, adds clarity and restores faded colour. Undo puts the original back.</p>
     </div>
+  )
+}
+
+/**
+ * Vectorize: trace any layer (picture, logo, icon, shape or text) into flat
+ * colour shapes that stay sharp at any size and can each be recoloured,
+ * moved and reshaped, or download the trace as an SVG.
+ */
+function VectorizeSection({ object, busy, disabled, onVectorize }: {
+  object: DesignObject
+  busy: string | null
+  disabled: boolean
+  onVectorize: (options: VectorizeOptions, output: 'layers' | 'svg') => void
+}) {
+  const pixels = object.kind === 'image' || object.kind === 'logo' || object.kind === 'icon'
+  const [options, setOptions] = useState<VectorizeOptions>(() => ({ colors: pixels ? 6 : 3, detail: 0.6, smooth: true, dropBackground: pixels }))
+  const presets: { label: string; hint: string; value: Partial<VectorizeOptions> }[] = [
+    { label: 'Logo', hint: 'Few colours, clean shapes', value: { colors: 3, detail: 0.5, smooth: true, dropBackground: true } },
+    { label: 'Icon', hint: 'One or two colours, sharp', value: { colors: 2, detail: 0.7, smooth: false, dropBackground: true } },
+    { label: 'Poster', hint: 'Bold flat-colour art', value: { colors: 6, detail: 0.45, smooth: true, dropBackground: false } },
+    { label: 'Photo', hint: 'Most colours and detail', value: { colors: 12, detail: 0.85, smooth: true, dropBackground: false } },
+  ]
+  const working = busy === 'vectorize'
+  const toggle = (label: string, key: 'smooth' | 'dropBackground') => (
+    <label className="flex cursor-pointer items-center justify-between gap-2 text-[10px] text-foreground/85">
+      {label}
+      <input type="checkbox" checked={options[key]} disabled={disabled} onChange={event => setOptions(current => ({ ...current, [key]: event.target.checked }))} className="h-3 w-3 accent-[hsl(var(--primary))]" />
+    </label>
+  )
+  return (
+    <Section title="Vectorize">
+      <div className="space-y-2">
+        <div className="grid grid-cols-4 gap-1">
+          {presets.map(preset => {
+            const on = Object.entries(preset.value).every(([key, value]) => options[key as keyof VectorizeOptions] === value)
+            return (
+              <button
+                key={preset.label}
+                type="button"
+                title={preset.hint}
+                disabled={disabled}
+                aria-pressed={on}
+                onClick={() => setOptions(current => ({ ...current, ...preset.value }))}
+                className={`rounded px-1 py-1 text-[10px] transition-colors disabled:opacity-40 ${on ? 'bg-primary/20 text-primary' : 'bg-white/[0.04] text-muted-foreground hover:text-foreground'}`}
+              >
+                {preset.label}
+              </button>
+            )
+          })}
+        </div>
+        <div className="space-y-1 rounded-md bg-white/[0.02] p-1.5">
+          <SpacingRow label="How many colours to keep" short="Colours" value={options.colors} min={2} max={16} step={1} reset={6} disabled={disabled} onChange={colors => setOptions(current => ({ ...current, colors }))} />
+          <SpacingRow label="How much small detail to trace" short="Detail" value={Math.round(options.detail * 100)} min={0} max={100} step={5} reset={60} suffix="%" disabled={disabled} onChange={detail => setOptions(current => ({ ...current, detail: detail / 100 }))} />
+          {toggle('Smooth curves', 'smooth')}
+          {toggle('Leave out the background', 'dropBackground')}
+        </div>
+        <div className="flex gap-1">
+          <button type="button" onClick={() => onVectorize(options, 'layers')} disabled={disabled} className="flex h-7 flex-1 items-center justify-center gap-1.5 rounded-md bg-primary text-[11px] font-semibold text-primary-foreground transition-opacity disabled:opacity-40">
+            {working ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Shapes className="h-3.5 w-3.5" />}
+            {working ? 'Tracing…' : 'Vectorize'}
+          </button>
+          <button type="button" onClick={() => onVectorize(options, 'svg')} disabled={disabled} title="Download the trace as an SVG file" className="h-7 rounded-md bg-white/[0.06] px-2.5 text-[11px] font-medium transition-colors hover:bg-white/[0.1] disabled:opacity-40">
+            SVG
+          </button>
+        </div>
+        <p className="text-[9px] leading-3 text-muted-foreground">Turns this layer into flat colour shapes, grouped, that stay sharp at any size: recolour, move or resize each one. The original is kept hidden underneath; undo puts it back.</p>
+      </div>
+    </Section>
   )
 }

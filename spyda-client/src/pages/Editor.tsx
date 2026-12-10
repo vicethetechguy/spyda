@@ -26,6 +26,8 @@ import { loadSourceImage } from '../lib/cutout'
 import { runMagicLayers } from '../lib/magic-layers'
 import { encodeCanvas, hasTransparency, loadDrawable, pictureAt4K, renderAt4K, UHD_LONG_EDGE } from '../lib/image-4k'
 import { ENHANCE_PRESETS, enhanceCanvas, type EnhanceStrength } from '../lib/image-enhance'
+import { vectorToSvg, type VectorizeOptions } from '../lib/vectorize'
+import { vectorizeCanvas } from '../lib/vectorize-run'
 import { prepareForEditing } from '../lib/editor-document'
 import { collectFontRequests, preloadFonts, resolveFamily, type FontReport } from '../lib/fonts'
 import {
@@ -229,7 +231,7 @@ export default function Editor() {
   const [exporting, setExporting] = useState(false)
   const stageRef = useRef<Konva.Stage | null>(null)
   const [penPoints, setPenPoints] = useState<[number, number][] | null>(null)
-  const [pictureBusy, setPictureBusy] = useState<'background' | 'magic' | 'enhance' | null>(null)
+  const [pictureBusy, setPictureBusy] = useState<'background' | 'magic' | 'enhance' | 'vectorize' | null>(null)
   const [magic, setMagic] = useState<{ frame: PercentBox; label: string; progress: number } | null>(null)
   const autoMagic = useRef(false)
   const imageInputRef = useRef<HTMLInputElement | null>(null)
@@ -887,6 +889,90 @@ export default function Editor() {
     }
   }, [applyStep, pictureBlob])
 
+  /**
+   * Vectorize: renders the layer on its own (picture, logo, icon, shape or
+   * text, with its effects), traces it into flat colour shapes and puts them
+   * in its place as one group, with the original kept hidden underneath. Or
+   * downloads the trace as an SVG file. One undo puts the layer back.
+   */
+  const handleVectorize = useCallback(async (object: DesignObject, options: VectorizeOptions, output: 'layers' | 'svg') => {
+    const stage = stageRef.current
+    const node = stage?.findOne((candidate: Konva.Node) => candidate.id() === object.id)
+    const bounds = object.transform.bounds
+    if (!stage || !node || !bounds || !design) { setNotice({ tone: 'error', text: 'Select a layer on the artboard to vectorize it.' }); return }
+    setPictureBusy('vectorize')
+    setNotice({ tone: 'info', text: 'Vectorizing: finding the colours and tracing every shape…' })
+    const rotation = node.rotation()
+    const handles = stage.find('Transformer')
+    try {
+      // Traced upright and without the selection handles, then cropped to the layer's own box.
+      node.rotation(0)
+      handles.forEach(handle => handle.visible(false))
+      const at = node.getAbsolutePosition()
+      const width = node.width() || (bounds.width / 100) * stage.width()
+      const height = node.height() || (bounds.height / 100) * stage.height()
+      const target = 600 + options.detail * 600
+      const canvas = node.toCanvas({ x: at.x, y: at.y, width, height, pixelRatio: Math.min(8, Math.max(0.25, target / Math.max(width, height))) })
+      node.rotation(rotation)
+      handles.forEach(handle => handle.visible(true))
+      const result = await vectorizeCanvas(canvas, options)
+      if (!result.shapes.length) throw new Error('Nothing to trace here: try more colours, or switch off "Leave out the background".')
+
+      if (output === 'svg') {
+        const size = { width: Math.round((bounds.width / 100) * (design.canvas.width || 1080)), height: Math.round((bounds.height / 100) * (design.canvas.height || 1350)) }
+        const url = URL.createObjectURL(new Blob([vectorToSvg(result, size)], { type: 'image/svg+xml' }))
+        const link = window.document.createElement('a')
+        link.href = url
+        link.download = `${(object.name || 'vector').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || 'vector'}.svg`
+        link.click()
+        window.setTimeout(() => URL.revokeObjectURL(url), 2000)
+        setNotice({ tone: 'info', text: `SVG downloaded: ${result.shapes.length} shapes in ${result.palette.length} colours.` })
+        return
+      }
+
+      // Room in the stacking order: the shapes take the original's place, everything above moves up.
+      const count = result.shapes.length
+      const groupId = `group-${newObjectId().slice(6)}`
+      const seam = Math.max(0.5, Math.max(design.canvas.width || 1080, design.canvas.height || 1350) / 1400)
+      const layers = result.shapes.map((shape, index) => {
+        const layer = makeLayer(design, 'path', {
+          bounds: {
+            x: bounds.x + shape.box.x * bounds.width,
+            y: bounds.y + shape.box.y * bounds.height,
+            width: Math.max(0.01, shape.box.width * bounds.width),
+            height: Math.max(0.01, shape.box.height * bounds.height),
+          },
+          points: shape.points,
+          closed: true,
+          name: `${object.name || 'Vector'} · ${index + 1}`,
+          zIndex: object.zIndex + 1 + index,
+        })
+        layer.style.fill = shape.color
+        // A hairline of the same colour closes the seams between neighbouring shapes.
+        layer.style.stroke = shape.color
+        layer.style.strokeWidth = seam
+        layer.transform.opacity = object.transform.opacity
+        layer.relationships.groupId = groupId
+        return layer
+      })
+      applyStep([
+        ...design.objects
+          .filter(other => other.id !== object.id && other.zIndex > object.zIndex)
+          .map(other => ({ objectId: other.id, property: 'zIndex' as const, value: other.zIndex + count })),
+        { objectId: object.id, property: 'visible', value: false },
+        ...layers.map(layer => ({ objectId: layer.id, property: 'create' as const, value: layer })),
+      ], 'Vectorize')
+      setSelectedId(layers[0].id)
+      setNotice({ tone: 'info', text: `Vectorized into ${count} shapes in ${result.palette.length} colours. The original is hidden under them; undo puts it back.${rotation ? ' The shapes are upright: rotate the group to match.' : ''}` })
+    } catch (error) {
+      node.rotation(rotation)
+      handles.forEach(handle => handle.visible(true))
+      setNotice({ tone: 'error', text: error instanceof Error ? error.message : 'The layer could not be vectorized.' })
+    } finally {
+      setPictureBusy(null)
+    }
+  }, [applyStep, design, setSelectedId])
+
   /** What the analyser reads in a picture (its text and marks), in percent of that picture. */
   const analysePicture = useCallback(async (blob: Blob, name: string): Promise<DesignObject[]> => {
     const prepared = await prepareImage(new File([blob], `${name}.png`, { type: blob.type || 'image/png' }), 2048)
@@ -1481,6 +1567,7 @@ export default function Editor() {
       onReplaceImage={file => handleReplaceImage(selectedObject.id, file)}
       onRemoveBackground={() => handleRemoveBackground(selectedObject)}
       onEnhance={strength => handleEnhance(selectedObject, strength)}
+      onVectorize={(options, output) => handleVectorize(selectedObject, options, output)}
       onMagicLayers={() => handleMagicLayers(selectedObject)}
       onDuplicate={() => handleDuplicate(selectedObject.id)}
       onDelete={() => applyIntent({ objectId: selectedObject.id, property: 'removed', value: true })}
@@ -1916,6 +2003,7 @@ export default function Editor() {
         { separator: true },
         { label: 'Remove background', onSelect: () => selectedObject && handleRemoveBackground(selectedObject), disabled: !selectedPicture || Boolean(pictureBusy) },
         { label: 'Enhance picture', onSelect: () => selectedObject && handleEnhance(selectedObject), disabled: !selectedPicture || Boolean(pictureBusy) },
+        { label: 'Vectorize', onSelect: () => selectedObject && handleVectorize(selectedObject, { colors: 6, detail: 0.6, smooth: true, dropBackground: selectedObject.kind !== 'shape' }, 'layers'), disabled: !selectedObject || selectedObject.kind === 'background' || Boolean(pictureBusy) },
         { label: 'Magic layers', onSelect: () => selectedObject && handleMagicLayers(selectedObject), disabled: !selectedPicture || Boolean(pictureBusy) },
         { label: 'Magic Layers for the whole flyer', onSelect: handleExtract, disabled: !project.referencePreview || Boolean(extracting) || !design },
       ],
@@ -2316,12 +2404,13 @@ export default function Editor() {
         <aside className="mac-sidebar flex w-full shrink-0 flex-col border-t border-white/[0.06] bg-[#111214] lg:h-full lg:w-[288px] lg:border-l lg:border-t-0">
           <div className="flex min-h-[320px] flex-1 flex-col lg:min-h-0">
             {panelHeader(pageTitle || 'Design', true, () => setPage('design'), page === 'design' && selectedObject ? <span className="min-w-0 truncate text-[10px] text-muted-foreground">{selectedObject.name}</span> : null)}
-            <div className={`min-h-0 flex-1 p-2.5 ${page === 'ai' ? 'flex flex-col' : 'overflow-y-auto'}`}>
+            <div className={`min-h-0 flex-1 p-2.5 ${page === 'ai' ? 'flex flex-col overflow-hidden' : 'overflow-y-auto'}`}>
               {panels[page]}
             </div>
           </div>
 
-          <div className={`flex flex-col border-t border-white/[0.06] ${dock.layers ? 'lg:h-[30%] lg:min-h-[160px]' : ''}`}>
+          {/* The Spyda AI chat takes the whole column; Layers and Navigator come back when it closes. */}
+          <div className={`flex flex-col border-t border-white/[0.06] ${page === 'ai' ? 'hidden' : ''} ${dock.layers ? 'lg:h-[30%] lg:min-h-[160px]' : ''}`}>
             {panelHeader(
               layerTab === 'layers' ? 'Layers' : 'Assets',
               dock.layers,
@@ -2388,7 +2477,7 @@ export default function Editor() {
             ) : null}
           </div>
 
-          <div className={`flex flex-col border-t border-white/[0.06] ${dock.navigator ? 'lg:h-[24%] lg:min-h-[150px]' : ''}`}>
+          <div className={`flex flex-col border-t border-white/[0.06] ${page === 'ai' ? 'hidden' : ''} ${dock.navigator ? 'lg:h-[24%] lg:min-h-[150px]' : ''}`}>
             {panelHeader(
               lowerTab === 'navigator' ? 'Navigator' : 'History',
               dock.navigator,
