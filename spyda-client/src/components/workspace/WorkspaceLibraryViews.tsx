@@ -818,6 +818,7 @@ export function BrandAssetsView({ onUseAsset, scope, hint }: { onUseAsset: (asse
   const [contact,setContact] = useState('')
   const [contactLabel,setContactLabel] = useState('Phone')
   const [busy,setBusy] = useState(false)
+  const [naming,setNaming] = useState(false)
   useEffect(() => {
     const refresh = () => { setAssets(readJson(key, [])); setChoices(profiles(localStorage)) }
     refresh(); window.addEventListener('storage', refresh)
@@ -850,6 +851,123 @@ export function BrandAssetsView({ onUseAsset, scope, hint }: { onUseAsset: (asse
     if (!file) return
     setBusy(true)
     try { add({ kind: 'image', name: file.name.replace(/\.[^.]+$/, ''), value: await imageAssetDataUrl(file) }); setError('') } catch (caught) { setError(caught instanceof Error ? caught.message : 'Could not save this asset.') } finally {setBusy(false)}
+  }
+
+  if (scope) {
+    const logos = assets.filter(a => a.kind === 'image'), colors = assets.filter(a => a.kind === 'color')
+    const fonts = assets.filter(a => a.kind === 'font'), contacts = assets.filter(a => a.kind === 'contact')
+    const remove = (asset: BrandAsset) => saveAssets(readJson<BrandAsset[]>(key, []).filter(item => item.id !== asset.id))
+    const use = async (asset: BrandAsset) => { setBusy(true); try { await onUseAsset(asset); setError('') } catch (err) { setError(err instanceof Error ? err.message : String(err)) } finally { setBusy(false) } }
+    const del = (asset: BrandAsset) => <button type="button" onClick={() => remove(asset)} aria-label={`Delete ${asset.name}`} title="Delete" className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted-foreground opacity-0 transition-opacity hover:bg-red-500/10 hover:text-red-300 focus-visible:opacity-100 group-hover:opacity-100 max-lg:opacity-100"><Trash2 className="h-3 w-3" /></button>
+    const group = (title: string, count: number, body: React.ReactNode) => (
+      <section className="border-b border-white/[0.06] py-3 last:border-0">
+        <h3 className="mb-2 flex items-center justify-between text-[10px] font-semibold text-foreground/90">{title}<span className="font-normal text-muted-foreground">{count || ''}</span></h3>
+        {body}
+      </section>
+    )
+    const field = 'h-8 w-full min-w-0 rounded-lg bg-white/[0.04] px-2.5 text-[11px] outline-none ring-1 ring-white/[0.07] placeholder:text-muted-foreground/70 focus:ring-primary/50'
+    const addBtn = 'h-8 shrink-0 rounded-full bg-white/[0.06] px-3 text-[11px] font-medium transition-colors hover:bg-primary/[0.15] hover:text-primary disabled:opacity-40'
+    const colorHint = colors[0] ? hint?.(colors[0]) : undefined
+    const fontHint = fonts[0] ? hint?.(fonts[0]) : undefined
+    return (
+      <div className="px-0.5" onKeyDown={e => { if (/INPUT|SELECT/.test((e.target as HTMLElement).tagName)) e.stopPropagation() }}>
+        <div className="flex items-center gap-1.5 pb-3">
+          <SpydaSelect ariaLabel="Active brand kit" value={active} disabled={busy} options={choices.map(k => ({ value: k.id, label: k.name }))} onChange={value => choose(value)} className="flex h-8 min-w-0 flex-1 rounded-full bg-white/[0.05] px-3 text-[11.5px] font-medium hover:bg-white/[0.08]" />
+          <button type="button" onClick={() => setNaming(open => !open)} aria-expanded={naming} aria-label="New brand kit" title="New brand kit" className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors ${naming ? 'bg-primary/[0.15] text-primary' : 'bg-white/[0.05] text-muted-foreground hover:text-foreground'}`}><Plus className="h-3.5 w-3.5" /></button>
+        </div>
+        {naming ? (
+          <form className="mb-3 flex gap-1.5" onSubmit={e => { e.preventDefault(); try { const k = createProfile(localStorage, newName); setChoices(profiles(localStorage)); choose(k.id); setNewName(''); setNaming(false) } catch (err) { setError(err instanceof Error ? err.message : 'Could not create kit.') } }}>
+            <input autoFocus className={field} aria-label="New kit name" value={newName} onChange={e => setNewName(e.target.value)} placeholder="Business or kit name" />
+            <button disabled={busy || !newName.trim()} className={addBtn}>Create</button>
+          </form>
+        ) : null}
+        {error ? <p role="alert" className="mb-2 rounded-lg bg-red-500/10 px-2.5 py-1.5 text-[10.5px] text-red-200">{error}</p> : null}
+
+        {group('Logos', logos.length, (
+          <div className="grid grid-cols-3 gap-1.5">
+            {logos.map(asset => (
+              <div key={asset.id} className="group relative">
+                <button type="button" disabled={busy} onClick={() => void use(asset)} title={`Insert ${asset.name}`} className="flex aspect-square w-full items-center justify-center overflow-hidden rounded-xl bg-[#17191c] ring-1 ring-white/[0.06] transition-shadow hover:ring-primary/40 disabled:opacity-50">
+                  <img src={asset.value} alt={asset.name} className="h-full w-full object-contain p-2" />
+                </button>
+                <span className="absolute right-0.5 top-0.5">{del(asset)}</span>
+              </div>
+            ))}
+            <label className={`flex aspect-square cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-white/[0.14] text-[10px] text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary ${busy ? 'pointer-events-none opacity-50' : ''}`}>
+              <Upload className="h-3.5 w-3.5" />Upload
+              <input type="file" aria-label="Upload logo" accept="image/*" disabled={busy} className="sr-only" onChange={e => { void uploadImage(e.target.files?.[0]); e.target.value = '' }} />
+            </label>
+          </div>
+        ))}
+
+        {group('Colours', colors.length, (
+          <>
+            {colors.length ? (
+              <div className="mb-2 flex flex-wrap gap-1.5">
+                {colors.map(asset => (
+                  <span key={asset.id} className="group relative">
+                    <button type="button" disabled={busy || !!hint?.(asset)} onClick={() => void use(asset)} title={`${asset.name} · ${asset.value}`} aria-label={`Apply ${asset.name}`} className="block h-7 w-7 rounded-full ring-1 ring-white/20 transition-transform hover:scale-110 disabled:cursor-not-allowed disabled:hover:scale-100" style={{ backgroundColor: asset.value }} />
+                    <button type="button" onClick={() => remove(asset)} aria-label={`Delete ${asset.name}`} className="absolute -right-1 -top-1 hidden h-3.5 w-3.5 items-center justify-center rounded-full bg-[#2a2d31] text-muted-foreground ring-1 ring-white/10 hover:text-red-300 group-hover:flex"><X className="h-2 w-2" /></button>
+                  </span>
+                ))}
+              </div>
+            ) : null}
+            {colorHint ? <p className="mb-2 text-[10px] text-muted-foreground">{colorHint} to apply a colour.</p> : null}
+            <div className="flex gap-1.5">
+              <label className="relative flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg bg-white/[0.04] px-1.5 ring-1 ring-white/[0.07] focus-within:ring-primary/50">
+                <span className="relative h-5 w-5 shrink-0 overflow-hidden rounded-full ring-1 ring-white/20" style={{ backgroundColor: color }}><input type="color" aria-label="Pick a colour" value={color} onChange={e => setColor(e.target.value.toUpperCase())} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" /></span>
+                <input value={color} onChange={e => setColor(e.target.value.toUpperCase())} aria-label="HEX colour" className="min-w-0 flex-1 bg-transparent font-mono text-[11px] outline-none" />
+              </label>
+              <button type="button" className={addBtn} onClick={() => { setColorName(''); addColor() }}>Add</button>
+            </div>
+          </>
+        ))}
+
+        {group('Fonts', fonts.length, (
+          <>
+            {fonts.length ? (
+              <ul className="mb-2 space-y-1">
+                {fonts.map(asset => (
+                  <li key={asset.id} className="group flex h-9 items-center gap-2 rounded-xl bg-white/[0.025] pl-2.5 pr-1 ring-1 ring-white/[0.05]">
+                    <span className="w-6 text-[15px] leading-none" style={{ fontFamily: asset.value }}>Aa</span>
+                    <span className="min-w-0 flex-1 truncate text-[11px]">{asset.name}</span>
+                    {del(asset)}
+                    <button type="button" disabled={busy || !!hint?.(asset)} onClick={() => void use(asset)} className="h-6 rounded-full px-2.5 text-[10.5px] font-medium text-primary transition-colors hover:bg-primary/[0.12] disabled:text-muted-foreground disabled:opacity-50">Apply</button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {fontHint ? <p className="mb-2 text-[10px] text-muted-foreground">{fontHint} to apply a font.</p> : null}
+            <div className="flex gap-1.5">
+              <input value={fontName} onChange={e => setFontName(e.target.value)} aria-label="Font name" placeholder="Font name" className={field} />
+              <button type="button" className={addBtn} onClick={() => { try { addFont() } catch (e) { setError(String(e)) } }}>Add</button>
+            </div>
+          </>
+        ))}
+
+        {group('Contacts', contacts.length, (
+          <>
+            {contacts.length ? (
+              <ul className="mb-2 space-y-1">
+                {contacts.map(asset => (
+                  <li key={asset.id} className="group flex min-h-9 items-center gap-2 rounded-xl bg-white/[0.025] py-1 pl-2.5 pr-1 ring-1 ring-white/[0.05]">
+                    <span className="min-w-0 flex-1"><span className="block text-[9.5px] uppercase tracking-wide text-muted-foreground">{asset.name}</span><span className="block truncate text-[11px]">{asset.value}</span></span>
+                    {del(asset)}
+                    <button type="button" disabled={busy} onClick={() => void use(asset)} className="h-6 rounded-full px-2.5 text-[10.5px] font-medium text-primary transition-colors hover:bg-primary/[0.12] disabled:opacity-50">Insert</button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            <form className="flex gap-1.5" onSubmit={e => { e.preventDefault(); try { add({ kind: 'contact', name: contactLabel, value: contact.trim() }); setContact(''); setError('') } catch (err) { setError(String(err)) } }}>
+              <SpydaSelect ariaLabel="Contact type" value={contactLabel} options={['Phone', 'Email', 'Website', 'Address'].map(v => ({ value: v, label: v }))} onChange={setContactLabel} className="flex h-8 w-[84px] shrink-0 rounded-lg bg-white/[0.05] px-2 text-[11px] hover:bg-white/[0.08]" menuWidth={140} />
+              <input aria-label="Contact value" placeholder={contactLabel} value={contact} onChange={e => setContact(e.target.value)} className={field} />
+              <button disabled={!contact.trim()} className={addBtn}>Save</button>
+            </form>
+          </>
+        ))}
+        <p className="pt-1 text-[10px] text-muted-foreground">Kits are saved in this browser.</p>
+      </div>
+    )
   }
 
   return (

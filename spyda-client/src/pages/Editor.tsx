@@ -9,7 +9,7 @@ import CreateDesignDialog from '../components/CreateDesignDialog'
 import {
   ArrowLeft, ChevronDown, Link as LinkIcon, Shapes, Clapperboard, Clock, Copy, Download, Eye, Image as ImageIcon, Layers, Loader2, LogOut, Maximize2, Move, Palette, Play, Plus,
   Redo2, Sparkles, Square, Trash2, Type, Undo2, Wand2, X, type LucideIcon,
-  DesignTools, Motion, Store,
+  DesignTools, Motion, Store, LayoutTemplate,
 } from '../components/ui/icons'
 import type Konva from 'konva'
 import {
@@ -2461,9 +2461,27 @@ export default function Editor() {
 
         {/* Dock: the studio page, layers, navigator and history */}
         <aside className="mac-sidebar flex w-full shrink-0 flex-col border-t border-white/[0.06] bg-[#111214] lg:h-full lg:w-[288px] lg:border-l lg:border-t-0">
-          <button disabled={!design || !!magic} className="mx-2 mt-2 rounded-md border border-white/10 px-3 py-1.5 text-left text-xs font-semibold hover:bg-white/10" onClick={()=>setLayoutsOpen(true)}>Templates and My Layouts</button>
-          <button disabled={!design?.canvas.width || !design.canvas.height || !!magic} className="mx-2 mt-2 rounded-md border border-white/10 px-3 py-1.5 text-left text-xs font-semibold hover:bg-white/10 disabled:opacity-40" onClick={()=>setSmartResize(true)}>Smart Resize</button>
-          <button className="mx-2 mt-2 rounded-md border border-white/10 px-3 py-1.5 text-left text-xs font-semibold hover:bg-white/10" onClick={() => setPage('brand')}>Brand Kit</button>
+          {/* Quick tools: templates, resizing and the brand kit, one tap each. */}
+          <div className="grid shrink-0 grid-cols-3 gap-1.5 border-b border-white/[0.06] p-2">
+            {([
+              { label: 'Templates', title: 'Templates and My Layouts', icon: LayoutTemplate, onClick: () => setLayoutsOpen(true), disabled: !design || !!magic, active: layoutsOpen },
+              { label: 'Resize', title: 'Smart Resize: this design in a new size', icon: Maximize2, onClick: () => setSmartResize(true), disabled: !design?.canvas.width || !design.canvas.height || !!magic, active: smartResize },
+              { label: 'Brand Kit', title: 'Brand Kit: logos, colours, fonts and contacts', icon: Palette, onClick: () => setPage(page === 'brand' ? 'design' : 'brand'), disabled: false, active: page === 'brand' },
+            ]).map(tool => (
+              <button
+                key={tool.label}
+                type="button"
+                title={tool.title}
+                aria-pressed={tool.active}
+                disabled={tool.disabled}
+                onClick={tool.onClick}
+                className="group flex h-[52px] flex-col items-center justify-center gap-1 rounded-xl bg-white/[0.03] text-[10.5px] font-medium text-muted-foreground ring-1 ring-white/[0.06] transition-colors hover:bg-primary/[0.08] hover:text-foreground hover:ring-primary/25 disabled:pointer-events-none disabled:opacity-40 aria-pressed:bg-primary/[0.12] aria-pressed:text-primary aria-pressed:ring-primary/30"
+              >
+                <tool.icon className="h-4 w-4 transition-transform duration-200 group-hover:-translate-y-px group-active:scale-90" />
+                {tool.label}
+              </button>
+            ))}
+          </div>
           <div className="flex min-h-[320px] flex-1 flex-col lg:min-h-0">
             {panelHeader(pageTitle || 'Design', true, () => setPage('design'), page === 'design' && selectedObject ? <span className="min-w-0 truncate text-[10px] text-muted-foreground">{selectedObject.name}</span> : null)}
             <div className={`min-h-0 flex-1 p-2.5 ${page === 'ai' ? 'flex flex-col overflow-hidden' : 'overflow-y-auto'}`}>

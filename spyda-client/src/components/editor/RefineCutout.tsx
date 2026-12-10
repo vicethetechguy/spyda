@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { resolveAssetRef } from '../../lib/asset-store'
+import { Eraser, RotateCcw, Scissors, Undo2 } from '../ui/icons'
+import EditorDialog, { ui } from './EditorDialog'
 
 type Point = { x: number; y: number }
 type Stroke = { mode: 'erase' | 'restore'; size: number; points: Point[] }
@@ -31,7 +33,6 @@ export default function RefineCutout({ image, sourceRef, name, onClose, onSave }
   image: HTMLImageElement; sourceRef?: string; name: string; onClose: () => void
   onSave: (result: Blob, separated?: Blob) => Promise<void>
 }) {
-  const dialog = useRef<HTMLDialogElement>(null)
   const preview = useRef<HTMLCanvasElement>(null)
   const draft = useRef<Stroke | null>(null)
   const [source, setSource] = useState<HTMLImageElement | null>(null)
@@ -42,7 +43,6 @@ export default function RefineCutout({ image, sourceRef, name, onClose, onSave }
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const scale = Math.min(1, 1024 / Math.max(image.naturalWidth, image.naturalHeight))
-  useEffect(() => { const d = dialog.current!; d.showModal(); return () => d.close() }, [])
   useEffect(() => {
     let live = true
     if (sourceRef) void resolveAssetRef(sourceRef).then(async url => {
@@ -84,32 +84,54 @@ export default function RefineCutout({ image, sourceRef, name, onClose, onSave }
       onClose()
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not save changes.'); setBusy(false) }
   }
-  const button = 'rounded-md border border-white/20 px-3 py-1.5 text-sm disabled:opacity-40 aria-pressed:bg-white/20'
-  return <dialog ref={dialog} aria-labelledby="refine-title" onCancel={e => { e.preventDefault(); if (!busy) onClose() }}
-    onKeyDown={e => { e.stopPropagation(); if (!busy && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); setStrokes(s => s.slice(0,-1)) } }}
-    className="m-auto max-h-[95vh] w-[min(94vw,720px)] overflow-auto rounded-xl bg-[#191a1d] p-5 text-white backdrop:bg-black/70">
-    <h2 id="refine-title" className="font-semibold">Refine Cutout · {name}</h2>
-    <p className="my-2 text-sm text-white/70">Brush away unwanted pixels. {source ? 'Restore reveals the source picture inside this crop.' : 'Restore brings back pixels from the cutout you opened.'} Split moves the brushed-away pixels to a separate layer.</p>
-    <fieldset disabled={busy} className="space-y-3">
-    <div className="flex flex-wrap items-center gap-2">
-      {(['erase','restore'] as const).map(m => <button key={m} className={button} aria-pressed={mode === m} onClick={() => setMode(m)}>{m === 'erase' ? 'Erase' : 'Restore'}</button>)}
-      <label className="text-sm">Brush {size}% <input aria-label="Brush size" type="range" min="1" max="35" value={size} onChange={e => setSize(+e.target.value)} /></label>
-      <button className={button} onClick={() => setLight(!light)}>{light ? 'Dark preview' : 'Light preview'}</button>
-    </div>
-    <div className="grid place-items-center overflow-hidden rounded-md" style={{ background: light ? '#f5f5f5' : '#292929' }}>
-      <canvas ref={preview} aria-label="Cutout brush preview" width={Math.max(1, Math.round(image.naturalWidth * scale))} height={Math.max(1, Math.round(image.naturalHeight * scale))}
-        className="block max-h-[52vh] max-w-full touch-none cursor-crosshair" style={{width:'auto', height:'auto'}}
-        onPointerDown={e => { if (busy || !e.isPrimary || e.button !== 0) return; e.currentTarget.setPointerCapture(e.pointerId); draft.current = {mode,size:size/100,points:[point(e)]}; draw(e.currentTarget,[...strokes,draft.current]) }}
-        onPointerMove={e => { if (draft.current && e.isPrimary) { draft.current.points.push(point(e)); draw(e.currentTarget,[...strokes,draft.current]) } }}
-        onPointerUp={e => { if (!e.isPrimary || !draft.current) return; const move = draft.current; draft.current = null; setStrokes(s => [...s,move]) }}
-        onPointerCancel={e => { draft.current = null; draw(e.currentTarget,strokes) }} />
-    </div>
-    {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
-    <div className="flex flex-wrap justify-end gap-2">
-      <button className={button} disabled={!strokes.length} onClick={() => setStrokes(s => s.slice(0,-1))}>Undo stroke</button>
-      <button className={button} onClick={onClose}>Cancel</button>
-      <button className={button} disabled={!strokes.some(s => s.mode === 'erase')} onClick={() => void save(true)}>Split into layers</button>
-      <button className={button} disabled={!strokes.length} onClick={() => void save(false)}>{busy ? 'Saving…' : 'Apply'}</button>
-    </div></fieldset>
-  </dialog>
+  const tool = 'inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[11.5px] font-medium text-muted-foreground transition-colors hover:text-foreground aria-pressed:bg-primary/[0.15] aria-pressed:text-primary'
+  return (
+    <EditorDialog
+      icon={Scissors}
+      title={`Refine cutout · ${name}`}
+      description={<>Brush away what shouldn't be there. {source ? 'Restore brings back the original picture inside this crop.' : 'Restore brings back pixels from the cutout you opened.'} Split moves the brushed-away part to its own layer.</>}
+      width={760}
+      busy={busy}
+      onClose={onClose}
+      onKeyDown={e => { if (!busy && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); setStrokes(s => s.slice(0, -1)) } }}
+      footer={
+        <>
+          <button type="button" className={`${ui.secondary} max-sm:w-full sm:mr-auto`} disabled={busy || !strokes.length} onClick={() => setStrokes(s => s.slice(0, -1))}><Undo2 className="h-3.5 w-3.5" />Undo stroke</button>
+          <button type="button" className={ui.secondary} disabled={busy} onClick={onClose}>Cancel</button>
+          <button type="button" className={ui.secondary} disabled={busy || !strokes.some(s => s.mode === 'erase')} onClick={() => void save(true)}>Split into layers</button>
+          <button type="button" className={ui.primary} disabled={busy || !strokes.length} onClick={() => void save(false)}>{busy ? 'Saving…' : 'Apply'}</button>
+        </>
+      }
+    >
+      <fieldset disabled={busy} className="min-w-0 space-y-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className={ui.segments}>
+            {(['erase', 'restore'] as const).map(m => (
+              <button key={m} type="button" className={tool} aria-pressed={mode === m} onClick={() => setMode(m)}>
+                {m === 'erase' ? <Eraser className="h-3.5 w-3.5" /> : <RotateCcw className="h-3.5 w-3.5" />}{m === 'erase' ? 'Erase' : 'Restore'}
+              </button>
+            ))}
+          </div>
+          <label className="flex min-w-[180px] flex-1 items-center gap-2.5 text-[11.5px] text-muted-foreground">
+            Brush
+            <input aria-label="Brush size" type="range" min="1" max="35" value={size} onChange={e => setSize(+e.target.value)} className="min-w-0 flex-1 accent-[hsl(var(--primary))]" />
+            <span className="w-8 text-right font-mono tabular-nums text-foreground">{size}%</span>
+          </label>
+          <div className={ui.segments} aria-label="Preview background">
+            <button type="button" className={tool} aria-pressed={!light} onClick={() => setLight(false)}>Dark</button>
+            <button type="button" className={tool} aria-pressed={light} onClick={() => setLight(true)}>Light</button>
+          </div>
+        </div>
+        <div className="grid place-items-center overflow-hidden rounded-2xl p-3 ring-1 ring-white/[0.06]" style={{ background: light ? '#f5f5f5' : '#17191c' }}>
+          <canvas ref={preview} aria-label="Cutout brush preview" width={Math.max(1, Math.round(image.naturalWidth * scale))} height={Math.max(1, Math.round(image.naturalHeight * scale))}
+            className="block max-h-[52vh] max-w-full touch-none cursor-crosshair" style={{ width: 'auto', height: 'auto' }}
+            onPointerDown={e => { if (busy || !e.isPrimary || e.button !== 0) return; e.currentTarget.setPointerCapture(e.pointerId); draft.current = { mode, size: size / 100, points: [point(e)] }; draw(e.currentTarget, [...strokes, draft.current]) }}
+            onPointerMove={e => { if (draft.current && e.isPrimary) { draft.current.points.push(point(e)); draw(e.currentTarget, [...strokes, draft.current]) } }}
+            onPointerUp={e => { if (!e.isPrimary || !draft.current) return; const move = draft.current; draft.current = null; setStrokes(s => [...s, move]) }}
+            onPointerCancel={e => { draft.current = null; draw(e.currentTarget, strokes) }} />
+        </div>
+        {error ? <p role="alert" className="rounded-xl bg-red-500/10 px-3 py-2 text-[11.5px] text-red-200">{error}</p> : null}
+      </fieldset>
+    </EditorDialog>
+  )
 }
