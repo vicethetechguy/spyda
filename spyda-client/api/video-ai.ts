@@ -1,0 +1,49 @@
+import { HttpError, billingSummary, requireUser, sendError, withGenerationCharge } from './_billing.js';
+import { VIDEO_AI_MODEL, planCuts, readCutInput, readTranscribeInput, transcribe } from './_video-ai.js';
+
+declare const process: {
+  env: Record<string, string | undefined>;
+};
+
+export const config = {
+  maxDuration: 300,
+};
+
+/**
+ * POST { action: 'transcribe', audio: 'data:audio/wav;base64,…', offset }
+ *   -> { ok, words: [{ word, start, end }] }
+ *   Hearing the edit is part of the cut request and is not charged on its own.
+ *
+ * POST { action: 'cut', request, duration, range, words, silences, clips, frames }
+ *   -> { ok, summary, cuts: [{ start, end, kind, reason }], model, billing }
+ *   Charged at the 'video-cut' price before Claude runs, refunded if it fails.
+ *
+ * Signed-in callers only; this runs on Spyda's Anthropic and Groq accounts.
+ */
+export default async function handler(req: any, res: any) {
+  if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'Method not allowed' });
+
+  try {
+    const user = await requireUser(req);
+    const action = String(req.body?.action || '');
+
+    if (action === 'transcribe') {
+      const { audio, offset } = readTranscribeInput(req.body);
+      const words = await transcribe(audio, offset);
+      return res.status(200).json({ ok: true, words });
+    }
+
+    if (action === 'cut') {
+      if (!process.env.ANTHROPIC_API_KEY) {
+        return res.status(500).json({ ok: false, error: 'ANTHROPIC_API_KEY is not configured, so Spyda AI cannot edit videos yet.' });
+      }
+      const input = readCutInput(req.body);
+      const { result, charge } = await withGenerationCharge(user.id, 'video-cut', false, () => planCuts(input));
+      return res.status(200).json({ ok: true, ...result, model: VIDEO_AI_MODEL, billing: billingSummary(charge) });
+    }
+
+    throw new HttpError(400, 'Unknown Spyda AI action.');
+  } catch (error: any) {
+    return sendError(res, error, 'Spyda AI could not edit this video.');
+  }
+}

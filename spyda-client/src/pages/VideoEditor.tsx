@@ -19,6 +19,8 @@ import {
 } from '../lib/video/timeline'
 import { BUNDLED_FAMILIES, loadFontPreviews, previewFamily } from '../lib/fonts'
 import VoiceStudio from '../components/video/VoiceStudio'
+import CutAssistant from '../components/video/CutAssistant'
+import { rippleCut, savedSeconds, type Range as CutRange } from '../lib/video/cut-ai'
 import DeleteMediaButton from '../components/video/DeleteMediaButton'
 import { renderSoundEffects } from '../lib/video/sound-effects'
 import { BLEND_MODES } from '../lib/video/renderer'
@@ -489,6 +491,9 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
   const [importing, setImporting] = useState(false)
   /** Where a voice-over being recorded goes, fixed when the recorder opens (the playhead moves while the video plays along). */
   const [recordingVoice, setRecordingVoice] = useState<number | null>(null)
+  // Spyda AI on the Cut page, open by default on wide screens; and the cuts it proposes, shown on the timeline.
+  const [cutAiOpen, setCutAiOpen] = useState(() => typeof window !== 'undefined' && window.innerWidth >= 1280)
+  const [cutPreview, setCutPreview] = useState<CutRange[] | null>(null)
   const [dropping, setDropping] = useState(false)
   const [dropMarker, setDropMarker] = useState<{ track: LaneId; x: number } | null>(null)
   const [quality, setQuality] = useState<(typeof QUALITIES)[number]['value']>(() => QUALITIES.find(item => item.value === initial.quality)?.value ?? 'high')
@@ -950,6 +955,28 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
     const x = GUTTER + time * zoom
     if (x > scroller.scrollLeft + scroller.clientWidth - 40 || x < scroller.scrollLeft) scroller.scrollLeft = Math.max(0, x - 80)
   }, [playing, time, zoom])
+
+  /** Small stills of the edit at these moments, for Spyda AI (the playhead is put back afterwards). */
+  const captureStills = async (times: number[]) => {
+    const output = outputRef.current
+    if (!output) return []
+    stop()
+    const back = timeRef.current
+    const scratch = document.createElement('canvas')
+    scratch.width = 384
+    scratch.height = Math.max(1, Math.round((384 * output.height) / output.width))
+    const context = scratch.getContext('2d')!
+    const stills: Array<{ t: number; image: string }> = []
+    for (const t of times) {
+      await sync(t, false)
+      draw(t)
+      context.drawImage(output, 0, 0, scratch.width, scratch.height)
+      stills.push({ t, image: scratch.toDataURL('image/jpeg', 0.6) })
+    }
+    await sync(back, false)
+    draw(back)
+    return stills
+  }
 
   const seek = useCallback((t: number) => {
     const next = Math.max(0, Math.min(end, t))
@@ -2339,6 +2366,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
               <button type="button" onClick={() => addTitle()} title="Add a title at the playhead" aria-label="Add a title" className={toolButton}><Type className="h-3.5 w-3.5 shrink-0" /><span className="transport-label">Title</span></button>
               <button type="button" onClick={() => fileRef.current?.click()} title="Import media" aria-label="Import media" className={toolButton}><Plus className="h-3.5 w-3.5 shrink-0" /><span className="transport-label">Media</span></button>
               <button type="button" onClick={() => { stop(); setRecordingVoice(timeRef.current) }} title="Record a voice-over at the playhead" aria-label="Record a voice-over" className={toolButton}><Mic className="h-3.5 w-3.5 shrink-0" /><span className="transport-label">Voice</span></button>
+              {page === 'cut' ? <button type="button" onClick={() => setCutAiOpen(open => !open)} aria-pressed={cutAiOpen} title="Spyda AI: tell it what to cut" aria-label="Spyda AI" className={`${toolButton} ${cutAiOpen ? '!bg-primary/15 !text-primary' : ''}`}><Sparkles className="h-3.5 w-3.5 shrink-0" /><span className="transport-label">Spyda AI</span></button> : null}
               <button type="button" onClick={saveFrame} disabled={!placed.length} title="Save this frame as a PNG" aria-label="Save this frame as a PNG" className={`${toolButton} hidden lg:inline-flex`}><ImagePlus className="h-3.5 w-3.5 shrink-0" /><span className="transport-label">Save frame</span></button>
               <button type="button" onClick={addMarker} title="Add a marker at the playhead (M)" aria-label="Add a marker" className={toolButton}><span className="inline-block h-3 w-2.5 bg-current" style={{ clipPath: 'polygon(0 0, 100% 0, 100% 70%, 50% 100%, 0 70%)' }} /><span className="transport-label">Marker</span></button>
               {page === 'cut' ? (
@@ -2482,6 +2510,29 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
               <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Scopes</p>
               <Scopes sample={scopeSample} />
             </div>
+          </aside>
+        ) : null}
+        {page === 'cut' && cutAiOpen ? (
+          <aside aria-label="Spyda AI" className="mac-sidebar fixed inset-x-0 bottom-0 z-40 flex h-[72dvh] flex-col overflow-hidden rounded-t-2xl border-t border-white/[0.08] bg-[#111214] shadow-[0_-20px_60px_rgba(0,0,0,0.5)] lg:static lg:z-auto lg:h-auto lg:w-[320px] lg:shrink-0 lg:rounded-none lg:border-l lg:border-t-0 lg:shadow-none">
+            <CutAssistant
+              project={project}
+              media={media}
+              selected={(() => {
+                if (selection?.kind !== 'clip') return null
+                const item = layout(project.clips).placed.find(entry => entry.clip.id === selection.id)
+                return item ? { start: item.start, end: item.end, name: mediaFor(item.clip)?.name ?? 'Clip' } : null
+              })()}
+              captureStills={captureStills}
+              onPreview={setCutPreview}
+              onSeek={seek}
+              onApply={(cuts, summary) => {
+                const saved = savedSeconds(cuts, layout(project.clips).total)
+                setSelection(null)
+                change(current => rippleCut(current, cuts))
+                setNotice(`Spyda AI made ${cuts.length} cut${cuts.length === 1 ? '' : 's'} and saved ${formatTime(saved)}. ${summary} Ctrl+Z undoes it.`)
+              }}
+              onClose={() => setCutAiOpen(false)}
+            />
           </aside>
         ) : null}
         <aside className={`mac-sidebar w-[300px] shrink-0 overflow-y-auto border-l border-white/[0.06] bg-[#111214] ${page === 'edit' ? '' : 'hidden'}`}>
@@ -2736,6 +2787,10 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
           <div ref={scrollerRef} id="spyda-timeline" onScroll={event => setScrollLeft(event.currentTarget.scrollLeft)} className="relative min-h-0 min-w-0 flex-1 overflow-x-auto overflow-y-hidden overscroll-x-contain">
             <div className="h-full" style={{ width: timelineWidth + GUTTER * 2, paddingLeft: GUTTER, paddingRight: GUTTER }}>
             <div className="relative h-full" style={{ width: timelineWidth }}>
+              {/* Spyda AI's proposed cuts, while you review them. */}
+              {page === 'cut' && cutPreview?.length ? cutPreview.map(cut => (
+                <div key={`${cut.start}-${cut.end}`} aria-hidden="true" className="pointer-events-none absolute bottom-0 top-0 z-20 border-x border-red-400/70 bg-[repeating-linear-gradient(135deg,rgba(248,113,113,0.28)_0_6px,rgba(248,113,113,0.12)_6px_12px)]" style={{ left: cut.start * zoom, width: Math.max(2, (cut.end - cut.start) * zoom) }} />
+              )) : null}
               {/* Ruler: click or drag to move the playhead. */}
               <div
                 className="sticky top-0 h-6 cursor-pointer overflow-hidden border-b border-white/[0.06] bg-[#111214]"
