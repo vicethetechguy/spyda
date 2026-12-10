@@ -101,6 +101,13 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
   })
   const [balance, setBalance] = useState<number | null>(null)
   const [format, setFormat] = useState<ImageFormat>('png')
+  const [rounded, setRounded] = useState(() => {
+    try { return window.localStorage.getItem('spyda.downloadRounded') !== 'false' } catch { return true }
+  })
+  const toggleRounded = () => setRounded(on => {
+    try { window.localStorage.setItem('spyda.downloadRounded', String(!on)) } catch { /* storage off */ }
+    return !on
+  })
   const closeTimer = useRef(0)
 
   const download = useCallback((request: DownloadRequest) => new Promise<boolean>(resolve => {
@@ -153,7 +160,7 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
       // The file is made in the picked format, whatever the source was stored as.
       if (isImage) {
         setPhase({ step: 'working', label: `Saving as ${format.toUpperCase()}…`, progress: 0.5 })
-        blob = await convertImage(blob, format)
+        blob = await convertImage(blob, format, 0.95, rounded)
       }
       const before = blob.size
       let compressed = false
@@ -212,6 +219,14 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
                       })}
                     </div>
                     <p className="mt-1.5 text-[10px] text-muted-foreground">{IMAGE_FORMATS.find(option => option.id === format)?.hint}.{format === 'png' || format === 'pdf' ? ' The compressor works with JPG and WebP.' : ''}</p>
+                    <button type="button" role="switch" aria-checked={rounded} onClick={toggleRounded} className={`mt-3 flex w-full items-center gap-3 rounded-xl border p-2.5 text-left transition-colors ${rounded ? 'border-primary/50 bg-primary/[0.08]' : 'border-white/[0.08] bg-white/[0.02] hover:border-white/20'}`}>
+                      <span aria-hidden className={`h-7 w-7 shrink-0 border-2 ${rounded ? 'rounded-lg border-primary' : 'rounded-none border-muted-foreground/60'}`} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[12px] font-semibold">Rounded corners</span>
+                        <span className="block text-[10px] text-muted-foreground">{rounded ? (format === 'jpg' ? 'JPG cannot be see-through, so the corners are white. Pick PNG for clear corners.' : 'The corners are cut round and see-through.') : 'Square corners, edge to edge.'}</span>
+                      </span>
+                      <span aria-hidden className={`relative h-4 w-7 shrink-0 rounded-full transition-colors ${rounded ? 'bg-primary' : 'bg-white/15'}`}><span className={`absolute top-0.5 h-3 w-3 rounded-full bg-white transition-all ${rounded ? 'left-3.5' : 'left-0.5'}`} /></span>
+                    </button>
                   </div>
                 ) : null}
                 {canCompress ? (

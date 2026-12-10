@@ -67,6 +67,23 @@ function onWhite(source: HTMLCanvasElement) {
   return canvas
 }
 
+/** How round the corners of a rounded download are: a share of the picture's shorter side, like the board in the editor. */
+export const CORNER_SHARE = 0.04
+
+/** A copy with rounded corners; outside them is see-through. */
+export function roundCorners(source: HTMLCanvasElement, share = CORNER_SHARE) {
+  const canvas = document.createElement('canvas')
+  canvas.width = source.width
+  canvas.height = source.height
+  const context = canvas.getContext('2d')!
+  const radius = Math.round(Math.min(source.width, source.height) * share)
+  context.beginPath()
+  context.roundRect(0, 0, canvas.width, canvas.height, radius)
+  context.clip()
+  context.drawImage(source, 0, 0)
+  return canvas
+}
+
 export function encodeCanvas(canvas: HTMLCanvasElement, type: string, quality?: number) {
   return new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => {
     if (blob && blob.type === type) resolve(blob)
@@ -74,10 +91,15 @@ export function encodeCanvas(canvas: HTMLCanvasElement, type: string, quality?: 
   }, type, quality))
 }
 
-/** The picture as a real file of `format`. Already right? The bytes are kept untouched. */
-export async function convertImage(blob: Blob, format: ImageFormat, quality = 0.95): Promise<Blob> {
-  if (format !== 'pdf' && blob.type === MIME[format]) return blob
-  const { canvas, transparent } = await decodeToCanvas(blob)
+/**
+ * The picture as a real file of `format`. Already right? The bytes are kept untouched.
+ * `rounded` cuts the corners round: see-through in PNG, WebP and PDF; JPG cannot be see-through, so its corners are white.
+ */
+export async function convertImage(blob: Blob, format: ImageFormat, quality = 0.95, rounded = false): Promise<Blob> {
+  if (!rounded && format !== 'pdf' && blob.type === MIME[format]) return blob
+  const decoded = await decodeToCanvas(blob)
+  const canvas = rounded ? roundCorners(decoded.canvas) : decoded.canvas
+  const transparent = decoded.transparent || rounded
   if (format === 'png') return encodeCanvas(canvas, 'image/png')
   if (format === 'webp') return encodeCanvas(canvas, 'image/webp', quality)
   if (format === 'jpg') return encodeCanvas(transparent ? onWhite(canvas) : canvas, 'image/jpeg', quality)
