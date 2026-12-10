@@ -96,7 +96,7 @@ export default function RefineCutout({ image, sourceRef, name, onClose, onSave }
       onKeyDown={e => { if (!busy && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); setStrokes(s => s.slice(0, -1)) } }}
       footer={
         <>
-          <button type="button" className={`${ui.secondary} max-sm:w-full sm:mr-auto`} disabled={busy || !strokes.length} onClick={() => setStrokes(s => s.slice(0, -1))}><Undo2 className="h-3.5 w-3.5" />Undo stroke</button>
+          <button type="button" className={`${ui.secondary} w-full sm:mr-auto sm:w-auto`} disabled={busy || !strokes.length} onClick={() => setStrokes(s => s.slice(0, -1))}><Undo2 className="h-3.5 w-3.5" />Undo stroke</button>
           <button type="button" className={ui.secondary} disabled={busy} onClick={onClose}>Cancel</button>
           <button type="button" className={ui.secondary} disabled={busy || !strokes.some(s => s.mode === 'erase')} onClick={() => void save(true)}>Split into layers</button>
           <button type="button" className={ui.primary} disabled={busy || !strokes.length} onClick={() => void save(false)}>{busy ? 'Saving…' : 'Apply'}</button>

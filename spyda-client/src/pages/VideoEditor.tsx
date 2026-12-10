@@ -1783,24 +1783,37 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
     const track = project.audio.find(entry => entry.mediaId === item.id)
     if (track) { setSelection({ kind: 'audio', id: track.id }); seek(track.start + 0.01) }
   }
-  /** Deletes an imported file. If the edit uses it, its clips and music come out of the edit too. */
-  const removeMedia = (item: MediaItem) => {
-    if (item.sfx) return
-    const used = usage.get(item.id) ?? 0
+  /** Deletes imported files. If the edit uses them, their clips and music come out of the edit too (one undo step). */
+  const removeMedia = (target: MediaItem | MediaItem[]) => {
+    const items = (Array.isArray(target) ? target : [target]).filter(item => !item.sfx)
+    if (!items.length) return
+    const ids = new Set(items.map(item => item.id))
+    const used = items.reduce((sum, item) => sum + (usage.get(item.id) ?? 0), 0)
     if (used) {
       change(current => ({
         ...current,
-        clips: current.clips.filter(clip => clip.mediaId !== item.id),
-        overlays: current.overlays?.filter(clip => clip.mediaId !== item.id),
-        audio: current.audio.filter(track => track.mediaId !== item.id),
+        clips: current.clips.filter(clip => !ids.has(clip.mediaId)),
+        overlays: current.overlays?.filter(clip => !ids.has(clip.mediaId)),
+        audio: current.audio.filter(track => !ids.has(track.mediaId)),
       }))
       setSelection(null)
     }
-    setNotice(`Deleted ${item.name}${used ? `, and took it out of the edit (${used} ${used === 1 ? 'place' : 'places'})` : ''}.`)
-    URL.revokeObjectURL(item.url)
-    void forgetMediaFile(item.id)
-    mediaRef.current = mediaRef.current.filter(entry => entry.id !== item.id)
+    setNotice(`Deleted ${items.length === 1 ? items[0].name : `${items.length} files`}${used ? `, and took ${items.length === 1 ? 'it' : 'them'} out of the edit (${used} ${used === 1 ? 'place' : 'places'})` : ''}.`)
+    for (const item of items) {
+      URL.revokeObjectURL(item.url)
+      void forgetMediaFile(item.id)
+    }
+    mediaRef.current = mediaRef.current.filter(entry => !ids.has(entry.id))
     setMedia(mediaRef.current)
+  }
+  /** Several files into the edit: footage at the end in order, sound one after another from the playhead. */
+  const addManyMedia = (items: MediaItem[]) => {
+    let at = time
+    for (const item of items) {
+      if (item.kind === 'audio') { placeMedia(item, { at }); at += item.duration }
+      else placeMedia(item)
+    }
+    setNotice(`Added ${items.length} files to the edit.`)
   }
   const jumpTo = (next: Selection, at: number) => { setSelection(next); seek(at + 0.01) }
 
@@ -1884,6 +1897,8 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
           onAdd={item => placeMedia(item, item.kind === 'audio' ? { at: time } : {})}
           onLocate={item => { goToPage('edit'); locateMedia(item) }}
           onRemove={removeMedia}
+          onAddMany={addManyMedia}
+          onRemoveMany={removeMedia}
           onUpdate={updateMedia}
           projects={projects}
           projectId={projectId}

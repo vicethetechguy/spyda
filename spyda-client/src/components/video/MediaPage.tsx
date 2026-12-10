@@ -4,8 +4,9 @@ import { formatTime, type MediaItem } from '../../lib/video/timeline'
 import type { SavedVideoProject } from '../../lib/video/video-projects'
 import DeleteMediaButton from './DeleteMediaButton'
 import {
-  Clapperboard, Folder, FolderPlus, Image as ImageIcon, Library, Loader2, MusicNote, Pause, Play, Plus, Search, Star, Trash2, Upload, Zap,
+  Check, Clapperboard, Folder, FolderPlus, Image as ImageIcon, Library, Loader2, MusicNote, Pause, Play, Plus, Search, Star, Trash2, Upload, X, Zap,
 } from '../ui/icons'
+import { NOTHING, keepShown, pick, pickAll, type Picked } from '../../lib/video/media-selection'
 
 /**
  * The Media page: every file in the project, organised. Bins on the left
@@ -26,6 +27,9 @@ export type MediaPageProps = {
   onAdd: (item: MediaItem) => void
   onLocate: (item: MediaItem) => void
   onRemove: (item: MediaItem) => void
+  /** Several at once: added one after another, or deleted in one go. */
+  onAddMany: (items: MediaItem[]) => void
+  onRemoveMany: (items: MediaItem[]) => void
   onUpdate: (id: string, patch: Partial<MediaItem>) => void
   projects: SavedVideoProject[]
   projectId: string
@@ -43,11 +47,14 @@ function fileSize(bytes?: number) {
 }
 
 export default function MediaPage(props: MediaPageProps) {
-  const { media, usage, folders, onFoldersChange, importing, onImport, onAdd, onLocate, onRemove, onUpdate, projects, projectId, onOpenProject, onNewProject, onDeleteProject } = props
+  const { media, usage, folders, onFoldersChange, importing, onImport, onAdd, onLocate, onRemove, onAddMany, onRemoveMany, onUpdate, projects, projectId, onOpenProject, onNewProject, onDeleteProject } = props
   const [bin, setBin] = useState<Bin>('all')
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<Sort>('newest')
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [picked, setPicked] = useState<Picked>(NOTHING)
+  /** Touch screens have no Ctrl or Shift: in Select mode a tap adds or removes a file. */
+  const [selectMode, setSelectMode] = useState(false)
+  const [deleteArmed, setDeleteArmed] = useState(false)
   const [newFolder, setNewFolder] = useState<string | null>(null)
   const [dragOver, setDragOver] = useState<string | null>(null)
 
@@ -69,7 +76,50 @@ export default function MediaPage(props: MediaPageProps) {
     // inBin reads usage and the item fields only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [media, bin, query, sort, usage])
-  const selected = media.find(item => item.id === selectedId) ?? shown[0] ?? null
+  const order = useMemo(() => shown.map(item => item.id), [shown])
+  // Files that leave the list (deleted, other bin, filtered out) leave the selection too.
+  const current = keepShown(picked, order)
+  const chosen = current.ids.map(id => media.find(item => item.id === id)).filter((item): item is MediaItem => Boolean(item))
+  const selected = chosen.length === 1 ? chosen[0] : null
+  const many = chosen.length > 1
+  useEffect(() => { setDeleteArmed(false) }, [picked])
+
+  const click = (event: React.MouseEvent, item: MediaItem) => {
+    const toggle = event.ctrlKey || event.metaKey || event.altKey || selectMode
+    if (event.shiftKey) window.getSelection()?.removeAllRanges()
+    setPicked(pick(current, order, item.id, { shift: event.shiftKey, toggle }))
+  }
+  const deletable = chosen.filter(item => !item.sfx)
+  const removeChosen = () => {
+    if (!deletable.length) return
+    onRemoveMany(deletable)
+    setPicked(NOTHING)
+    setDeleteArmed(false)
+  }
+
+  // Ctrl/Cmd+A selects every file in the open section, Escape clears, Delete twice deletes.
+  const keys = useRef({ order, current, deletable, deleteArmed, removeChosen })
+  keys.current = { order, current, deletable, deleteArmed, removeChosen }
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null
+      if (target && (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable || target.closest('[role=dialog],[role=listbox]:not([aria-multiselectable=true])'))) return
+      const state = keys.current
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a') {
+        event.preventDefault()
+        setPicked(pickAll(state.order))
+      } else if (event.key === 'Escape' && state.current.ids.length) {
+        setPicked(NOTHING)
+        setSelectMode(false)
+      } else if ((event.key === 'Delete' || event.key === 'Backspace') && state.deletable.length) {
+        event.preventDefault()
+        if (state.deleteArmed) state.removeChosen()
+        else setDeleteArmed(true)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   const bins: Array<{ id: Bin; label: string; icon: typeof Library; count: number }> = [
     { id: 'all', label: 'All media', icon: Library, count: imported.length },
@@ -101,7 +151,7 @@ export default function MediaPage(props: MediaPageProps) {
         onClick={() => setBin(id)}
         onDragOver={id.startsWith('folder:') ? event => { if (event.dataTransfer.types.includes('application/x-spyda-media')) { event.preventDefault(); setDragOver(id) } } : undefined}
         onDragLeave={() => setDragOver(current => (current === id ? null : current))}
-        onDrop={id.startsWith('folder:') ? event => { event.preventDefault(); setDragOver(null); const mediaId = event.dataTransfer.getData('application/x-spyda-media'); if (mediaId) onUpdate(mediaId, { folder: id.slice(7) }) } : undefined}
+        onDrop={id.startsWith('folder:') ? event => { event.preventDefault(); setDragOver(null); for (const mediaId of event.dataTransfer.getData('application/x-spyda-media').split('\n').filter(Boolean)) onUpdate(mediaId, { folder: id.slice(7) }) } : undefined}
         className={`flex h-8 w-full items-center gap-2 rounded-lg px-2.5 text-left text-[12px] transition-colors ${bin === id ? 'bg-primary/12 font-semibold text-foreground ring-1 ring-inset ring-primary/30' : dragOver === id ? 'bg-primary/20 text-foreground' : 'text-muted-foreground hover:bg-white/[0.05] hover:text-foreground'}`}
       >
         <Icon className={`h-4 w-4 shrink-0 ${bin === id ? 'text-primary' : ''}`} />
@@ -158,32 +208,48 @@ export default function MediaPage(props: MediaPageProps) {
 
       {/* Files */}
       <section className="mac-window flex min-w-0 flex-1 flex-col">
-        <div className="flex h-12 shrink-0 items-center gap-2 border-b border-white/[0.06] px-3">
-          <label className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg bg-white/[0.05] px-2.5 focus-within:ring-1 focus-within:ring-primary/60">
+        <div className="flex min-h-12 shrink-0 flex-wrap items-center gap-2 border-b border-white/[0.06] px-3 py-2">
+          <label className="flex h-8 min-w-0 flex-1 basis-full items-center gap-2 sm:basis-auto rounded-lg bg-white/[0.05] px-2.5 focus-within:ring-1 focus-within:ring-primary/60">
             <Search className="h-3.5 w-3.5 text-muted-foreground" />
             <input type="search" value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => event.stopPropagation()} placeholder="Search files" aria-label="Search files" className="min-w-0 flex-1 bg-transparent text-[12px] outline-none placeholder:text-muted-foreground" />
           </label>
-          <div role="radiogroup" aria-label="Sort" className="flex shrink-0 items-center gap-0.5 rounded-lg bg-white/[0.04] p-0.5">
+          <div role="radiogroup" aria-label="Sort" className="flex flex-1 items-center gap-0.5 sm:flex-none sm:shrink-0 rounded-lg bg-white/[0.04] p-0.5">
             {([['newest', 'Newest'], ['name', 'Name'], ['length', 'Length']] as const).map(([id, label]) => (
               <button key={id} type="button" role="radio" aria-checked={sort === id} onClick={() => setSort(id)} className={`h-7 rounded-md px-2.5 text-[11px] ${sort === id ? 'bg-white/[0.12] font-semibold text-foreground' : 'text-muted-foreground hover:text-foreground'}`}>{label}</button>
             ))}
           </div>
+          <button type="button" aria-pressed={selectMode} onClick={() => setSelectMode(on => !on)} title="Select several files: each tap adds or removes one. With a keyboard: Ctrl+A, Shift-click, Ctrl- or Alt-click" className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[11px] font-semibold ${selectMode ? 'bg-primary/[0.15] text-primary ring-1 ring-inset ring-primary/40' : 'bg-white/[0.04] text-muted-foreground hover:text-foreground'}`}>
+            <Check className="h-3.5 w-3.5" /><span>Select</span>
+          </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto p-3">
+        {many || selectMode ? (
+          <div className="flex shrink-0 items-center gap-2 border-b border-white/[0.06] bg-primary/[0.06] px-3 py-1.5 text-[11px]">
+            <span className="font-semibold text-primary">{chosen.length} selected</span>
+            <button type="button" onClick={() => setPicked(pickAll(order))} className="rounded-md px-1.5 py-0.5 text-muted-foreground hover:bg-white/[0.06] hover:text-foreground">Select all {order.length}</button>
+            <span className="ml-auto hidden text-[10px] text-muted-foreground lg:inline">Ctrl+A all · Shift-click a range · Ctrl/Alt-click one · Esc clears</span>
+            <button type="button" onClick={() => { setPicked(NOTHING); setSelectMode(false) }} aria-label="Clear selection" className="rounded-md p-1 text-muted-foreground hover:bg-white/[0.06] hover:text-foreground ml-auto lg:ml-0"><X className="h-3.5 w-3.5" /></button>
+          </div>
+        ) : null}
+        <div className="min-h-0 flex-1 overflow-y-auto p-3" onClick={event => { if (event.target === event.currentTarget && !selectMode) setPicked(NOTHING) }}>
           {shown.length ? (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-3">
+            <div role="listbox" aria-multiselectable="true" aria-label="Files" className="grid select-none grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-3">
               {shown.map(item => {
                 const used = usage.get(item.id) ?? 0
-                const active = selected?.id === item.id
+                const active = current.ids.includes(item.id)
                 return (
-                  <div key={item.id} className="group relative">
+                  <div key={item.id} className="group relative" role="option" aria-selected={active}>
                   <button
                     type="button"
                     draggable={!item.sfx}
-                    onDragStart={event => { event.dataTransfer.setData('application/x-spyda-media', item.id); event.dataTransfer.effectAllowed = 'move' }}
-                    onClick={() => setSelectedId(item.id)}
-                    onDoubleClick={() => onAdd(item)}
-                    title="Click to preview, double-click to add to the edit"
+                    onDragStart={event => {
+                      // Dragging one of the selected files carries all of them.
+                      const ids = active ? chosen.filter(entry => !entry.sfx).map(entry => entry.id) : [item.id]
+                      event.dataTransfer.setData('application/x-spyda-media', ids.join('\n'))
+                      event.dataTransfer.effectAllowed = 'move'
+                    }}
+                    onClick={event => click(event, item)}
+                    onDoubleClick={event => { if (!event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey && !selectMode) onAdd(item) }}
+                    title="Click to preview, double-click to add to the edit. Shift-click, Ctrl- or Alt-click to select several"
                     className={`block w-full overflow-hidden rounded-xl border bg-black/30 text-left transition-colors ${active ? 'border-primary ring-1 ring-primary/50' : 'border-white/[0.08] hover:border-white/25'}`}
                   >
                     <span className="relative block aspect-video bg-[#16171a]">
@@ -191,6 +257,9 @@ export default function MediaPage(props: MediaPageProps) {
                       <span className="absolute bottom-1.5 right-1.5 rounded bg-black/70 px-1.5 font-mono text-[9px]">{item.kind === 'image' ? 'Picture' : formatTime(item.duration)}</span>
                       {used ? <span className="absolute left-1.5 top-1.5 rounded bg-primary px-1.5 text-[9px] font-semibold text-primary-foreground">In use · {used}</span> : null}
                       {item.favourite ? <Star className="absolute right-1.5 top-1.5 h-3.5 w-3.5 text-amber-300" /> : null}
+                      {many || selectMode ? (
+                        <span aria-hidden className={`absolute bottom-1.5 left-1.5 flex h-5 w-5 items-center justify-center rounded-full ring-1 ${active ? 'bg-primary text-primary-foreground ring-primary' : 'bg-black/60 ring-white/40'}`}>{active ? <Check className="h-3 w-3" /> : null}</span>
+                      ) : null}
                     </span>
                     <span className="block truncate px-2 pt-1.5 text-[11px] font-medium">{item.name}</span>
                     <span className="block truncate px-2 pb-1.5 text-[10px] text-muted-foreground">{item.sfx ? (item.sfxCategory ?? 'Sound effect') : KIND_LABEL[item.kind]}{item.width ? ` · ${item.width}×${item.height}` : ''}{item.folder ? ` · ${item.folder}` : ''}</span>
@@ -216,10 +285,83 @@ export default function MediaPage(props: MediaPageProps) {
 
       {/* Preview and details */}
       <aside className="mac-sidebar flex w-[340px] shrink-0 flex-col overflow-y-auto border-l border-white/[0.06] bg-[#111214]">
-        {selected ? <Inspector key={selected.id} item={selected} used={usage.get(selected.id) ?? 0} folders={folders} onAdd={onAdd} onLocate={onLocate} onRemove={onRemove} onUpdate={onUpdate} /> : (
-          <p className="p-5 text-[12px] leading-5 text-muted-foreground">Select a file to preview it and see its details.</p>
+        {many ? (
+          <SelectionPanel items={chosen} usage={usage} folders={folders} deleteArmed={deleteArmed} onAddMany={onAddMany} onDelete={removeChosen} onUpdate={onUpdate} onClear={() => { setPicked(NOTHING); setSelectMode(false) }} />
+        ) : selected ? <Inspector key={selected.id} item={selected} used={usage.get(selected.id) ?? 0} folders={folders} onAdd={onAdd} onLocate={onLocate} onRemove={onRemove} onUpdate={onUpdate} /> : (
+          <div className="space-y-3 p-5 text-[12px] leading-5 text-muted-foreground">
+            <p>Select a file to preview it and see its details.</p>
+            <ul className="space-y-1 text-[11px]">
+              <li><b className="text-foreground">Ctrl+A</b> selects everything in this section</li>
+              <li><b className="text-foreground">Shift</b>-click selects a range</li>
+              <li><b className="text-foreground">Ctrl</b>- or <b className="text-foreground">Alt</b>-click adds or removes one</li>
+              <li><b className="text-foreground">Delete</b> twice deletes the selection · <b className="text-foreground">Esc</b> clears it</li>
+            </ul>
+          </div>
         )}
       </aside>
+    </div>
+  )
+}
+
+function SelectionPanel({ items, usage, folders, deleteArmed, onAddMany, onDelete, onUpdate, onClear }: {
+  items: MediaItem[]; usage: Map<string, number>; folders: string[]; deleteArmed: boolean
+  onAddMany: (items: MediaItem[]) => void; onDelete: () => void; onUpdate: (id: string, patch: Partial<MediaItem>) => void; onClear: () => void
+}) {
+  const files = items.filter(item => !item.sfx)
+  const used = files.reduce((sum, item) => sum + (usage.get(item.id) ?? 0), 0)
+  const length = items.reduce((sum, item) => sum + (item.kind === 'image' ? 0 : item.duration), 0)
+  const size = files.reduce((sum, item) => sum + (item.size ?? 0), 0)
+  const allFavourite = files.length > 0 && files.every(item => item.favourite)
+  const folderOf = new Set(files.map(item => item.folder ?? ''))
+  const count = (kind: MediaItem['kind']) => items.filter(item => item.kind === kind && !item.sfx).length
+  const parts: Array<[number, string]> = [[count('video'), 'video'], [count('image'), 'picture'], [count('audio'), 'song'], [items.filter(item => item.sfx).length, 'sound effect']]
+  return (
+    <div className="flex flex-col">
+      <div className="relative flex aspect-video items-center justify-center overflow-hidden bg-black">
+        {items.slice(0, 4).map((item, index) => (
+          <span key={item.id} className="absolute h-[62%] w-[62%] overflow-hidden rounded-lg bg-[#16171a] shadow-[0_8px_24px_rgba(0,0,0,0.5)] ring-1 ring-white/15" style={{ transform: `translate(${(index - 1.5) * 14}px, ${(index - 1.5) * 8}px) rotate(${(index - 1.5) * 4}deg)` }}>
+            {item.thumbnail ? <img src={item.thumbnail} alt="" className="h-full w-full object-cover" /> : <span className="flex h-full items-center justify-center">{item.sfx ? <Zap className="h-8 w-8 text-[#7cc7ff]" /> : <MusicNote className="h-8 w-8 text-[#ffb36b]" />}</span>}
+          </span>
+        ))}
+      </div>
+      <div className="space-y-4 p-4">
+        <div>
+          <p className="text-[14px] font-semibold">{items.length} files selected</p>
+          <p className="text-[11px] text-muted-foreground">{parts.filter(([n]) => n).map(([n, word]) => `${n} ${word}${n === 1 ? '' : 's'}`).join(' · ')}</p>
+        </div>
+        <dl className="grid grid-cols-[92px_1fr] gap-y-1.5 text-[11px]">
+          <dt className="text-muted-foreground">Total length</dt><dd>{length ? formatTime(length) : 'Stills only'}</dd>
+          <dt className="text-muted-foreground">Total size</dt><dd>{fileSize(size)}</dd>
+          <dt className="text-muted-foreground">In the edit</dt><dd>{used ? `${used} ${used === 1 ? 'time' : 'times'}` : 'None of them yet'}</dd>
+        </dl>
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" onClick={() => onAddMany(items)} className="col-span-2 inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-primary text-[12px] font-semibold text-primary-foreground"><Plus className="h-4 w-4" /> Add all {items.length} to the edit</button>
+          {files.length ? (
+            <button type="button" onClick={() => { for (const item of files) onUpdate(item.id, { favourite: !allFavourite }) }} aria-pressed={allFavourite} className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border text-[11px] font-semibold ${allFavourite ? 'border-amber-300/40 bg-amber-300/10 text-amber-200' : 'border-white/[0.1] hover:bg-white/[0.06]'}`}><Star className="h-3.5 w-3.5" /> {allFavourite ? 'Unfavourite' : 'Favourite all'}</button>
+          ) : null}
+          <button type="button" onClick={onClear} className={`h-8 rounded-lg border border-white/[0.1] text-[11px] font-semibold hover:bg-white/[0.06] ${files.length ? '' : 'col-span-2'}`}>Clear selection</button>
+          {files.length ? (
+            deleteArmed ? (
+              <button type="button" onClick={onDelete} className="col-span-2 inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-red-400/50 bg-red-500/15 text-[11px] font-semibold text-red-200"><Trash2 className="h-3.5 w-3.5" /> Press Delete again, or tap here</button>
+            ) : (
+              <DeleteMediaButton variant="wide" name={`${files.length} files`} used={used} onDelete={onDelete} className="col-span-2" />
+            )
+          ) : null}
+        </div>
+        {files.length < items.length && files.length ? <p className="text-[10px] text-muted-foreground">Built-in sound effects can be added, but not deleted or moved to folders.</p> : null}
+        {files.length ? (
+          <div>
+            <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Move to folder</span>
+            <SpydaSelect
+              ariaLabel="Move to folder"
+              value={folderOf.size === 1 ? [...folderOf][0] : '__mixed'}
+              onChange={folder => { if (folder !== '__mixed') for (const item of files) onUpdate(item.id, { folder: folder || null }) }}
+              options={[...(folderOf.size > 1 ? [{ value: '__mixed', label: 'Several folders', disabled: true }] : []), { value: '', label: 'No folder' }, ...folders.map(folder => ({ value: folder, label: folder }))]}
+              className="mt-1 flex h-8 w-full rounded-lg bg-white/[0.05] px-2.5 text-[12px] hover:bg-white/[0.08]"
+            />
+          </div>
+        ) : null}
+      </div>
     </div>
   )
 }

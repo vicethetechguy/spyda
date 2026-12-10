@@ -34,7 +34,7 @@ export default function EditorDialog({ icon: Icon, title, description, width = 7
       onMouseDown={event => { if (event.target === event.currentTarget && !busy) onClose() }}
       onKeyDown={event => { event.stopPropagation(); onKeyDown?.(event) }}
       style={{ '--dialog-w': `${width}px` } as React.CSSProperties}
-      className="editor-dialog m-auto max-h-[90dvh] w-[min(94vw,var(--dialog-w))] max-w-none flex-col overflow-hidden rounded-[22px] max-sm:mb-0 max-sm:max-h-[94dvh] max-sm:w-full max-sm:rounded-b-none bg-[#0f1012] p-0 text-foreground shadow-[0_40px_120px_rgba(0,0,0,0.6)] ring-1 ring-white/[0.07] backdrop:bg-black/55 backdrop:backdrop-blur-md open:flex"
+      className="editor-dialog mx-auto mb-0 mt-auto max-h-[94dvh] w-full max-w-none flex-col overflow-hidden rounded-t-[22px] sm:m-auto sm:max-h-[90dvh] sm:w-[min(94vw,var(--dialog-w))] sm:rounded-[22px] bg-[#0f1012] p-0 text-foreground shadow-[0_40px_120px_rgba(0,0,0,0.6)] ring-1 ring-white/[0.07] backdrop:bg-black/55 backdrop:backdrop-blur-md open:flex"
     >
       <header className="flex shrink-0 items-start gap-3 px-4 pb-4 pt-5 sm:px-5">
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/[0.12] text-primary ring-1 ring-primary/20">

@@ -858,7 +858,7 @@ export function BrandAssetsView({ onUseAsset, scope, hint }: { onUseAsset: (asse
     const fonts = assets.filter(a => a.kind === 'font'), contacts = assets.filter(a => a.kind === 'contact')
     const remove = (asset: BrandAsset) => saveAssets(readJson<BrandAsset[]>(key, []).filter(item => item.id !== asset.id))
     const use = async (asset: BrandAsset) => { setBusy(true); try { await onUseAsset(asset); setError('') } catch (err) { setError(err instanceof Error ? err.message : String(err)) } finally { setBusy(false) } }
-    const del = (asset: BrandAsset) => <button type="button" onClick={() => remove(asset)} aria-label={`Delete ${asset.name}`} title="Delete" className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted-foreground opacity-0 transition-opacity hover:bg-red-500/10 hover:text-red-300 focus-visible:opacity-100 group-hover:opacity-100 max-lg:opacity-100"><Trash2 className="h-3 w-3" /></button>
+    const del = (asset: BrandAsset) => <button type="button" onClick={() => remove(asset)} aria-label={`Delete ${asset.name}`} title="Delete" className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted-foreground opacity-100 transition-opacity hover:bg-red-500/10 hover:text-red-300 focus-visible:opacity-100 group-hover:opacity-100 lg:opacity-0"><Trash2 className="h-3 w-3" /></button>
     const group = (title: string, count: number, body: React.ReactNode) => (
       <section className="border-b border-white/[0.06] py-3 last:border-0">
         <h3 className="mb-2 flex items-center justify-between text-[10px] font-semibold text-foreground/90">{title}<span className="font-normal text-muted-foreground">{count || ''}</span></h3>
