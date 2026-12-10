@@ -17,6 +17,7 @@ import { STUDIO_CSS, animationStyle, elementBoxStyle, elementContentStyle, pageB
 import { EXPORT_FORMATS, exportDoc, type ExportFormat } from '../lib/studio/export'
 import { videoStill } from '../lib/studio/render'
 import { STUDIO_TEMPLATES } from '../lib/studio/templates'
+import SliderValue from '../components/ui/SliderValue'
 
 /**
  * Spyda Studio: an ebook maker and a presentation maker in one. Pages hold
@@ -153,7 +154,7 @@ function Slider({ label, value, min, max, step, onChange, format, reset }: { lab
     <label className="flex items-center gap-2 text-[10px] text-muted-foreground">
       <span className="w-[70px] shrink-0">{label}</span>
       <input type="range" min={min} max={max} step={step} value={value} onChange={event => onChange(Number(event.target.value))} onDoubleClick={() => reset != null && onChange(reset)} aria-label={label} className="min-w-0 flex-1 accent-[#9dfab0]" />
-      <span className="w-10 text-right font-mono text-foreground/80">{format ? format(value) : Math.round(value * 100) / 100}</span>
+      <SliderValue value={value} min={min} max={max} step={step} onChange={onChange} format={format} label={label} className="w-12" />
     </label>
   )
 }

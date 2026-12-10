@@ -4,6 +4,7 @@ import { BLEND_MODES, ENTER_ANIMATIONS, LOOP_ANIMATIONS, type DesignObject, type
 import { SHADOW_PRESETS, type ShadowPreset } from '../../lib/canvas-fx'
 import { Play } from '../ui/icons'
 import SpydaSelect from '../ui/SpydaSelect'
+import SliderValue from '../ui/SliderValue'
 
 /**
  * Effects and motion for one layer: shadows and glows, gradients, blend modes,
@@ -36,7 +37,7 @@ function Slider({ value, min, max, step = 1, onChange, disabled, label }: { valu
         onChange={event => onChange(Number(event.target.value))}
         className="min-w-0 flex-1 accent-[#9dfab0]"
       />
-      <span className="w-8 text-right font-mono text-[10px] text-foreground/80">{Math.round(value * 100) / 100}</span>
+      {disabled ? <span className="w-10 px-1 text-right font-mono text-[10px] text-foreground/40">{Math.round(value * 100) / 100}</span> : <SliderValue value={value} min={min} max={max} step={step} onChange={onChange} label={label} className="w-10" />}
     </span>
   )
 }
