@@ -171,6 +171,7 @@ uniform float uSrcAspect;  // the clip's own width / height
 uniform vec2 uRound;       // corner radius, border width (shares of the clip height)
 uniform vec3 uBorderColor;
 uniform vec4 uShadow;      // offset x, y, softness, strength
+uniform float uCorner;     // main clips: corner radius as a share of the frame height (0 = square)
 float sdRoundBox(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -422,6 +423,15 @@ void main() {
     return;
   }
   vec3 c = inside ? spatial(uTex, uFit, q, uFx, uAmt, uTime) : (uBlurBg == 1 ? backdrop(vUv) : vec3(0.0));
+  if (inside && uCorner > 0.0) {
+    // Round the picture's corners (the same radius on screen at any size), over the bars or blurred backdrop.
+    vec2 box = vec2(uSrcAspect, 1.0) * 0.5;
+    float radius = min(uCorner * uFit.y / max(uXform.x, 0.01), 0.5 * min(uSrcAspect, 1.0));
+    float dist = sdRoundBox((s - 0.5) * vec2(uSrcAspect, 1.0), box, radius);
+    float aa = max(fwidth(dist), 1e-5);
+    float body = 1.0 - smoothstep(-aa, aa, dist);
+    if (body < 1.0) c = mix(uBlurBg == 1 ? backdrop(vUv) : vec3(0.0), c, body);
+  }
   c = look(colour(grade(c, uGrade, vUv)), vUv, uFx, uAmt, uTime);
   outColor = vec4(clamp(c, 0.0, 1.0) * clamp(uOpacity, 0.0, 1.0), 1.0);
 }`
@@ -614,6 +624,9 @@ export class VideoRenderer {
   private size = { width: 0, height: 0 }
   private uniforms = new Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>()
 
+  /** Rounds the corners of main-track clips, as a share of the frame height (the editor's preview sets it; exports keep 0). */
+  cornerRadius = 0
+
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas
     const gl = canvas.getContext('webgl2', { preserveDrawingBuffer: true, premultipliedAlpha: false })
@@ -699,6 +712,7 @@ export class VideoRenderer {
     gl.uniform1i(this.u(program, 'uBlurBg'), layer.fit === 'blur' ? 1 : 0)
     gl.uniform1f(this.u(program, 'uOpacity'), layer.opacity ?? 1)
     gl.uniform1i(this.u(program, 'uOverlay'), overlay ? 1 : 0)
+    gl.uniform1f(this.u(program, 'uCorner'), overlay ? 0 : this.cornerRadius)
     const wheels = layer.wheels
     gl.uniform3fv(this.u(program, 'uLift'), wheels?.lift ?? [0, 0, 0])
     gl.uniform3fv(this.u(program, 'uGamma'), wheels?.gamma ?? [0, 0, 0])

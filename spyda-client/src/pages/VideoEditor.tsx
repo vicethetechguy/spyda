@@ -192,6 +192,9 @@ const FITS: Array<{ id: ClipFit; name: string }> = [
   { id: 'cover', name: 'Fill frame' },
 ]
 
+/** The preview's corner radius for the picture, a share of the frame height (matches the board's rounded corners). */
+const PREVIEW_CORNER = 0.035
+
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
 
 function Slider({ label, value, min, max, step, onChange, format, reset }: { label: string; value: number; min: number; max: number; step: number; onChange: (value: number) => void; format?: (value: number) => string; reset?: number }) {
@@ -480,6 +483,8 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
   const [zoomState, setZoomState] = useState<{ fit: boolean; value: number }>({ fit: true, value: 60 })
   const [viewWidth, setViewWidth] = useState(900)
   const [exporting, setExporting] = useState<number | null>(null)
+  const exportingRef = useRef(false)
+  exportingRef.current = exporting != null
   const [notice, setNotice] = useState<string | null>(null)
   const [importing, setImporting] = useState(false)
   /** Where a voice-over being recorded goes, fixed when the recorder opens (the playhead moves while the video plays along). */
@@ -808,6 +813,8 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
     const la = a ? layerOf(a) : null
     const lb = b ? layerOf(b) : null
     // A clip still decoding (just seeked) keeps the last good frame rather than flashing black.
+    // In the preview the picture gets the board's rounded corners; an export stays square.
+    gl.cornerRadius = exportingRef.current ? 0 : PREVIEW_CORNER
     if (!(a && !la)) {
       gl.draw(la, la && lb ? lb : null, a?.clip.transition.type ?? 'cut', progress)
       const above = overlaysRef.current.filter(item => t >= item.start && t < item.end).sort((x, y) => (x.clip.track ?? 2) - (y.clip.track ?? 2))
@@ -1505,6 +1512,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
         stop()
         setSelection(null)
         setExporting(0)
+        exportingRef.current = true
         try {
           // Make sure the sound graph exists before recording starts.
           for (const item of placed) { const element = elementFor(item.clip); if (element instanceof HTMLVideoElement) route(element, item.clip.muted ? 0 : item.clip.volume) }
@@ -1545,6 +1553,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
         } finally {
           stop()
           setExporting(null)
+          exportingRef.current = false
         }
       },
     })
