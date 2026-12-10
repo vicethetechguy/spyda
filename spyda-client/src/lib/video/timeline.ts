@@ -20,6 +20,8 @@ export type MediaItem = {
   thumbnail: string | null
   /** One of Spyda's built-in sound effects, not a file the user imported. */
   sfx?: boolean
+  /** A built-in sound effect's group: Transitions, Impacts, Risers… */
+  sfxCategory?: string
   /** Media page organisation. */
   favourite?: boolean
   folder?: string | null

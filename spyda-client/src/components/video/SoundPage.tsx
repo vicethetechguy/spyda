@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { SOUND_CATEGORIES } from '../../lib/video/sound-effects'
 import { formatTime, type AudioTrackItem, type MediaItem, type SoundLane, type SoundMix } from '../../lib/video/timeline'
 import { Mic, MusicNote, Pause, Play, Trash2, Upload, Zap, Clapperboard } from '../ui/icons'
 import VolumeSlider from './VolumeSlider'
@@ -77,7 +78,9 @@ export default function SoundPage(props: {
   const preview = useRef<HTMLAudioElement | null>(null)
   useEffect(() => () => preview.current?.pause(), [])
   // Your own music and voice-overs first, then Spyda's sound effects.
-  const library = media.filter(item => item.kind === 'audio' && (filter === 'all' || (filter === 'sfx' ? item.sfx : !item.sfx))).sort((a, b) => Number(Boolean(a.sfx)) - Number(Boolean(b.sfx)))
+  const [group, setGroup] = useState<string>('all')
+  const library = media.filter(item => item.kind === 'audio' && (filter === 'all' || (filter === 'sfx' ? item.sfx : !item.sfx)) && (filter !== 'sfx' || group === 'all' || item.sfxCategory === group)).sort((a, b) => Number(Boolean(a.sfx)) - Number(Boolean(b.sfx)))
+  const groups = SOUND_CATEGORIES.filter(name => media.some(item => item.sfxCategory === name))
   const listen = (item: MediaItem) => {
     preview.current?.pause()
     if (listening === item.id) { setListening(null); return }
@@ -103,6 +106,13 @@ export default function SoundPage(props: {
             <button key={id} type="button" role="radio" aria-checked={filter === id} onClick={() => setFilter(id)} className={`h-6 rounded text-[10px] font-semibold ${filter === id ? 'bg-white/[0.12] text-foreground' : 'text-muted-foreground hover:text-foreground'}`}>{label}</button>
           ))}
         </div>
+        {filter === 'sfx' && groups.length ? (
+          <div className="-mx-3 mb-2 flex shrink-0 gap-1 overflow-x-auto px-3 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {['all', ...groups].map(name => (
+              <button key={name} type="button" aria-pressed={group === name} onClick={() => setGroup(name)} className="h-6 shrink-0 rounded-full px-2.5 text-[10px] font-medium text-muted-foreground ring-1 ring-white/[0.08] hover:text-foreground aria-pressed:bg-primary/[0.15] aria-pressed:text-primary aria-pressed:ring-primary/30">{name === 'all' ? 'All effects' : name}</button>
+            ))}
+          </div>
+        ) : null}
         <ul className="space-y-1.5">
           {library.map(item => (
             <li key={item.id} className="rounded-lg border border-white/[0.07] bg-black/20 p-1.5">
@@ -112,7 +122,7 @@ export default function SoundPage(props: {
                 </button>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[11px] font-medium">{item.name}</span>
-                  <span className="block font-mono text-[9px] text-muted-foreground">{item.sfx ? 'Sound effect' : 'Audio'} · {formatTime(item.duration)}</span>
+                  <span className="block font-mono text-[9px] text-muted-foreground">{item.sfx ? (item.sfxCategory ?? 'Sound effect') : 'Audio'} · {formatTime(item.duration)}</span>
                 </span>
               </div>
               <div className="mt-1.5 grid grid-cols-3 gap-1">

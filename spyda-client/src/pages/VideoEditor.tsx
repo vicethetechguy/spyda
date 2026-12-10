@@ -18,6 +18,7 @@ import {
   CLIP_MOVES, DEFAULT_KEY, DEFAULT_MASK, DEFAULT_STYLE, MARKER_COLORS, channelGain, clipMoveAt, withSound, withStyle, type ClipMoveType, type ClipStyle, type SoundLane, type SoundMix, OVERLAY_TRACKS, hexToRgb, withMix, type ClipKey, type ClipMask, duckingAt, keyframeValues, placeOverlays, splitAudioAt, type AudioTrackItem, type Clip, type Keyframe, type ClipMotion, type MediaItem, type Placed, type Title, type TitleAnimation, type VideoProject,
 } from '../lib/video/timeline'
 import { BUNDLED_FAMILIES, loadFontPreviews, previewFamily } from '../lib/fonts'
+import DeleteMediaButton from '../components/video/DeleteMediaButton'
 import { renderSoundEffects } from '../lib/video/sound-effects'
 import { BLEND_MODES } from '../lib/video/renderer'
 import { NEUTRAL_COLOR, NEUTRAL_WHEEL, autoBalance, curveLut, curvesAreNeutral, pictureStats, wheelUniforms, wheelsAreNeutral, withColor, type ClipColor } from '../lib/video/color'
@@ -1043,7 +1044,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
       const items: MediaItem[] = []
       for (const { effect, file } of effects) {
         if (mediaRef.current.some(item => item.sfx && item.name === effect.name)) continue
-        try { items.push({ ...(await readMedia(file)), id: `sfx-${effect.id}`, sfx: true }) } catch { /* skip one that will not decode */ }
+        try { items.push({ ...(await readMedia(file)), id: `sfx-${effect.id}`, sfx: true, sfxCategory: effect.category }) } catch { /* skip one that will not decode */ }
       }
       if (cancelled) { for (const item of items) URL.revokeObjectURL(item.url); return }
       mediaRef.current = [...mediaRef.current, ...items]
@@ -1782,8 +1783,20 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
     const track = project.audio.find(entry => entry.mediaId === item.id)
     if (track) { setSelection({ kind: 'audio', id: track.id }); seek(track.start + 0.01) }
   }
+  /** Deletes an imported file. If the edit uses it, its clips and music come out of the edit too. */
   const removeMedia = (item: MediaItem) => {
-    if (usage.get(item.id) || item.sfx) return
+    if (item.sfx) return
+    const used = usage.get(item.id) ?? 0
+    if (used) {
+      change(current => ({
+        ...current,
+        clips: current.clips.filter(clip => clip.mediaId !== item.id),
+        overlays: current.overlays?.filter(clip => clip.mediaId !== item.id),
+        audio: current.audio.filter(track => track.mediaId !== item.id),
+      }))
+      setSelection(null)
+    }
+    setNotice(`Deleted ${item.name}${used ? `, and took it out of the edit (${used} ${used === 1 ? 'place' : 'places'})` : ''}.`)
     URL.revokeObjectURL(item.url)
     void forgetMediaFile(item.id)
     mediaRef.current = mediaRef.current.filter(entry => entry.id !== item.id)
@@ -2113,9 +2126,9 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
                             {previewing === item.id ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3 translate-x-[1px]" />}
                           </button>
                         ) : null}
-                        <div className="absolute right-1 top-1 hidden gap-0.5 group-hover:flex">
-                          {used ? <button type="button" onClick={() => locateMedia(item)} title="Show where it is used" aria-label={`Show where ${item.name} is used`} className="rounded bg-black/75 px-1 text-[9px] font-semibold text-primary hover:bg-black">Show</button> : null}
-                          {!used && !item.sfx ? <button type="button" onClick={() => removeMedia(item)} title="Remove from your media" aria-label={`Remove ${item.name}`} className="rounded bg-black/75 p-0.5 text-muted-foreground hover:bg-red-500/40 hover:text-foreground"><Trash2 className="h-3 w-3" /></button> : null}
+                        <div className="absolute right-1 top-1 z-10 flex items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
+                          {used ? <button type="button" onClick={() => locateMedia(item)} title="Show where it is used" aria-label={`Show where ${item.name} is used`} className="h-6 rounded-full bg-black/75 px-2 text-[9px] font-semibold text-primary hover:bg-black">Show</button> : null}
+                          {!item.sfx ? <DeleteMediaButton name={item.name} used={used} onDelete={() => removeMedia(item)} /> : null}
                         </div>
                       </div>
                     )

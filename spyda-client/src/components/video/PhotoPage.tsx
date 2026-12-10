@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import SpydaSelect from '../ui/SpydaSelect'
 import type { MediaItem } from '../../lib/video/timeline'
 import { BUNDLED_FAMILIES, previewFamily } from '../../lib/fonts'
 import {
@@ -462,9 +463,13 @@ export default function PhotoPage({ photos, onSave, onImport }: { photos: MediaI
               {selectedText ? (
                 <div className="space-y-2 rounded-lg border border-white/[0.07] p-2">
                   <textarea value={selectedText.text} onChange={event => updateText({ text: event.target.value })} onFocus={snapshot} onKeyDown={event => event.stopPropagation()} rows={2} className="w-full resize-y rounded-md bg-white/[0.05] px-2 py-1.5 text-[12px] outline-none focus:ring-1 focus:ring-primary/60" aria-label="Text" />
-                  <select value={selectedText.font} onChange={event => updateText({ font: event.target.value }, true)} className="h-8 w-full rounded-md border border-white/[0.08] bg-black/40 px-2 text-[12px] outline-none" style={{ fontFamily: previewFamily(selectedText.font) }}>
-                    {BUNDLED_FAMILIES.map(font => <option key={font.family} value={font.family}>{font.family}</option>)}
-                  </select>
+                  <SpydaSelect
+                    ariaLabel="Font"
+                    value={selectedText.font}
+                    onChange={font => updateText({ font }, true)}
+                    options={BUNDLED_FAMILIES.map(font => ({ value: font.family, label: font.family, style: { fontFamily: previewFamily(font.family) } }))}
+                    className="flex h-8 w-full rounded-md bg-white/[0.05] px-2.5 text-[12px] hover:bg-white/[0.08]"
+                  />
                   <div onPointerDown={snapshot}><Range label="Size" value={selectedText.size} min={0.02} max={0.4} step={0.005} reset={0.08} onChange={size => updateText({ size })} format={value => `${Math.round(value * 100)}`} /></div>
                   <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
                     <input type="color" value={selectedText.color} onChange={event => updateText({ color: event.target.value })} onFocus={snapshot} className="h-7 w-10 cursor-pointer rounded border-0 bg-transparent" aria-label="Text colour" />

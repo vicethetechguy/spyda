@@ -972,7 +972,7 @@ export function BrandAssetsView({ onUseAsset, scope, hint }: { onUseAsset: (asse
 
   return (
     <div className={scope ? 'space-y-2 p-1' : 'mx-auto w-full max-w-6xl p-5 sm:p-8'} onKeyDown={e=>{if(/INPUT|SELECT/.test((e.target as HTMLElement).tagName))e.stopPropagation()}}>
-      <label className="block text-xs font-semibold">Active brand kit<select disabled={busy} value={active} onChange={e=>choose(e.target.value)} className="my-1 block w-full rounded bg-surface p-2">{choices.map(k=><option key={k.id} value={k.id}>{k.name}</option>)}</select></label>
+      <div className="text-xs font-semibold">Active brand kit<SpydaSelect ariaLabel="Active brand kit" disabled={busy} value={active} onChange={choose} options={choices.map(k=>({value:k.id,label:k.name}))} className="my-1 flex h-10 w-full rounded-lg bg-surface px-3 text-[13px] font-normal hover:bg-white/[0.06]"/></div>
       <form className="mb-3 flex gap-2" onSubmit={e=>{e.preventDefault();try{const k=createProfile(localStorage,newName);setChoices(profiles(localStorage));choose(k.id);setNewName('')}catch(err){setError(err instanceof Error?err.message:'Could not create kit.')}}}>
         <input className="min-w-0 flex-1 rounded bg-surface p-2 text-xs" aria-label="New kit name" value={newName} onChange={e=>setNewName(e.target.value)} placeholder="New business or kit name"/>
         <button disabled={busy||!newName.trim()} className="text-xs text-primary">Create kit</button></form>
@@ -983,7 +983,7 @@ export function BrandAssetsView({ onUseAsset, scope, hint }: { onUseAsset: (asse
         <div className="rounded-lg border border-white/[0.08] bg-surface p-4"><div className="flex items-center gap-2"><Type className="h-4 w-4 text-primary" /><h3 className="text-sm font-semibold">Add brand font</h3></div><div className="mt-4 flex gap-2"><input value={fontName} onChange={event => setFontName(event.target.value)} aria-label="Font name" placeholder="Font name" className="h-10 min-w-0 flex-1 rounded-lg border border-white/[0.08] bg-background px-3 text-sm outline-none focus:border-primary/50" /><button type="button" onClick={()=>{try{addFont()}catch(e){setError(String(e))}}} className="h-10 rounded-lg border border-primary/30 px-4 text-xs font-semibold text-primary">Add</button></div></div>
       </div>
       <form className="my-3 grid gap-2 rounded border border-white/10 p-3 text-xs" onSubmit={e=>{e.preventDefault();try{add({kind:'contact',name:contactLabel,value:contact.trim()});setContact('');setError('')}catch(err){setError(String(err))}}}>
-        <label>Contact detail<select aria-label="Contact type" className="ml-2 rounded bg-background p-1" value={contactLabel} onChange={e=>setContactLabel(e.target.value)}>{['Phone','Email','Website','Address'].map(v=><option key={v}>{v}</option>)}</select></label>
+        <div className="flex items-center gap-2">Contact detail<SpydaSelect ariaLabel="Contact type" value={contactLabel} onChange={setContactLabel} options={['Phone','Email','Website','Address'].map(v=>({value:v,label:v}))} className="flex h-8 w-32 rounded-lg bg-background px-2.5 text-xs hover:bg-white/[0.06]" menuWidth={150}/></div>
         <input aria-label="Contact value" placeholder={contactLabel} value={contact} onChange={e=>setContact(e.target.value)} className="rounded bg-background p-2"/><button disabled={!contact.trim()} className="text-primary">Save contact</button>
       </form>
       {error && <p className="mt-3 text-xs text-red-300">{error}</p>}

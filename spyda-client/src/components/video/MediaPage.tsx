@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import SpydaSelect from '../ui/SpydaSelect'
 import { formatTime, type MediaItem } from '../../lib/video/timeline'
 import type { SavedVideoProject } from '../../lib/video/video-projects'
+import DeleteMediaButton from './DeleteMediaButton'
 import {
   Clapperboard, Folder, FolderPlus, Image as ImageIcon, Library, Loader2, MusicNote, Pause, Play, Plus, Search, Star, Trash2, Upload, Zap,
 } from '../ui/icons'
@@ -174,15 +176,15 @@ export default function MediaPage(props: MediaPageProps) {
                 const used = usage.get(item.id) ?? 0
                 const active = selected?.id === item.id
                 return (
+                  <div key={item.id} className="group relative">
                   <button
-                    key={item.id}
                     type="button"
                     draggable={!item.sfx}
                     onDragStart={event => { event.dataTransfer.setData('application/x-spyda-media', item.id); event.dataTransfer.effectAllowed = 'move' }}
                     onClick={() => setSelectedId(item.id)}
                     onDoubleClick={() => onAdd(item)}
                     title="Click to preview, double-click to add to the edit"
-                    className={`group overflow-hidden rounded-xl border bg-black/30 text-left transition-colors ${active ? 'border-primary ring-1 ring-primary/50' : 'border-white/[0.08] hover:border-white/25'}`}
+                    className={`block w-full overflow-hidden rounded-xl border bg-black/30 text-left transition-colors ${active ? 'border-primary ring-1 ring-primary/50' : 'border-white/[0.08] hover:border-white/25'}`}
                   >
                     <span className="relative block aspect-video bg-[#16171a]">
                       {item.thumbnail ? <img src={item.thumbnail} alt="" draggable={false} className="h-full w-full object-contain" /> : <span className="flex h-full items-center justify-center text-muted-foreground">{item.sfx ? <Zap className="h-6 w-6 text-[#7cc7ff]" /> : <MusicNote className="h-6 w-6 text-[#ffb36b]" />}</span>}
@@ -191,8 +193,14 @@ export default function MediaPage(props: MediaPageProps) {
                       {item.favourite ? <Star className="absolute right-1.5 top-1.5 h-3.5 w-3.5 text-amber-300" /> : null}
                     </span>
                     <span className="block truncate px-2 pt-1.5 text-[11px] font-medium">{item.name}</span>
-                    <span className="block truncate px-2 pb-1.5 text-[10px] text-muted-foreground">{item.sfx ? 'Sound effect' : KIND_LABEL[item.kind]}{item.width ? ` · ${item.width}×${item.height}` : ''}{item.folder ? ` · ${item.folder}` : ''}</span>
+                    <span className="block truncate px-2 pb-1.5 text-[10px] text-muted-foreground">{item.sfx ? (item.sfxCategory ?? 'Sound effect') : KIND_LABEL[item.kind]}{item.width ? ` · ${item.width}×${item.height}` : ''}{item.folder ? ` · ${item.folder}` : ''}</span>
                   </button>
+                  {!item.sfx ? (
+                    <span className={`absolute right-1.5 z-10 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100 ${item.favourite ? 'top-7' : 'top-1.5'}`}>
+                      <DeleteMediaButton name={item.name} used={used} onDelete={() => onRemove(item)} />
+                    </span>
+                  ) : null}
+                  </div>
                 )
               })}
             </div>
@@ -231,7 +239,7 @@ function Inspector({ item, used, folders, onAdd, onLocate, onRemove, onUpdate }:
     else { element.pause(); setPlaying(false) }
   }
   const rows: Array<[string, string]> = [
-    ['Type', item.sfx ? 'Sound effect' : KIND_LABEL[item.kind]],
+    ['Type', item.sfx ? `Sound effect${item.sfxCategory ? ` · ${item.sfxCategory}` : ''}` : KIND_LABEL[item.kind]],
     ['Length', item.kind === 'image' ? 'Still' : formatTime(item.duration)],
     ['Size', item.width ? `${item.width} × ${item.height}` : '—'],
     ['File', item.sfx ? 'Built into Spyda' : fileSize(item.size)],
@@ -268,15 +276,18 @@ function Inspector({ item, used, folders, onAdd, onLocate, onRemove, onUpdate }:
           <button type="button" onClick={() => onAdd(item)} className="col-span-2 inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-primary text-[12px] font-semibold text-primary-foreground"><Plus className="h-4 w-4" /> {item.kind === 'audio' ? 'Add at the playhead' : 'Add to the end of the edit'}</button>
           {used ? <button type="button" onClick={() => onLocate(item)} className="h-8 rounded-lg border border-white/[0.1] text-[11px] font-semibold hover:bg-white/[0.06]">Show in the edit</button> : null}
           {!item.sfx ? <button type="button" onClick={() => onUpdate(item.id, { favourite: !item.favourite })} aria-pressed={Boolean(item.favourite)} className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border text-[11px] font-semibold ${item.favourite ? 'border-amber-300/40 bg-amber-300/10 text-amber-200' : 'border-white/[0.1] hover:bg-white/[0.06]'}`}><Star className="h-3.5 w-3.5" /> {item.favourite ? 'Favourite' : 'Add to favourites'}</button> : null}
-          {!item.sfx && !used ? <button type="button" onClick={() => onRemove(item)} className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-white/[0.1] text-[11px] font-semibold text-muted-foreground hover:border-red-400/40 hover:text-red-200"><Trash2 className="h-3.5 w-3.5" /> Remove</button> : null}
+          {!item.sfx ? <DeleteMediaButton variant="wide" name={item.name} used={used} onDelete={() => onRemove(item)} className="col-span-2" /> : null}
         </div>
         {!item.sfx ? (
           <label className="block">
             <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Folder</span>
-            <select value={item.folder ?? ''} onChange={event => onUpdate(item.id, { folder: event.target.value || null })} className="mt-1 h-8 w-full rounded-lg border border-white/[0.08] bg-black/40 px-2 text-[12px] outline-none">
-              <option value="">No folder</option>
-              {folders.map(folder => <option key={folder} value={folder}>{folder}</option>)}
-            </select>
+            <SpydaSelect
+              ariaLabel="Folder"
+              value={item.folder ?? ''}
+              onChange={folder => onUpdate(item.id, { folder: folder || null })}
+              options={[{ value: '', label: 'No folder' }, ...folders.map(folder => ({ value: folder, label: folder }))]}
+              className="mt-1 flex h-8 w-full rounded-lg bg-white/[0.05] px-2.5 text-[12px] hover:bg-white/[0.08]"
+            />
           </label>
         ) : null}
       </div>
