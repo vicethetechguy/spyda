@@ -306,6 +306,16 @@ export default function Workspace() {
     seedChat({ image: source, name, text: 'Make this template mine: ' })
   }, [seedChat])
 
+  const taskBadge = (welcomeClaim?.status === 'pending' || welcomeClaim?.status === 'approved' ? 0 : 3) + communityTaskBadge || undefined
+  const selectNav = (id: string) => {
+    if (id === 'design') { navigate('/canvas'); return }
+    if (id === 'video') { navigate('/video'); return }
+    if (id === 'studio') { navigate('/studio'); return }
+    if (id === 'drive') { navigate('/drive'); return }
+    setActiveId(id)
+    if (window.innerWidth < 1024) setSidebarOpen(false)
+  }
+
   return (
     <div className="relative isolate flex h-[100dvh] bg-background text-foreground font-sans overflow-hidden">
       {/* Depth for the glass chrome. Content below paints over it in DOM order. */}
@@ -321,20 +331,27 @@ export default function Workspace() {
       
       {/* Sidebar. On mobile it is a drawer that must sit above the top bar
           (z-50) and its backdrop, or the bar's title paints through it. */}
-      <div className={`fixed inset-y-0 left-0 z-[60] lg:relative lg:z-auto h-full shrink-0 transition-all duration-300 ease-in-out overflow-hidden bg-[#08090a] shadow-[24px_0_60px_rgba(0,0,0,0.55)] lg:shadow-none lg:bg-transparent border-r border-white/[0.06] lg:border-none ${sidebarOpen ? 'w-[260px] translate-x-0' : 'w-[260px] -translate-x-full lg:w-[76px] lg:translate-x-0'}`}>
-        <SidebarNav
-          className={sidebarOpen ? 'w-[260px] h-full' : 'h-full'}
-          compact={!sidebarOpen}
-          activeId={activeId}
-          taskBadge={(welcomeClaim?.status === 'pending' || welcomeClaim?.status === 'approved' ? 0 : 3) + communityTaskBadge || undefined}
-          onSelect={(id) => {
-            if (id === 'video') { navigate('/video'); return }
-            if (id === 'studio') { navigate('/studio'); return }
-            if (id === 'drive') { navigate('/drive'); return }
-            setActiveId(id)
-            if (window.innerWidth < 1024) setSidebarOpen(false)
-          }}
-        />
+      <div className={`fixed inset-y-0 left-0 z-[60] lg:relative lg:z-auto h-full shrink-0 transition-all duration-300 ease-in-out overflow-hidden bg-[#08090a] shadow-[24px_0_60px_rgba(0,0,0,0.55)] lg:shadow-none lg:bg-transparent border-r border-white/[0.06] lg:border-none ${sidebarOpen ? 'w-[260px] translate-x-0 lg:w-[272px]' : 'w-[260px] -translate-x-full lg:w-[84px] lg:translate-x-0'}`}>
+        {/* Phones: the drawer list. */}
+        <div className="h-full lg:hidden">
+          <SidebarNav
+            className="w-[260px] h-full"
+            activeId={activeId}
+            taskBadge={taskBadge}
+            onSelect={selectNav}
+          />
+        </div>
+        {/* Desktop: the green pill rail, floating like the design editor's. */}
+        <div className="hidden h-full py-3 pl-3 pr-1 lg:block">
+          <SidebarNav
+            pill
+            compact={!sidebarOpen}
+            onToggle={() => setSidebarOpen(open => !open)}
+            activeId={activeId}
+            taskBadge={taskBadge}
+            onSelect={selectNav}
+          />
+        </div>
       </div>
 
       {/* Main */}

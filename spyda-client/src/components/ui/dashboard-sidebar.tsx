@@ -16,6 +16,7 @@ import {
   ChevronDown,
   ChevronRight,
   HardDrive,
+  DesignTools,
 } from './icons';
 import InstallAppButton from '../InstallAppButton';
 import BrandMark from '../brand/BrandMark';
@@ -46,6 +47,7 @@ const spydaNavGroups: NavGroupData[] = [
     items: [
       { id: 'canvas', title: 'Spyda AI', icon: SpydaAiIcon },
       { id: 'drive', title: 'Spyda Drive', icon: HardDrive },
+      { id: 'design', title: 'Design workspace', icon: DesignTools },
       { id: 'video', title: 'Video editor', icon: Clapperboard },
       { id: 'studio', title: 'Ebooks & slides', icon: BookOpen },
       { id: 'gallery', title: 'Gallery', icon: Image },
@@ -325,6 +327,114 @@ function SidebarRail({ currentId, onSelect, taskBadge, className }: {
   );
 }
 
+/** One button in the green pill rail: a round icon, its label beside it when the rail is open. */
+function PillItem({ item, active, expanded, onSelect }: { item: NavItemData; active: boolean; expanded: boolean; onSelect: (id: string) => void }) {
+  const isMark = item.icon === SpydaAiIcon;
+  return (
+    <button
+      type="button"
+      onClick={() => onSelect(item.id)}
+      title={expanded ? undefined : item.title}
+      aria-label={item.title}
+      aria-current={active ? 'page' : undefined}
+      className={`group relative flex shrink-0 items-center transition-colors ${expanded ? 'h-10 w-full gap-3 rounded-full pl-1 pr-3' : 'h-10 w-10 justify-center rounded-full'} ${
+        active ? 'text-white' : 'text-white/65 hover:text-white'
+      } ${expanded && active ? 'bg-white/[0.1]' : expanded ? 'hover:bg-white/[0.06]' : ''}`}
+    >
+      <span
+        className={`grid h-10 w-10 shrink-0 place-items-center rounded-full transition-transform duration-300 ease-[cubic-bezier(.34,1.56,.64,1)] group-hover:scale-110 group-active:scale-[0.88] ${
+          active
+            ? isMark
+              ? 'bg-[#0b1412] ring-2 ring-white/90 shadow-[0_4px_14px_rgba(0,0,0,0.35)]'
+              : 'bg-white text-[#0b3d2e] shadow-[0_4px_14px_rgba(0,0,0,0.35)]'
+            : ''
+        }`}
+      >
+        <item.icon className="h-[18px] w-[18px]" strokeWidth={1.8} />
+      </span>
+      {expanded ? <span className={`min-w-0 flex-1 truncate text-left text-[13px] ${active ? 'font-semibold' : 'font-medium'}`}>{item.title}</span> : null}
+      {item.badge ? (
+        <span className={`flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[9px] font-bold text-primary-foreground ring-2 ring-[#0b5a42] ${expanded ? '' : 'absolute -right-0.5 -top-0.5'}`}>
+          {item.badge}
+        </span>
+      ) : null}
+      {!expanded ? (
+        <span className="pointer-events-none absolute left-full top-1/2 z-50 ml-3 hidden -translate-y-1/2 whitespace-nowrap rounded-md border border-white/10 bg-[#1b1c1f] px-2 py-1 text-[11px] text-foreground shadow-lg group-hover:block">
+          {item.title}
+        </span>
+      ) : null}
+    </button>
+  );
+}
+
+/**
+ * The desktop sidebar, in the design editor's style: a floating green glass
+ * pill with the Spyda mark on top. Round icons when narrow; names beside them
+ * when open.
+ */
+function PillRail({ currentId, onSelect, taskBadge, expanded, onToggle, className }: {
+  currentId: string;
+  onSelect: (id: string) => void;
+  taskBadge?: number;
+  expanded: boolean;
+  onToggle?: () => void;
+  className: string;
+}) {
+  const isActive = (item: NavItemData) =>
+    item.id === currentId || Boolean(item.children?.some(child => child.id === currentId));
+  return (
+    <nav
+      aria-label="Workspace"
+      className={`relative flex h-full flex-col overflow-hidden rounded-[26px] border border-white/[0.12] bg-[linear-gradient(180deg,#0f7a59_0%,#0b5a42_32%,#08291f_70%,#050c0a_100%)] py-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_18px_40px_rgba(0,0,0,0.45)] ${expanded ? 'w-full' : 'w-[60px]'} ${className}`}
+    >
+      {/* Soft stars in the glass, as on the editor's rail. */}
+      <span aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-60 [background-image:radial-gradient(1px_1px_at_20%_12%,rgba(255,255,255,0.7),transparent),radial-gradient(1px_1px_at_70%_30%,rgba(255,255,255,0.5),transparent),radial-gradient(1px_1px_at_40%_55%,rgba(255,255,255,0.35),transparent)]" />
+      <div className={`relative mb-3 flex items-center ${expanded ? 'gap-2.5 px-3' : 'justify-center'}`}>
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/[0.12] ring-1 ring-white/20">
+          <img src="/assets/spyda-logo.png" alt="Spyda" className="h-6 w-6 object-contain" />
+        </span>
+        {expanded ? (
+          <span className="min-w-0">
+            <span className="block truncate text-[13px] font-semibold text-white">My Workspace</span>
+            <span className="block text-[10px] text-white/60">Spyda</span>
+          </span>
+        ) : null}
+      </div>
+      <div className={`relative flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overflow-x-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${expanded ? 'px-2' : 'items-center px-1'}`}>
+        {spydaNavGroups.map((group, index) => (
+          <React.Fragment key={index}>
+            {index > 0 ? (
+              expanded && group.heading
+                ? <span className="mt-2 px-3 pb-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-white/45">{group.heading}</span>
+                : <span aria-hidden="true" className="my-1 h-px w-6 shrink-0 self-center bg-white/10" />
+            ) : null}
+            {group.items.map(item => (
+              <PillItem
+                key={item.id}
+                item={item.id === 'tasks' ? { ...item, badge: taskBadge } : item}
+                active={isActive(item)}
+                expanded={expanded}
+                onSelect={onSelect}
+              />
+            ))}
+          </React.Fragment>
+        ))}
+      </div>
+      <div className={`relative mt-2 flex flex-col gap-1 border-t border-white/10 pt-2 ${expanded ? 'px-2' : 'items-center px-1'}`}>
+        {spydaAccountItems.items.map(item => (
+          <PillItem key={item.id} item={item} active={item.id === currentId} expanded={expanded} onSelect={onSelect} />
+        ))}
+        {onToggle ? (
+          <button type="button" onClick={onToggle} aria-label={expanded ? 'Show icons only' : 'Show names'} title={expanded ? 'Show icons only' : 'Show names'}
+            className={`mt-1 grid h-7 w-7 shrink-0 place-items-center rounded-full text-white/60 transition-colors hover:bg-white/[0.08] hover:text-white ${expanded ? 'self-end' : ''}`}>
+            <ChevronRight className={`h-4 w-4 transition-transform ${expanded ? 'rotate-180' : ''}`} strokeWidth={2} />
+          </button>
+        ) : null}
+      </div>
+    </nav>
+  );
+}
+
 export function SidebarNav({
   className = '',
   activeId,
@@ -333,6 +443,8 @@ export function SidebarNav({
   onWorkspaceSelect,
   taskBadge,
   compact = false,
+  pill = false,
+  onToggle,
 }: {
   className?: string;
   activeId?: string;
@@ -342,10 +454,18 @@ export function SidebarNav({
   taskBadge?: number;
   /** The icon rail: round icons only, labels as tooltips. */
   compact?: boolean;
+  /** Desktop: the green pill rail (narrow when `compact`, with names when not). */
+  pill?: boolean;
+  /** Pill rail: switches between icons only and names. */
+  onToggle?: () => void;
 }) {
   const [internalId, setInternalId] = useState('canvas');
   const currentId = activeId !== undefined ? activeId : internalId;
   const handleSelect = onSelect || setInternalId;
+
+  if (pill) {
+    return <PillRail currentId={currentId} onSelect={handleSelect} taskBadge={taskBadge} expanded={!compact} onToggle={onToggle} className={className} />;
+  }
 
   if (compact) {
     return <SidebarRail currentId={currentId} onSelect={handleSelect} taskBadge={taskBadge} className={className} />;
