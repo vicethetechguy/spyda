@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import SpydaSelect from '../ui/SpydaSelect'
 import { formatTime, type MediaItem } from '../../lib/video/timeline'
 import type { SavedVideoProject } from '../../lib/video/video-projects'
@@ -57,6 +58,8 @@ export default function MediaPage(props: MediaPageProps) {
   const [deleteArmed, setDeleteArmed] = useState(false)
   const [newFolder, setNewFolder] = useState<string | null>(null)
   const [dragOver, setDragOver] = useState<string | null>(null)
+  /** The files being moved with the folder picker (phones can't drag onto a folder). */
+  const [moving, setMoving] = useState<MediaItem[] | null>(null)
 
   const imported = media.filter(item => !item.sfx)
   const effects = media.filter(item => item.sfx)
@@ -138,6 +141,10 @@ export default function MediaPage(props: MediaPageProps) {
     onFoldersChange([...folders, clean])
     setBin(`folder:${clean}`)
   }
+  const moveTo = (items: MediaItem[], folder: string | null) => {
+    for (const item of items) if (!item.sfx) onUpdate(item.id, { folder })
+    setMoving(null)
+  }
   const removeFolder = (name: string) => {
     onFoldersChange(folders.filter(item => item !== name))
     for (const item of media) if (item.folder === name) onUpdate(item.id, { folder: null })
@@ -164,6 +171,20 @@ export default function MediaPage(props: MediaPageProps) {
 
   return (
     <div className="mac-workspace flex min-h-0 flex-1">
+      {moving ? (
+        <MoveToFolder
+          items={moving}
+          folders={folders}
+          onMove={folder => moveTo(moving, folder)}
+          onCreate={name => {
+            const clean = name.trim().slice(0, 40)
+            if (!clean) return
+            if (!folders.includes(clean)) onFoldersChange([...folders, clean])
+            moveTo(moving, clean)
+          }}
+          onClose={() => setMoving(null)}
+        />
+      ) : null}
       {/* Bins */}
       <aside className="mac-sidebar flex w-[240px] shrink-0 flex-col overflow-y-auto border-r border-white/[0.06] bg-[#111214] p-3">
         <button type="button" onClick={onImport} className="mb-3 inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-primary text-[12px] font-semibold text-primary-foreground">
@@ -178,12 +199,12 @@ export default function MediaPage(props: MediaPageProps) {
         </div>
         <div className="space-y-0.5">
           {folders.map(name => binButton(`folder:${name}`, name, Folder, imported.filter(item => item.folder === name).length, (
-            <button type="button" onClick={() => removeFolder(name)} title="Delete folder (the files stay in All media)" aria-label={`Delete folder ${name}`} className="absolute right-8 top-1.5 hidden rounded p-0.5 text-muted-foreground hover:text-red-300 group-hover:block"><Trash2 className="h-3 w-3" /></button>
+            <button type="button" onClick={() => removeFolder(name)} title="Delete folder (the files stay in All media)" aria-label={`Delete folder ${name}`} className="absolute right-8 top-1.5 hidden rounded p-0.5 text-muted-foreground hover:text-red-300 group-hover:block [@media(hover:none)]:block"><Trash2 className="h-3 w-3" /></button>
           )))}
           {newFolder != null ? (
             <input autoFocus value={newFolder} onChange={event => setNewFolder(event.target.value)} onBlur={() => addFolder(newFolder)} onKeyDown={event => { event.stopPropagation(); if (event.key === 'Enter') addFolder(newFolder); if (event.key === 'Escape') setNewFolder(null) }} placeholder="Folder name" className="h-8 w-full rounded-lg bg-white/[0.06] px-2.5 text-[12px] outline-none ring-1 ring-primary/50" />
           ) : null}
-          {!folders.length && newFolder == null ? <p className="px-1 text-[10px] leading-4 text-muted-foreground">Make folders like “B-roll” or “Voice-overs”, then drag files onto them.</p> : null}
+          {!folders.length && newFolder == null ? <p className="px-1 text-[10px] leading-4 text-muted-foreground">Make folders like “B-roll” or “Voice-overs”, then drag files onto them, or tap a file’s folder button.</p> : null}
         </div>
 
         <div className="mb-1 mt-4 flex items-center justify-between px-1">
@@ -200,7 +221,7 @@ export default function MediaPage(props: MediaPageProps) {
                   <span className="block text-[9px] text-muted-foreground">{item.project.clips.length} clips · {new Date(item.updatedAt).toLocaleDateString()}</span>
                 </span>
               </button>
-              {item.id !== projectId ? <button type="button" onClick={() => { if (window.confirm(`Delete “${item.name}”? Its edit and the files only it uses are removed from this device.`)) onDeleteProject(item.id) }} title="Delete project" aria-label={`Delete ${item.name}`} className="hidden rounded p-1 text-muted-foreground hover:text-red-300 group-hover:block"><Trash2 className="h-3 w-3" /></button> : null}
+              {item.id !== projectId ? <button type="button" onClick={() => { if (window.confirm(`Delete “${item.name}”? Its edit and the files only it uses are removed from this device.`)) onDeleteProject(item.id) }} title="Delete project" aria-label={`Delete ${item.name}`} className="hidden rounded p-1 text-muted-foreground hover:text-red-300 group-hover:block [@media(hover:none)]:block"><Trash2 className="h-3 w-3" /></button> : null}
             </div>
           ))}
         </div>
@@ -226,6 +247,9 @@ export default function MediaPage(props: MediaPageProps) {
           <div className="flex shrink-0 items-center gap-2 border-b border-white/[0.06] bg-primary/[0.06] px-3 py-1.5 text-[11px]">
             <span className="font-semibold text-primary">{chosen.length} selected</span>
             <button type="button" onClick={() => setPicked(pickAll(order))} className="rounded-md px-1.5 py-0.5 text-muted-foreground hover:bg-white/[0.06] hover:text-foreground">Select all {order.length}</button>
+            {chosen.some(item => !item.sfx) ? (
+              <button type="button" onClick={() => setMoving(chosen.filter(item => !item.sfx))} className="inline-flex items-center gap-1 rounded-md bg-white/[0.06] px-2 py-0.5 font-semibold text-foreground hover:bg-white/[0.12]"><Folder className="h-3.5 w-3.5" /> Move</button>
+            ) : null}
             <span className="ml-auto hidden text-[10px] text-muted-foreground lg:inline">Ctrl+A all · Shift-click a range · Ctrl/Alt-click one · Esc clears</span>
             <button type="button" onClick={() => { setPicked(NOTHING); setSelectMode(false) }} aria-label="Clear selection" className="rounded-md p-1 text-muted-foreground hover:bg-white/[0.06] hover:text-foreground ml-auto lg:ml-0"><X className="h-3.5 w-3.5" /></button>
           </div>
@@ -265,7 +289,11 @@ export default function MediaPage(props: MediaPageProps) {
                     <span className="block truncate px-2 pb-1.5 text-[10px] text-muted-foreground">{item.sfx ? (item.sfxCategory ?? 'Sound effect') : KIND_LABEL[item.kind]}{item.width ? ` · ${item.width}×${item.height}` : ''}{item.folder ? ` · ${item.folder}` : ''}</span>
                   </button>
                   {!item.sfx ? (
-                    <span className={`absolute right-1.5 z-10 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100 ${item.favourite ? 'top-7' : 'top-1.5'}`}>
+                    <span className={`absolute right-1.5 z-10 flex items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100 ${item.favourite ? 'top-7' : 'top-1.5'}`}>
+                      <button type="button" onClick={() => setMoving(active && chosen.length > 1 ? chosen.filter(entry => !entry.sfx) : [item])} title={item.folder ? `In ${item.folder}: move to another folder` : 'Move to a folder'} aria-label={`Move ${item.name} to a folder`}
+                        className="flex h-7 w-7 items-center justify-center rounded-full bg-black/70 text-white/85 ring-1 ring-white/15 backdrop-blur hover:text-primary">
+                        <Folder className="h-3.5 w-3.5" />
+                      </button>
                       <DeleteMediaButton name={item.name} used={used} onDelete={() => onRemove(item)} />
                     </span>
                   ) : null}
@@ -434,5 +462,63 @@ function Inspector({ item, used, folders, onAdd, onLocate, onRemove, onUpdate }:
         ) : null}
       </div>
     </div>
+  )
+}
+
+/** Picks a folder for some files: a bottom sheet on phones, a small dialog on larger screens. */
+function MoveToFolder({ items, folders, onMove, onCreate, onClose }: {
+  items: MediaItem[]; folders: string[]
+  onMove: (folder: string | null) => void
+  onCreate: (name: string) => void
+  onClose: () => void
+}) {
+  const [name, setName] = useState<string | null>(null)
+  const same = new Set(items.map(item => item.folder ?? ''))
+  const current = same.size === 1 ? [...same][0] : null
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.stopPropagation(); onClose() } }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [onClose])
+  const row = (folder: string | null, label: string) => {
+    const here = current === (folder ?? '')
+    return (
+      <button key={folder ?? ''} type="button" onClick={() => onMove(folder)} aria-current={here ? 'true' : undefined}
+        className={`flex h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-[13px] transition-colors ${here ? 'bg-primary/[0.12] font-semibold text-primary' : 'hover:bg-white/[0.06]'}`}>
+        {folder ? <Folder className="h-4 w-4 shrink-0" /> : <Library className="h-4 w-4 shrink-0" />}
+        <span className="min-w-0 flex-1 truncate">{label}</span>
+        {here ? <Check className="h-4 w-4 shrink-0" /> : null}
+      </button>
+    )
+  }
+  // On top of everything (the page's panels would otherwise clip it).
+  return createPortal(
+    <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/60 sm:items-center" onClick={event => { if (event.target === event.currentTarget) onClose() }}>
+      <div role="dialog" aria-modal="true" aria-label="Move to folder" className="max-h-[80dvh] w-full overflow-y-auto rounded-t-2xl border border-white/[0.1] bg-[#15161a] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[0_-20px_60px_rgba(0,0,0,0.5)] sm:max-w-[360px] sm:rounded-2xl sm:pb-4">
+        <div className="mb-3 flex items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <h2 className="text-[15px] font-semibold">Move to folder</h2>
+            <p className="truncate text-[11px] text-muted-foreground">{items.length === 1 ? items[0].name : `${items.length} files`}</p>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Close" className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-white/[0.08] hover:text-foreground"><X className="h-4 w-4" /></button>
+        </div>
+        <div className="space-y-1">
+          {row(null, 'No folder')}
+          {folders.map(folder => row(folder, folder))}
+        </div>
+        {name == null ? (
+          <button type="button" onClick={() => setName('')} className="mt-2 flex h-11 w-full items-center gap-3 rounded-xl border border-dashed border-white/[0.14] px-3 text-left text-[13px] text-muted-foreground hover:border-primary/50 hover:text-foreground">
+            <FolderPlus className="h-4 w-4 shrink-0" /> New folder
+          </button>
+        ) : (
+          <form className="mt-2 flex gap-2" onSubmit={event => { event.preventDefault(); onCreate(name) }}>
+            <input autoFocus value={name} onChange={event => setName(event.target.value)} onKeyDown={event => event.stopPropagation()} maxLength={40} placeholder="Folder name, e.g. B-roll" aria-label="New folder name"
+              className="h-11 min-w-0 flex-1 rounded-xl border border-white/[0.1] bg-black/30 px-3 text-[16px] outline-none focus:border-primary/60 sm:text-[13px]" />
+            <button type="submit" disabled={!name.trim()} className="h-11 shrink-0 rounded-xl bg-primary px-4 text-[13px] font-semibold text-primary-foreground disabled:opacity-40">Move</button>
+          </form>
+        )}
+      </div>
+    </div>,
+    document.body,
   )
 }
