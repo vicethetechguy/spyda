@@ -197,6 +197,14 @@ const FITS: Array<{ id: ClipFit; name: string }> = [
   { id: 'cover', name: 'Fill frame' },
 ]
 
+/**
+ * Phones and tablets: their browsers often play a video's sound without handing its picture to WebGL
+ * when the video is not on the page, so on touch devices each frame goes through a 2D canvas first.
+ */
+const TOUCH_DEVICE = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches
+/** The longest side a frame is copied at on touch devices (the preview is small there). */
+const TOUCH_FRAME_SIZE = 1280
+
 /** The preview's corner radius for the picture, a share of the frame height (matches the board's rounded corners). */
 const PREVIEW_CORNER = 0.035
 
@@ -606,6 +614,29 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
 
   /* ── canvas and renderer ─────────────────────────────────────────── */
 
+  // The video players sit on the page, tiny and invisible: phones only decode pictures for videos in the document.
+  const videoHost = useRef<HTMLDivElement | null>(null)
+  const touchFrames = useRef(new WeakMap<HTMLVideoElement, HTMLCanvasElement>())
+  useEffect(() => {
+    const host = document.createElement('div')
+    host.setAttribute('aria-hidden', 'true')
+    host.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;overflow:hidden;opacity:0.01;pointer-events:none;z-index:-1'
+    document.body.appendChild(host)
+    videoHost.current = host
+    for (const element of elements.current.values()) if (element instanceof HTMLVideoElement) host.appendChild(element)
+    // iPhones decode nothing until a video has been played from a tap: start and stop each one on the first touch.
+    const prime = () => {
+      for (const element of elements.current.values()) {
+        if (!(element instanceof HTMLVideoElement) || element.readyState >= 2 || !element.paused) continue
+        const wasMuted = element.muted
+        element.muted = true
+        void element.play().then(() => { element.pause(); element.muted = wasMuted }, () => { element.muted = wasMuted })
+      }
+    }
+    window.addEventListener('pointerdown', prime, { once: true, capture: true })
+    return () => { window.removeEventListener('pointerdown', prime, { capture: true }); host.remove(); videoHost.current = null }
+  }, [])
+
   useEffect(() => {
     const canvas = document.createElement('canvas')
     glCanvas.current = canvas
@@ -700,6 +731,10 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
         video.preload = 'auto'
         video.playsInline = true
         video.crossOrigin = 'anonymous'
+        video.setAttribute('playsinline', '')
+        video.setAttribute('webkit-playsinline', '')
+        video.style.cssText = 'width:2px;height:2px'
+        videoHost.current?.appendChild(video)
         element = video
       }
       elements.current.set(clip.id, element)
@@ -808,8 +843,19 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
       if (frames && element instanceof HTMLVideoElement && !decoded) return null
       if (!decoded && element instanceof HTMLVideoElement && element.readyState < 2) return null
       if (element instanceof HTMLImageElement && !element.complete) return null
+      let source: TexImageSource = decoded?.source ?? element
+      if (!decoded && TOUCH_DEVICE && element instanceof HTMLVideoElement && element.videoWidth) {
+        // Copy the frame through a 2D canvas, which phones hand over reliably.
+        const scale = Math.min(1, TOUCH_FRAME_SIZE / Math.max(element.videoWidth, element.videoHeight))
+        let copy = touchFrames.current.get(element)
+        if (!copy) { copy = document.createElement('canvas'); touchFrames.current.set(element, copy) }
+        const w = Math.max(1, Math.round(element.videoWidth * scale)), h = Math.max(1, Math.round(element.videoHeight * scale))
+        if (copy.width !== w || copy.height !== h) { copy.width = w; copy.height = h }
+        copy.getContext('2d')!.drawImage(element, 0, 0, w, h)
+        source = copy
+      }
       return {
-        source: decoded?.source ?? element,
+        source,
         width: decoded?.width ?? (element instanceof HTMLVideoElement ? element.videoWidth : element.naturalWidth),
         height: decoded?.height ?? (element instanceof HTMLVideoElement ? element.videoHeight : element.naturalHeight),
         fit: item.clip.fit,
