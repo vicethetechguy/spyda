@@ -5,6 +5,8 @@ import type { DesignObject, PercentBox } from '../../core/design-document'
 import { BUNDLED_FAMILIES, loadFontPreviews, previewFamily } from '../../lib/fonts'
 import { ArrowDown, ArrowUp, Copy, ImagePlus, Loader2, Lock, Shapes, Sparkles, Trash2, Wand2, WandSparkles } from '../ui/icons'
 import EffectsPanel from './EffectsPanel'
+import GlowPanel from './GlowPanel'
+import { FONT_ACCEPT, addCustomFont, customFontsReady, listCustomFonts, onCustomFontsChange, removeCustomFont } from '../../lib/custom-fonts'
 import ImageColorsPanel from './ImageColorsPanel'
 import { TextAlignControls, type HorizontalAlign } from './TextAlignControls'
 import SpydaSelect from '../ui/SpydaSelect'
@@ -45,6 +47,12 @@ type PropertiesPanelProps = {
   onIntents?: (intents: DesignEditIntent[], label: string, coalesceKey?: string) => void
   /** A shape layer: put a photo inside it (the shape becomes the photo's frame). */
   onFillWithPhoto?: () => void
+  /** Wraps the layer in a colour glow just behind it. */
+  onGlowBehind?: (colors: string[]) => void
+  /** Moves the layer behind every other layer (above the background) or in front of them all. */
+  onSendTo?: (where: 'back' | 'front') => void
+  /** Saves this layer (and its group) to My elements, to reuse in any design. */
+  onSaveElement?: () => void
 }
 
 const HEX = /^#?([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i
@@ -232,9 +240,18 @@ function Glyph({ name }: { name: string }) {
 }
 
 export default function PropertiesPanel({
-  object, image, canvas, onIntent, onReplaceImage, onRemoveBackground, onMagicLayers, onDuplicate, onDelete, onReorder, pictureBusy, onPreview, onIntents, onFillWithPhoto, onEnhance, onVectorize,
+  object, image, canvas, onIntent, onReplaceImage, onRemoveBackground, onMagicLayers, onDuplicate, onDelete, onReorder, pictureBusy, onPreview, onIntents, onFillWithPhoto, onEnhance, onVectorize, onGlowBehind, onSendTo, onSaveElement,
 }: PropertiesPanelProps) {
   const fileRef = useRef<HTMLInputElement | null>(null)
+  const fontFileRef = useRef<HTMLInputElement | null>(null)
+  const [fontError, setFontError] = useState<string | null>(null)
+  // Uploaded fonts, kept on this device; the list updates when one is added.
+  const [customFonts, setCustomFonts] = useState(listCustomFonts)
+  useEffect(() => {
+    const refresh = () => setCustomFonts(listCustomFonts())
+    void customFontsReady().then(refresh)
+    return onCustomFontsChange(refresh)
+  }, [])
   const locked = object.protection.locked
   const can = (property: string) => !locked && object.protection.editableProperties.includes(property)
   const typography = object.style.typography ?? {}
@@ -449,12 +466,41 @@ export default function PropertiesPanel({
               className="flex h-7 w-full rounded-md bg-white/[0.04] px-2 text-[11px] hover:bg-white/[0.08]"
               options={[
                 { value: '', label: 'Default' },
+                ...customFonts.map(font => ({ value: font.family, label: `${font.family}  ·  Yours`, style: { fontFamily: previewFamily(font.family) } })),
                 ...BUNDLED_FAMILIES.map(font => ({ value: font.family, label: font.family, style: { fontFamily: previewFamily(font.family) } })),
-                ...(object.style.fontFamily && !BUNDLED_FAMILIES.some(font => font.family === object.style.fontFamily)
+                ...(object.style.fontFamily && !BUNDLED_FAMILIES.some(font => font.family === object.style.fontFamily) && !customFonts.some(font => font.family === object.style.fontFamily)
                   ? [{ value: object.style.fontFamily, label: object.style.fontFamily }]
                   : []),
               ]}
             />
+            <input ref={fontFileRef} type="file" accept={FONT_ACCEPT} className="hidden" onChange={event => {
+              const file = event.target.files?.[0]
+              event.target.value = ''
+              if (!file) return
+              setFontError(null)
+              void addCustomFont(file)
+                .then(family => onIntent({ objectId: object.id, property: 'fontFamily', value: family }))
+                .catch(error => setFontError(error instanceof Error ? error.message : 'That font could not be added.'))
+            }} />
+            <button type="button" disabled={!can('fontFamily')} onClick={() => fontFileRef.current?.click()}
+              className="flex h-7 w-full items-center justify-center gap-1.5 rounded-md border border-dashed border-white/[0.14] text-[10.5px] font-medium text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary disabled:opacity-40">
+              <span className="text-[13px] font-bold leading-none">+</span> Upload your own font
+            </button>
+            {fontError ? <p role="alert" className="text-[10px] text-red-300">{fontError}</p> : null}
+            {customFonts.length ? (
+              <details className="rounded-md bg-white/[0.02] px-2 py-1 text-[10.5px]">
+                <summary className="cursor-pointer select-none text-muted-foreground hover:text-foreground">Your fonts ({customFonts.length})</summary>
+                <ul className="mt-1 space-y-0.5">
+                  {customFonts.map(font => (
+                    <li key={font.id} className="flex items-center gap-2">
+                      <span className="min-w-0 flex-1 truncate" style={{ fontFamily: previewFamily(font.family) }}>{font.family}</span>
+                      <button type="button" onClick={() => void removeCustomFont(font.id)} aria-label={`Remove ${font.family}`} title="Remove from your fonts (designs using it fall back to a similar font)"
+                        className="grid h-5 w-5 place-items-center rounded text-muted-foreground hover:text-red-300"><Trash2 className="h-3 w-3" /></button>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            ) : null}
             <div className="grid grid-cols-2 gap-1.5">
               <SpydaSelect
                 ariaLabel="Font weight"
@@ -549,6 +595,10 @@ export default function PropertiesPanel({
         <VectorizeSection object={object} busy={pictureBusy} disabled={Boolean(pictureBusy)} onVectorize={onVectorize} />
       ) : null}
 
+      <GlowPanel object={object} disabled={locked} onGlowBehind={onGlowBehind} onSendTo={onSendTo}
+        onFx={patch => onIntent({ objectId: object.id, property: 'fx', value: patch })}
+        onBlend={blend => onIntent({ objectId: object.id, property: 'fx', value: { blend } })} />
+
       {!isBackground ? (
         <EffectsPanel object={object} disabled={locked} onPreview={onPreview} onFx={patch => onIntent({ objectId: object.id, property: 'fx', value: patch })} />
       ) : null}
@@ -561,6 +611,11 @@ export default function PropertiesPanel({
             <IconButton label="Duplicate" onClick={onDuplicate} disabled={locked}><Copy className="h-3.5 w-3.5" /></IconButton>
             <IconButton label="Delete" onClick={onDelete} disabled={locked}><Trash2 className="h-3.5 w-3.5" /></IconButton>
           </div>
+          {onSaveElement ? (
+            <button type="button" onClick={onSaveElement} className="mt-1.5 flex h-7 w-full items-center justify-center gap-1.5 rounded-md bg-white/[0.04] text-[10.5px] font-medium text-foreground/85 transition-colors hover:bg-primary/15 hover:text-primary">
+              <Shapes className="h-3.5 w-3.5" /> Save as my element
+            </button>
+          ) : null}
         </Section>
       ) : null}
     </div>

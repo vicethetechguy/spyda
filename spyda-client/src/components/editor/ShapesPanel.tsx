@@ -7,6 +7,9 @@ import {
 import { maskShapes } from '../../lib/photo-masks'
 import { ELEMENT_ICONS, type ElementIcon } from '../../lib/element-icons.generated'
 import { PHOTO_GRIDS, type PhotoGrid } from '../../lib/photo-grids'
+import { GLOW_PRESETS } from '../../lib/color-glow'
+import { GlowSwatch } from './GlowPanel'
+import type { MyElement } from '../../lib/my-elements'
 
 const RECENT_KEY = 'spyda.recentShapes'
 
@@ -73,13 +76,22 @@ type ShapesPanelProps = {
   onPhotoFrame?: (item: LibraryShape) => void
   onInsertIcon?: (icon: ElementIcon, color: string) => void
   onInsertGrid?: (grid: PhotoGrid) => void
+  /** A colour glow: soft clouds of colour that spill across the design. */
+  onInsertGlow?: (colors: string[], name: string) => void
+  /** The user's saved elements, and uploading a picture as a new one. */
+  myElements?: MyElement[]
+  onInsertMine?: (element: MyElement) => void
+  onUploadMine?: (file: File) => void
+  onRemoveMine?: (element: MyElement) => void
   onClose: () => void
 }
 
-type Kind = 'shapes' | 'icons' | 'badges' | 'dividers' | 'frames' | 'grids' | 'flyer'
-type Entry = { key: string; kind: Kind; name: string; search: string; wide?: boolean; glyph: ReactNode; insert: () => void }
+type Kind = 'mine' | 'glows' | 'shapes' | 'icons' | 'badges' | 'dividers' | 'frames' | 'grids' | 'flyer'
+type Entry = { key: string; kind: Kind; name: string; search: string; wide?: boolean; glyph: ReactNode; insert: () => void; remove?: () => void }
 
 const KINDS: Array<{ id: Kind; label: string }> = [
+  { id: 'mine', label: 'My elements' },
+  { id: 'glows', label: 'Colour glows' },
   { id: 'shapes', label: 'Shapes' },
   { id: 'icons', label: 'Icons' },
   { id: 'badges', label: 'Badges' },
@@ -155,7 +167,7 @@ function GridGlyph({ grid }: { grid: PhotoGrid }) {
  * ready-made flyer pieces in one searchable library. Star anything to keep
  * it under Favourites.
  */
-export default function ShapesPanel({ onInsert, onInsertElement, onPhotoFrame, onInsertIcon, onInsertGrid, onClose }: ShapesPanelProps) {
+export default function ShapesPanel({ onInsert, onInsertElement, onPhotoFrame, onInsertIcon, onInsertGrid, onInsertGlow, myElements = [], onInsertMine, onUploadMine, onRemoveMine, onClose }: ShapesPanelProps) {
   const [query, setQuery] = useState('')
   const [kind, setKind] = useState<Kind | 'all' | 'favourites'>('all')
   const [favourites, setFavourites] = useState<string[]>(() => (typeof window === 'undefined' ? [] : readFavourites()))
@@ -163,6 +175,7 @@ export default function ShapesPanel({ onInsert, onInsertElement, onPhotoFrame, o
   const [iconColour, setIconColour] = useState<string>(ICON_COLOURS[0][0])
   const panelRef = useRef<HTMLDivElement | null>(null)
   const searchRef = useRef<HTMLInputElement | null>(null)
+  const uploadRef = useRef<HTMLInputElement | null>(null)
 
   useEffect(() => { if (window.matchMedia('(hover: hover)').matches) searchRef.current?.focus() }, [])
   // On desktop the library opens just right of the tool rail, however wide the rail is.
@@ -208,6 +221,23 @@ export default function ShapesPanel({ onInsert, onInsertElement, onPhotoFrame, o
       glyph: as === 'dividers' || item.category === 'lines' ? <DividerGlyph item={item} /> : <ShapeGlyph item={item} className="h-full w-full" />, insert: () => pickShape(item),
     })
     return [
+      ...(onUploadMine ? [{
+        key: 'mine:upload', kind: 'mine' as const, name: 'Upload an element', search: 'upload my element sticker logo png svg',
+        glyph: <span className="flex h-full w-full flex-col items-center justify-center gap-0.5 rounded-lg border border-dashed border-current/40 text-[9.5px] font-semibold leading-tight"><span className="text-[18px] font-bold leading-none">+</span>Upload</span>,
+        insert: () => uploadRef.current?.click(),
+      }] : []),
+      ...(onInsertMine ? myElements.map((element): Entry => ({
+        key: `mine:${element.id}`, kind: 'mine', name: element.name, search: `${element.name} my element saved mine`,
+        glyph: element.preview
+          ? <img src={element.preview} alt="" className="h-full w-full object-contain" draggable={false} />
+          : <span className="grid h-full w-full place-items-center text-[9px] text-muted-foreground">{element.name}</span>,
+        insert: () => onInsertMine(element),
+        remove: onRemoveMine ? () => onRemoveMine(element) : undefined,
+      })) : []),
+      ...(onInsertGlow ? GLOW_PRESETS.map((preset): Entry => ({
+        key: `glow:${preset.id}`, kind: 'glows', name: `${preset.name} glow`, search: `${preset.name} colour color glow gradient aura blur light haze mesh`,
+        glyph: <GlowSwatch colors={preset.colors} className="h-full w-full" />, insert: () => onInsertGlow(preset.colors, preset.name),
+      })) : []),
       ...SHAPES.filter(item => !['badges', 'dividers', 'frames'].includes(item.category)).map(item => shapeEntry(item, 'shapes')),
       ...(onInsertIcon ? ELEMENT_ICONS.map((icon): Entry => ({
         key: `icon:${icon.id}`, kind: 'icons', name: icon.name, search: `${icon.name} ${icon.tags} icon`,
@@ -230,7 +260,7 @@ export default function ShapesPanel({ onInsert, onInsertElement, onPhotoFrame, o
       })),
     ]
     // pickShape reads `recent`; rebuilding on it keeps recents in order.
-  }, [onInsertIcon, onPhotoFrame, onInsertGrid, onInsertElement, iconColour, recent]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [onInsertIcon, onPhotoFrame, onInsertGrid, onInsertElement, onInsertGlow, onInsertMine, onUploadMine, onRemoveMine, myElements, iconColour, recent]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
   const matching = words.length ? entries.filter(entry => words.every(word => entry.search.toLowerCase().includes(word))) : entries
@@ -253,7 +283,12 @@ export default function ShapesPanel({ onInsert, onInsertElement, onPhotoFrame, o
         >
           <span className="block h-full w-full transition-transform duration-200 group-hover:scale-110">{entry.glyph}</span>
         </button>
-        <button
+        {entry.remove ? (
+          <button type="button" onClick={entry.remove} aria-label={`Delete ${entry.name} from My elements`} title="Delete from My elements"
+            className="absolute right-0.5 top-0.5 grid h-5 w-5 place-items-center rounded-full bg-black/60 text-white/85 opacity-0 transition-opacity hover:text-red-300 focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
+            <X className="h-3 w-3" />
+          </button>
+        ) : entry.kind === 'mine' ? null : <button
           type="button"
           onClick={() => toggleFavourite(entry.key)}
           aria-pressed={starred}
@@ -262,7 +297,7 @@ export default function ShapesPanel({ onInsert, onInsertElement, onPhotoFrame, o
           className={`absolute right-0.5 top-0.5 grid h-5 w-5 place-items-center rounded-full transition-opacity focus-visible:opacity-100 [@media(hover:none)]:opacity-100 ${starred ? 'text-amber-300 opacity-100' : 'bg-black/40 text-white/80 opacity-0 hover:text-amber-200 group-hover:opacity-100'}`}
         >
           <Star className="h-3 w-3" fill={starred ? 'currentColor' : 'none'} />
-        </button>
+        </button>}
       </div>
     )
   }
@@ -291,6 +326,8 @@ export default function ShapesPanel({ onInsert, onInsertElement, onPhotoFrame, o
     content = items.length ? (
       <>
         {kind === 'frames' ? <p className="mb-2 px-0.5 text-[11px] leading-relaxed text-muted-foreground">Pick a frame, then a photo: it goes in cut to the shape.</p> : null}
+        {kind === 'mine' ? <p className="mb-2 px-0.5 text-[11px] leading-relaxed text-muted-foreground">Upload a logo, sticker or picture, or select layers in a design and choose Save as my element. They are kept on this device for every design.</p> : null}
+        {kind === 'glows' ? <p className="mb-2 px-0.5 text-[11px] leading-relaxed text-muted-foreground">Soft colour that lands behind everything, colouring the background. Move and stretch it like any layer; choose Over everything with Tint or Light to spill it onto people and shapes.</p> : null}
         {kind === 'grids' ? <p className="mb-2 px-0.5 text-[11px] leading-relaxed text-muted-foreground">Adds a grid of placeholders. Select a cell, then Fill this shape with a photo.</p> : null}
         {grid(items)}
       </>
@@ -356,6 +393,11 @@ export default function ShapesPanel({ onInsert, onInsertElement, onPhotoFrame, o
           </div>
         ) : null}
       </div>
+      <input ref={uploadRef} type="file" accept="image/png,image/svg+xml,image/webp,image/jpeg" className="hidden" onChange={event => {
+        const file = event.target.files?.[0]
+        event.target.value = ''
+        if (file) onUploadMine?.(file)
+      }} />
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] [scrollbar-width:thin]">{content}</div>
     </div>
   )

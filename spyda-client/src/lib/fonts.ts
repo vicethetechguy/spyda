@@ -11,6 +11,8 @@
  * in a document came from the analyser guessing, and will be substituted.
  */
 
+import { customFontsReady, isCustomFamily } from './custom-fonts'
+
 export const FALLBACK_FAMILY = 'Montserrat'
 
 /** Families the app actually ships, per the Google Fonts link in `index.html`. */
@@ -76,7 +78,8 @@ function addStylesheet(href: string) {
  */
 function ensureStylesheet(families: string[]) {
   if (typeof document === 'undefined') return Promise.resolve()
-  const waits = families.filter(family => !PAGE_FAMILIES.has(family)).map(family => {
+  // Uploaded fonts are already registered with the page; never ask Google for them.
+  const waits = families.filter(family => !PAGE_FAMILIES.has(family) && !isCustomFamily(family)).map(family => {
     const known = requestedStylesheets.get(family)
     if (known) return known
     const name = googleName(family)
@@ -145,6 +148,8 @@ export function hasFontFaceSet() {
  */
 export async function preloadFonts(requests: FontRequest[]): Promise<FontReport> {
   if (!hasFontFaceSet()) return { loaded: [], missing: [] }
+  // The user's own fonts register first, so a design set in one finds it.
+  await customFontsReady()
 
   const unique = new Map<string, { family: string; weight: string }>()
   const add = (family: string, weight: string) => {

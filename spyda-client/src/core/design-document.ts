@@ -137,6 +137,11 @@ export const ObjectEffectsSchema = z.object({
     to: z.string(),
     angle: z.number().finite(),
   }).strict().nullable().optional(),
+  /** A soft cloud of up to four colours painted across the layer's box (a colour glow), instead of its fill. */
+  aura: z.object({
+    colors: z.array(z.string()).min(1).max(4),
+    softness: z.number().min(0).max(1),
+  }).strict().nullable().optional(),
   blend: z.enum(BLEND_MODES).optional(),
   /** Layer blur in document pixels. */
   blur: z.number().min(0).max(200).optional(),

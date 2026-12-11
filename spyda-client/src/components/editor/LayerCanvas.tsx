@@ -11,6 +11,7 @@ import { fitFontSize } from '../../lib/text-fit'
 import { KEEP_ON_ARTBOARD } from '../../core/constraint-engine'
 import { curvePath, longShadowSteps } from '../../lib/text-effects'
 import { coverCrop, maskOutline, traceOutline } from '../../lib/photo-masks'
+import { paintAura } from '../../lib/color-glow'
 
 /** Phones and tablets: a finger, not a mouse, moves the handles. */
 const TOUCH_SCREEN = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches === true
@@ -1083,6 +1084,20 @@ export default function LayerCanvas({
                     strokeWidth={1}
                     dash={[4, 4]}
                     cornerRadius={4}
+                  />
+                ) : object.style.fx?.aura ? (
+                  // A colour glow: blended clouds of colour; clicking grabs its middle, not its faded edges.
+                  <Shape
+                    width={widthPx}
+                    height={heightPx}
+                    fill="#000000"
+                    sceneFunc={context => paintAura(context._context, widthPx, heightPx, object.style.fx!.aura!)}
+                    hitFunc={(context, shape) => {
+                      context.beginPath()
+                      context.ellipse(widthPx / 2, heightPx / 2, widthPx * 0.3, heightPx * 0.3, 0, 0, Math.PI * 2)
+                      context.closePath()
+                      context.fillStrokeShape(shape)
+                    }}
                   />
                 ) : object.geometry?.type === 'ellipse' ? (
                   <Ellipse

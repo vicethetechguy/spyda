@@ -70,6 +70,8 @@ import SellDesignDialog from '../components/marketplace/SellDesignDialog'
 import { packFlyer } from '../lib/design-package'
 import { ColorSourcesProvider, ColorSwatch, usePhotoPalettes } from '../components/ui/ColorPicker'
 import { hasMotion, magicAnimation, playLength } from '../lib/canvas-fx'
+import { glowBehind, glowLayer } from '../lib/color-glow'
+import { listMyElements, placeMyElement, removeMyElement, saveMyElement, unionBox, type MyElement } from '../lib/my-elements'
 
 /**
  * The layer editor.
@@ -604,6 +606,47 @@ export default function Editor() {
     ], 'Reorder layers')
   }, [applyStep, design])
 
+  /** Behind every layer (but above the background) or in front of them all, as one step. */
+  const sendLayerTo = useCallback((objectId: string, where: 'back' | 'front') => {
+    if (!design) return
+    const live = [...design.objects].filter(object => !object.status.removed).sort((left, right) => left.zIndex - right.zIndex)
+    const moving = live.find(object => object.id === objectId)
+    if (!moving) return
+    const backgrounds = live.filter(object => object.kind === 'background' && object.id !== objectId)
+    const rest = live.filter(object => object.kind !== 'background' && object.id !== objectId)
+    const order = where === 'back' ? [...backgrounds, moving, ...rest] : [...backgrounds, ...rest, moving]
+    const intents = order.flatMap((object, index) => (object.zIndex === index ? [] : [{ objectId: object.id, property: 'zIndex' as const, value: index }]))
+    if (intents.length) applyStep(intents, where === 'back' ? 'Send to back' : 'Bring to front')
+  }, [applyStep, design])
+
+  /** A soft colour glow that wraps a layer, just behind it. */
+  const addGlowBehind = useCallback((target: DesignObject, colors: string[]) => {
+    if (!design) return
+    const { layer, shifted } = glowBehind(design, target, colors)
+    applyStep([
+      ...shifted.map(item => ({ objectId: item.objectId, property: 'zIndex' as const, value: item.zIndex })),
+      { objectId: layer.id, property: 'create', value: layer },
+    ], 'Add colour glow')
+    setSelectedId(layer.id)
+  }, [applyStep, design, setSelectedId])
+
+  /**
+   * A colour glow from the Elements library, centred, just above the
+   * background so it colours it behind everything. "Over everything" with
+   * Tint or Light then spills it onto people and shapes too.
+   */
+  const insertGlow = useCallback((colors: string[], name: string) => {
+    if (!design) return
+    const live = design.objects.filter(object => !object.status.removed)
+    const above = live.filter(object => object.kind !== 'background')
+    const lowest = above.length ? Math.min(...above.map(object => object.zIndex)) : null
+    const layer = glowLayer(design, colors, `${name} glow`, lowest === null ? {} : { zIndex: lowest })
+    const shifted = lowest === null ? [] : above.filter(object => object.zIndex >= lowest)
+      .map(object => ({ objectId: object.id, property: 'zIndex' as const, value: object.zIndex + 1 }))
+    applyStep([...shifted, { objectId: layer.id, property: 'create', value: layer }], 'Add colour glow')
+    setSelectedId(layer.id)
+  }, [applyStep, design, setSelectedId])
+
   const handleDuplicate = useCallback((objectId: string) => {
     applyIntent({ objectId, property: 'duplicate', value: { id: newObjectId(), name: 'Copy' } })
   }, [applyIntent])
@@ -634,6 +677,8 @@ export default function Editor() {
   const [refining, setRefining] = useState(false)
   const [merging, setMerging] = useState(false)
   const [shapesOpen, setShapesOpen] = useState(false)
+  const [myElements, setMyElements] = useState<MyElement[]>([])
+  useEffect(() => { if (shapesOpen) void listMyElements().then(setMyElements) }, [shapesOpen])
   /** Where the next new shape goes: the middle, stepped down-right past any shape already sitting there. */
   const nextCenter = useCallback((): [number, number] => {
     const centres = (design?.objects ?? []).filter(object => !object.status.removed && object.kind !== 'background' && object.transform.bounds)
@@ -1388,6 +1433,69 @@ export default function Editor() {
     applyIntent({ objectId, property: 'zIndex', value: z })
   }
 
+  /** Saves the selected layers to My elements, with a picture of just them for the library. */
+  const saveSelectionAsElement = async () => {
+    const chosen = editableSelection.length ? editableSelection : selectedObjects.filter(object => object.kind !== 'background')
+    const stage = stageRef.current
+    const union = unionBox(chosen)
+    if (!design || !chosen.length || !union) return
+    let preview = ''
+    if (stage) {
+      const keep = new Set(chosen.map(object => object.id))
+      const hidden: Konva.Node[] = []
+      for (const node of stage.find((node: Konva.Node) => node.getType() !== 'Layer' && (node.getClassName() === 'Transformer' || Boolean(node.id() && objects.some(object => object.id === node.id()) && !keep.has(node.id()))))) {
+        if (node.visible()) { node.visible(false); hidden.push(node) }
+      }
+      const pad = 2
+      const x = Math.max(0, ((union.x - pad) / 100) * stage.width()), y = Math.max(0, ((union.y - pad) / 100) * stage.height())
+      const width = Math.min(stage.width() - x, ((union.width + pad * 2) / 100) * stage.width())
+      const height = Math.min(stage.height() - y, ((union.height + pad * 2) / 100) * stage.height())
+      try {
+        preview = stage.toDataURL({ x, y, width, height, pixelRatio: Math.min(4, 240 / Math.max(1, width, height)) })
+      } catch { /* a picture from another site can block the preview; the element still saves */ }
+      hidden.forEach(node => node.visible(true))
+      stage.batchDraw()
+    }
+    const name = (chosen.length === 1 ? chosen[0].name : `${chosen[0].name} and ${chosen.length - 1} more`).slice(0, 60)
+    await saveMyElement({ name, preview, objects: chosen.map(object => structuredClone(object)), canvas: { width: design.canvas.width || 1080, height: design.canvas.height || 1350 } })
+    setMyElements(await listMyElements())
+    setNotice({ tone: 'info', text: `Saved to My elements. Find it under Elements in any design.` })
+  }
+
+  const insertMyElement = (element: MyElement) => {
+    if (!design) return
+    const copies = placeMyElement(element, { width: design.canvas.width || 1080, height: design.canvas.height || 1350 }, Math.max(0, ...design.objects.map(object => object.zIndex)), newObjectId)
+    if (!copies.length) return
+    applyStep(copies.map(copy => ({ objectId: copy.id, property: 'create' as const, value: copy })), `Add ${element.name}`)
+    setSelection(copies.map(copy => copy.id))
+  }
+
+  /** An uploaded picture (PNG, SVG, WebP or JPEG) kept as a reusable element. */
+  const uploadMyElement = async (file: File) => {
+    if (!design) return
+    try {
+      if (!/^image\/(png|svg\+xml|webp|jpeg|gif)$/.test(file.type)) throw new Error('Choose a PNG, SVG, WebP or JPEG picture.')
+      const ref = await putAsset(file)
+      const url = URL.createObjectURL(file)
+      const picture = new Image(); picture.src = url; await picture.decode()
+      const naturalW = picture.naturalWidth || 512, naturalH = picture.naturalHeight || 512
+      const canvasW = design.canvas.width || 1080, canvasH = design.canvas.height || 1350
+      const side = Math.min(canvasW, canvasH) * 0.4
+      const scale = side / Math.max(naturalW, naturalH)
+      const width = ((naturalW * scale) / canvasW) * 100, height = ((naturalH * scale) / canvasH) * 100
+      const layer = makeLayer(design, 'image', { name: file.name.replace(/\.[a-z0-9]+$/i, '').slice(0, 40) || 'My element', assetRef: `asset:${ref}`, bounds: { x: 50 - width / 2, y: 50 - height / 2, width, height } })
+      const thumb = document.createElement('canvas')
+      const t = 240 / Math.max(naturalW, naturalH)
+      thumb.width = Math.max(1, Math.round(naturalW * t)); thumb.height = Math.max(1, Math.round(naturalH * t))
+      thumb.getContext('2d')?.drawImage(picture, 0, 0, thumb.width, thumb.height)
+      URL.revokeObjectURL(url)
+      await saveMyElement({ name: layer.name, preview: thumb.toDataURL('image/png'), objects: [layer], canvas: { width: canvasW, height: canvasH } })
+      setMyElements(await listMyElements())
+    } catch (error) {
+      setNotice({ tone: 'error', text: error instanceof Error ? error.message : 'That picture could not be saved.' })
+    }
+  }
+
   const copySelected = () => {
     const objects = editableSelection.length ? editableSelection : selectedObjects.filter(object => object.kind !== 'background')
     if (objects.length) clipboard.current = objects.map(object => structuredClone(object))
@@ -1688,6 +1796,9 @@ export default function Editor() {
       pictureBusy={pictureBusy}
       onPreview={play}
       onFillWithPhoto={() => fillShapeWithPhoto(selectedObject)}
+      onGlowBehind={colors => addGlowBehind(selectedObject, colors)}
+      onSaveElement={() => { void saveSelectionAsElement() }}
+      onSendTo={where => sendLayerTo(selectedObject.id, where)}
       onIntents={(intents, label, coalesceKey) => {
         // A style on text Magic Layers lifted turns its pixels into live text first.
         const lifted = (selectedObject.kind === 'text' || selectedObject.kind === 'action') && selectedObject.content.assetRef
@@ -2699,6 +2810,7 @@ export default function Editor() {
           ['Send backward', 'Ctrl+[', () => handleReorder(target.id, 'down')],
           ['Send to back', 'Ctrl+Shift+[', () => moveToEdge(target.id, 'back')],
           null,
+          ['Save as my element', '', () => { void saveSelectionAsElement() }],
           ['Copy style', 'Ctrl+Shift+C', copyStyle],
           ['Paste style', 'Ctrl+Shift+V', pasteStyle, !styleClipboard.current],
           ['Flip horizontal', '', () => applyIntent({ objectId: target.id, property: 'flipX', value: !target.transform.flipX })],
@@ -2795,6 +2907,11 @@ export default function Editor() {
           onPhotoFrame={item => { setShapesOpen(false); openPhotoFrame(item) }}
           onInsertIcon={(icon, color) => void insertIcon(icon, color)}
           onInsertGrid={insertGrid}
+          onInsertGlow={insertGlow}
+          myElements={myElements}
+          onInsertMine={element => insertMyElement(element)}
+          onUploadMine={file => void uploadMyElement(file)}
+          onRemoveMine={element => { void removeMyElement(element.id).then(listMyElements).then(setMyElements) }}
           onClose={() => setShapesOpen(false)}
         />
       ) : null}
