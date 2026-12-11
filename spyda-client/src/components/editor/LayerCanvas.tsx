@@ -766,9 +766,9 @@ export default function LayerCanvas({
               onPointerDown={event => event.stopPropagation()}
               aria-label="Add an artboard"
               title="Add an artboard (a new page the same size)"
-              className="-mt-1 ml-1 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-primary/15 text-primary ring-1 ring-primary/30 transition-colors hover:bg-primary hover:text-primary-foreground"
+              className="-mt-1 ml-1 grid h-7 w-7 shrink-0 place-items-center text-primary transition-[color,transform] hover:scale-110 hover:text-white active:scale-95 [@media(pointer:coarse)]:h-9 [@media(pointer:coarse)]:w-9"
             >
-              <Plus className="h-3 w-3" />
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className="h-[18px] w-[18px]"><path d="M12 4.5v15M4.5 12h15" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" /></svg>
             </button>
           ) : null}
         </div>
