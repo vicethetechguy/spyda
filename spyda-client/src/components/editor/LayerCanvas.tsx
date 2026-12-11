@@ -12,6 +12,9 @@ import { KEEP_ON_ARTBOARD } from '../../core/constraint-engine'
 import { curvePath, longShadowSteps } from '../../lib/text-effects'
 import { coverCrop, maskOutline, traceOutline } from '../../lib/photo-masks'
 
+/** Phones and tablets: a finger, not a mouse, moves the handles. */
+const TOUCH_SCREEN = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches === true
+
 /**
  * The editable canvas.
  *
@@ -1186,14 +1189,16 @@ export default function LayerCanvas({
             onTransformEnd={() => { if (many) commitMany() }}
             rotationSnaps={[0, 45, 90, 135, 180, 225, 270, 315]}
             rotationSnapTolerance={5}
+            padding={TOUCH_SCREEN ? 4 : 0}
             flipEnabled={false}
             borderStroke="rgba(157, 250, 176, 0.85)"
             borderStrokeWidth={1}
             anchorStroke="rgba(157, 250, 176, 0.95)"
             anchorFill="#050606"
-            anchorSize={8}
-            anchorCornerRadius={2}
-            rotateAnchorOffset={20}
+            // Fingers need bigger, round handles than a mouse does.
+            anchorSize={TOUCH_SCREEN ? 18 : 8}
+            anchorCornerRadius={TOUCH_SCREEN ? 9 : 2}
+            rotateAnchorOffset={TOUCH_SCREEN ? 30 : 20}
             enabledAnchors={many || selectedObject?.constraints.lockAspectRatio
               ? ['top-left', 'top-right', 'bottom-left', 'bottom-right']
               : undefined}

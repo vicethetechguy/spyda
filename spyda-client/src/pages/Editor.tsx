@@ -785,18 +785,24 @@ export default function Editor() {
         setSelectedId(layer.id)
         return
       }
-      let width = 90
+      // On a phone a picture that fills the canvas leaves nothing to grab
+      // around it, so it lands at about half the canvas there.
+      const small = window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth < 768
+      const most = small ? 55 : 90
+      let width = most
       let height = (width * canvasRatio) / pictureRatio
-      if (height > 90) { height = 90; width = (height * pictureRatio) / canvasRatio }
+      if (height > most) { height = most; width = (height * pictureRatio) / canvasRatio }
       addLayer('image', {
         assetRef: `asset:${id}`,
         name: file.name.replace(/\.[a-z0-9]+$/i, '').slice(0, 40) || 'Image',
         bounds: { x: (100 - width) / 2, y: (100 - height) / 2, width, height },
       })
+      // Show the whole design with the new picture in it, even if the view was zoomed in.
+      if (small) fitView()
     } catch (error) {
       setNotice({ tone: 'error', text: error instanceof Error ? error.message : 'That picture could not be added.' })
     }
-  }, [addLayer, applyStep, design, setSelectedId])
+  }, [addLayer, applyStep, design, fitView, setSelectedId])
 
   const handleExport = useCallback(async (options: Delivery = { format: 'png', scale: 1, name: '' }) => {
     const stage = stageRef.current
