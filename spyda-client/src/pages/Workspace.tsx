@@ -332,11 +332,12 @@ export default function Workspace() {
       
       {/* Sidebar. On mobile it is a drawer that must sit above the top bar
           (z-50) and its backdrop, or the bar's title paints through it. */}
-      <div className={`fixed inset-y-0 left-0 z-[60] lg:relative lg:z-auto h-full shrink-0 transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] overflow-hidden bg-[#08090a] shadow-[24px_0_60px_rgba(0,0,0,0.55)] lg:shadow-none lg:bg-transparent border-r border-white/[0.06] lg:border-none ${sidebarOpen ? 'w-[260px] translate-x-0 lg:w-[272px]' : 'w-[260px] -translate-x-full lg:w-[76px] lg:translate-x-0'}`}>
-        {/* Phones: the drawer list. */}
-        <div className="h-full lg:hidden">
+      <div className={`fixed inset-y-0 left-0 z-[60] lg:relative lg:z-auto h-full shrink-0 transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] overflow-hidden bg-transparent ${sidebarOpen ? 'w-[272px] translate-x-0' : 'w-[272px] -translate-x-full lg:w-[76px] lg:translate-x-0'}`}>
+        {/* Phones: the same green pill rail, sliding in with names shown. */}
+        <div className="h-full p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-[max(0.75rem,env(safe-area-inset-top))] lg:hidden">
           <SidebarNav
-            className="w-[260px] h-full"
+            pill
+            onToggle={() => setSidebarOpen(false)}
             activeId={activeId}
             taskBadge={taskBadge}
             onSelect={selectNav}
@@ -358,14 +359,16 @@ export default function Workspace() {
       {/* Main */}
       <div className="flex-1 flex flex-col min-w-0 min-h-0">
         {/* Top Bar */}
-        <div className="glass glass-strong relative z-50 h-14 shrink-0 border-b border-white/[0.06] flex items-center justify-between gap-2 px-2 sm:px-4">
+        <div className="glass glass-strong relative z-50 h-14 shrink-0 border-b border-white/[0.06] flex items-center justify-between gap-2 px-2 sm:px-4 lg:mx-3 lg:mt-3 lg:ml-2 lg:h-[60px] lg:rounded-[26px] lg:border lg:border-white/[0.12] lg:bg-[linear-gradient(90deg,rgba(15,122,89,0.32)_0%,rgba(11,90,66,0.14)_22%,rgba(14,16,15,0.94)_55%,rgba(12,13,13,0.96)_100%)] lg:pl-2 lg:pr-3 lg:shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_18px_40px_rgba(0,0,0,0.4)]">
+          {/* Desktop: a floating green-glass bar that matches the sidebar rail, stars and all. */}
+          <span aria-hidden="true" className="pointer-events-none absolute inset-0 hidden opacity-50 lg:block [background-image:radial-gradient(1px_1px_at_6%_30%,rgba(255,255,255,0.7),transparent),radial-gradient(1px_1px_at_18%_70%,rgba(255,255,255,0.45),transparent),radial-gradient(1px_1px_at_31%_40%,rgba(255,255,255,0.3),transparent)]" />
           <div className="flex min-w-0 items-center gap-1 sm:gap-3">
             <button
               type="button"
               onClick={() => setSidebarOpen(!sidebarOpen)}
               aria-label={sidebarOpen ? 'Close navigation' : 'Open navigation'}
               title={sidebarOpen ? 'Close navigation' : 'Open navigation'}
-              className="p-2 rounded-lg text-muted-foreground hover:bg-white/[0.05] hover:text-foreground transition-colors"
+              className="relative p-2 rounded-lg text-muted-foreground hover:bg-white/[0.05] hover:text-foreground transition-colors lg:grid lg:h-10 lg:w-10 lg:place-items-center lg:rounded-full lg:bg-white/[0.08] lg:p-0 lg:text-white/80 lg:ring-1 lg:ring-white/15 lg:hover:bg-white/[0.14] lg:hover:text-white"
             >
               {sidebarOpen ? <PanelLeftClose className="w-[18px] h-[18px]" strokeWidth={1.5} /> : <PanelLeftOpen className="w-[18px] h-[18px]" strokeWidth={1.5} />}
             </button>

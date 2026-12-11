@@ -389,7 +389,7 @@ function PillRail({ currentId, onSelect, taskBadge, expanded, onToggle, classNam
     >
       {/* Soft stars in the glass, as on the editor's rail. */}
       <span aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-60 [background-image:radial-gradient(1px_1px_at_20%_12%,rgba(255,255,255,0.7),transparent),radial-gradient(1px_1px_at_70%_30%,rgba(255,255,255,0.5),transparent),radial-gradient(1px_1px_at_40%_55%,rgba(255,255,255,0.35),transparent)]" />
-      <div className={`relative mb-3 flex items-center ${expanded ? 'gap-2.5 px-3' : 'justify-center'}`}>
+      <div className={`relative mb-2 flex shrink-0 items-center border-b border-white/10 pb-3 ${expanded ? 'mx-2 gap-2.5 px-1' : 'mx-2 justify-center'}`}>
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/[0.12] ring-1 ring-white/20">
           <img src="/assets/spyda-logo.png" alt="Spyda" className="h-6 w-6 object-contain" />
         </span>
@@ -400,7 +400,7 @@ function PillRail({ currentId, onSelect, taskBadge, expanded, onToggle, classNam
           </span>
         ) : null}
       </div>
-      <div className={`relative flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overflow-x-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${expanded ? 'px-2' : 'items-center px-1'}`}>
+      <div className={`relative flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overflow-x-hidden py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${expanded ? 'px-2' : 'items-center px-1'}`}>
         {spydaNavGroups.map((group, index) => (
           <React.Fragment key={index}>
             {index > 0 ? (
@@ -421,6 +421,7 @@ function PillRail({ currentId, onSelect, taskBadge, expanded, onToggle, classNam
         ))}
       </div>
       <div className={`relative mt-2 flex flex-col gap-1 border-t border-white/10 pt-2 ${expanded ? 'px-2' : 'items-center px-1'}`}>
+        {expanded ? <div className="pill-label mb-1"><InstallAppButton /></div> : null}
         {spydaAccountItems.items.map(item => (
           <PillItem key={item.id} item={item} active={item.id === currentId} expanded={expanded} onSelect={onSelect} />
         ))}
