@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { spydaConfirm } from '../SpydaDialog'
 import SpydaSelect from '../ui/SpydaSelect'
 import { formatTime, type MediaItem } from '../../lib/video/timeline'
 import type { SavedVideoProject } from '../../lib/video/video-projects'
@@ -221,7 +222,7 @@ export default function MediaPage(props: MediaPageProps) {
                   <span className="block text-[9px] text-muted-foreground">{item.project.clips.length} clips · {new Date(item.updatedAt).toLocaleDateString()}</span>
                 </span>
               </button>
-              {item.id !== projectId ? <button type="button" onClick={() => { if (window.confirm(`Delete “${item.name}”? Its edit and the files only it uses are removed from this device.`)) onDeleteProject(item.id) }} title="Delete project" aria-label={`Delete ${item.name}`} className="hidden rounded p-1 text-muted-foreground hover:text-red-300 group-hover:block [@media(hover:none)]:block"><Trash2 className="h-3 w-3" /></button> : null}
+              {item.id !== projectId ? <button type="button" onClick={() => { void spydaConfirm({ title: `Delete “${item.name}”?`, message: 'Its edit and the files only it uses are removed from this device.', danger: true }).then(ok => { if (ok) onDeleteProject(item.id) }) }} title="Delete project" aria-label={`Delete ${item.name}`} className="hidden rounded p-1 text-muted-foreground hover:text-red-300 group-hover:block [@media(hover:none)]:block"><Trash2 className="h-3 w-3" /></button> : null}
             </div>
           ))}
         </div>

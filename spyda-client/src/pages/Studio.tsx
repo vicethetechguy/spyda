@@ -1,3 +1,4 @@
+import { spydaConfirm } from '../components/SpydaDialog'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { ColorSourcesProvider, ColorSwatch, usePhotoPalettesFromUrls } from '../components/ui/ColorPicker'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -351,7 +352,7 @@ function StudioHome() {
                   <span className="mt-2 block truncate text-[13px] font-semibold">{doc.title}</span>
                   <span className="text-[11px] text-muted-foreground">{doc.kind === 'ebook' ? 'Ebook' : 'Presentation'} · {doc.pages.length} page{doc.pages.length === 1 ? '' : 's'} · {new Date(doc.updatedAt).toLocaleDateString()}</span>
                 </button>
-                <button type="button" onClick={() => { if (window.confirm(`Delete “${doc.title}”?`)) { deleteDoc(doc.id); setDocs(readDocs()) } }} className="mt-2 inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-red-300"><Trash2 className="h-3 w-3" /> Delete</button>
+                <button type="button" onClick={() => { void spydaConfirm({ title: `Delete “${doc.title}”?`, message: 'This can’t be undone.', danger: true }).then(ok => { if (ok) { deleteDoc(doc.id); setDocs(readDocs()) } }) }} className="mt-2 inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-red-300"><Trash2 className="h-3 w-3" /> Delete</button>
               </div>
             ))}
           </div>

@@ -1,3 +1,4 @@
+import { spydaAlert } from '../components/SpydaDialog'
 import { useState, useRef, useCallback, useEffect, useMemo, type FormEvent } from 'react'
 import { useAuth } from '../lib/AuthContext'
 import { supabase } from '../lib/supabase'
@@ -331,7 +332,7 @@ export default function Workspace() {
       
       {/* Sidebar. On mobile it is a drawer that must sit above the top bar
           (z-50) and its backdrop, or the bar's title paints through it. */}
-      <div className={`fixed inset-y-0 left-0 z-[60] lg:relative lg:z-auto h-full shrink-0 transition-all duration-300 ease-in-out overflow-hidden bg-[#08090a] shadow-[24px_0_60px_rgba(0,0,0,0.55)] lg:shadow-none lg:bg-transparent border-r border-white/[0.06] lg:border-none ${sidebarOpen ? 'w-[260px] translate-x-0 lg:w-[272px]' : 'w-[260px] -translate-x-full lg:w-[84px] lg:translate-x-0'}`}>
+      <div className={`fixed inset-y-0 left-0 z-[60] lg:relative lg:z-auto h-full shrink-0 transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] overflow-hidden bg-[#08090a] shadow-[24px_0_60px_rgba(0,0,0,0.55)] lg:shadow-none lg:bg-transparent border-r border-white/[0.06] lg:border-none ${sidebarOpen ? 'w-[260px] translate-x-0 lg:w-[272px]' : 'w-[260px] -translate-x-full lg:w-[76px] lg:translate-x-0'}`}>
         {/* Phones: the drawer list. */}
         <div className="h-full lg:hidden">
           <SidebarNav
@@ -1462,7 +1463,7 @@ function PaystackTopUpButton({ tier, user, balance, setBalance, usdToNgn }: Pays
           return
         }
         if (!user) {
-          alert("Please log in to add credits.")
+          void spydaAlert({ title: "Log in to add credits", message: "Sign in to your Spyda account, then try again." })
           return
         }
         setPaymentState('processing')
@@ -1565,7 +1566,7 @@ function SettingsView({ profilePic, setProfilePic, onManageSubscription }: { pro
       setProfilePic(publicUrl)
     } catch (error: any) {
       console.error('Error uploading avatar:', error.message)
-      alert("Failed to upload avatar to Supabase. Make sure the 'avatars' storage bucket exists.")
+      void spydaAlert({ title: "Couldn’t upload your picture", message: "Your profile picture didn’t upload. Please try again in a moment." })
     }
   }
 

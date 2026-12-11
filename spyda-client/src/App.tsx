@@ -1,3 +1,4 @@
+import { SpydaDialogHost } from './components/SpydaDialog'
 import TooltipLayer from './components/ui/TooltipLayer'
 import { DownloadProvider } from './components/DownloadProvider'
 import { Suspense, lazy, useEffect, useState } from 'react'
@@ -141,6 +142,7 @@ function App() {
       <BrowserRouter>
         <DownloadProvider>
         <TooltipLayer />
+        <SpydaDialogHost />
         <Suspense fallback={<SpydaSplash message="Loading" />}>
         <Routes>
           <Route path="/" element={<Landing />} />

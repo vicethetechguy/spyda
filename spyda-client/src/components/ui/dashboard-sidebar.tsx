@@ -352,7 +352,7 @@ function PillItem({ item, active, expanded, onSelect }: { item: NavItemData; act
       >
         <item.icon className="h-[18px] w-[18px]" strokeWidth={1.8} />
       </span>
-      {expanded ? <span className={`min-w-0 flex-1 truncate text-left text-[13px] ${active ? 'font-semibold' : 'font-medium'}`}>{item.title}</span> : null}
+      {expanded ? <span className={`pill-label min-w-0 flex-1 truncate whitespace-nowrap text-left text-[13px] ${active ? 'font-semibold' : 'font-medium'}`}>{item.title}</span> : null}
       {item.badge ? (
         <span className={`flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[9px] font-bold text-primary-foreground ring-2 ring-[#0b5a42] ${expanded ? '' : 'absolute -right-0.5 -top-0.5'}`}>
           {item.badge}
@@ -385,7 +385,7 @@ function PillRail({ currentId, onSelect, taskBadge, expanded, onToggle, classNam
   return (
     <nav
       aria-label="Workspace"
-      className={`relative flex h-full flex-col overflow-hidden rounded-[26px] border border-white/[0.12] bg-[linear-gradient(180deg,#0f7a59_0%,#0b5a42_32%,#08291f_70%,#050c0a_100%)] py-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_18px_40px_rgba(0,0,0,0.45)] ${expanded ? 'w-full' : 'w-[60px]'} ${className}`}
+      className={`relative flex h-full flex-col overflow-hidden rounded-[26px] border border-white/[0.12] bg-[linear-gradient(180deg,#0f7a59_0%,#0b5a42_32%,#08291f_70%,#050c0a_100%)] py-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_18px_40px_rgba(0,0,0,0.45)] w-full ${className}`}
     >
       {/* Soft stars in the glass, as on the editor's rail. */}
       <span aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-60 [background-image:radial-gradient(1px_1px_at_20%_12%,rgba(255,255,255,0.7),transparent),radial-gradient(1px_1px_at_70%_30%,rgba(255,255,255,0.5),transparent),radial-gradient(1px_1px_at_40%_55%,rgba(255,255,255,0.35),transparent)]" />
@@ -394,7 +394,7 @@ function PillRail({ currentId, onSelect, taskBadge, expanded, onToggle, classNam
           <img src="/assets/spyda-logo.png" alt="Spyda" className="h-6 w-6 object-contain" />
         </span>
         {expanded ? (
-          <span className="min-w-0">
+          <span className="pill-label min-w-0 whitespace-nowrap">
             <span className="block truncate text-[13px] font-semibold text-white">My Workspace</span>
             <span className="block text-[10px] text-white/60">Spyda</span>
           </span>
@@ -405,7 +405,7 @@ function PillRail({ currentId, onSelect, taskBadge, expanded, onToggle, classNam
           <React.Fragment key={index}>
             {index > 0 ? (
               expanded && group.heading
-                ? <span className="mt-2 px-3 pb-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-white/45">{group.heading}</span>
+                ? <span className="pill-label mt-2 whitespace-nowrap px-3 pb-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-white/45">{group.heading}</span>
                 : <span aria-hidden="true" className="my-1 h-px w-6 shrink-0 self-center bg-white/10" />
             ) : null}
             {group.items.map(item => (
