@@ -38,6 +38,7 @@ function lazyRoute<T extends React.ComponentType>(load: () => Promise<{ default:
 
 const Workspace = lazyRoute(() => import('./pages/Workspace'))
 const Auth = lazyRoute(() => import('./pages/Auth'))
+const Beta = lazyRoute(() => import('./pages/Beta'))
 const Admin = lazyRoute(() => import('./pages/Admin'))
 const Editor = lazyRoute(() => import('./pages/Editor'))
 const NewCanvas = lazyRoute(() => import('./pages/NewCanvas'))
@@ -147,6 +148,7 @@ function App() {
         <Routes>
           <Route path="/" element={<Landing />} />
           <Route path="/auth" element={<Auth />} />
+          <Route path="/beta" element={<Beta />} />
           <Route path="/admin" element={<Admin />} />
           <Route path="/workspace" element={
             <ProtectedRoute>

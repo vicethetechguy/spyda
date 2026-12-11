@@ -1136,3 +1136,16 @@
 @keyframes pill-label-in { from { opacity: 0; transform: translateX(-6px); } to { opacity: 1; transform: none; } }
 .pill-label { animation: pill-label-in 260ms cubic-bezier(0.16, 1, 0.3, 1) 90ms both; }
 @media (prefers-reduced-motion: reduce) { .pill-label { animation: none; } }
+
+/* Beta page (pages/Beta.tsx). */
+@keyframes beta-rise { from { opacity: 0; transform: translateY(16px); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes beta-orb { 0%, 100% { transform: translate(0, 0) scale(1); } 50% { transform: translate(40px, 30px) scale(1.08); } }
+@keyframes beta-step { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
+.beta-rise { animation: beta-rise 700ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.beta-orb { animation: beta-orb 16s ease-in-out infinite; }
+.beta-orb--b { animation-duration: 20s; animation-direction: reverse; }
+.beta-step { animation: beta-step 320ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.beta-option { animation: beta-rise 420ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+@media (prefers-reduced-motion: reduce) {
+  .beta-rise, .beta-orb, .beta-step, .beta-option { animation: none; }
+}
