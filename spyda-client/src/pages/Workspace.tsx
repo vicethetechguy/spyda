@@ -51,6 +51,7 @@ import {
   DollarSign,
   ChevronRight,
   Ticket,
+  ArrowRight,
   Layers
 } from '../components/ui/icons'
 import { Link, useNavigate } from 'react-router-dom'
@@ -1221,37 +1222,31 @@ const USD_TO_NGN = 1500
 /** Every $1 recharged adds 1,000 Spyda credits. */
 const CREDITS_PER_USD = 1000
 
+const VIGENCY_URL = 'https://vigencypromo.xyz'
+
+/**
+ * Funding is code-only: credits are bought as a Spyda code from Vigency and
+ * redeemed here. The page is one premium redeem card around that box.
+ */
 function FundView({ onBack }: { onBack: () => void }) {
   const { user } = useAuth()
   const [balance, setBalance] = useState(0)
+  const [loading, setLoading] = useState(true)
+  const [balanceError, setBalanceError] = useState('')
   // A download (or anything else) that spends credits announces the new balance.
   useEffect(() => {
     const onWallet = (event: Event) => { const next = (event as CustomEvent<{ balance?: number }>).detail?.balance; if (typeof next === 'number') setBalance(next) }
     window.addEventListener('spyda:wallet', onWallet)
     return () => window.removeEventListener('spyda:wallet', onWallet)
   }, [])
-  const [byokEnabled, setByokEnabled] = useState(false)
-  const [loading, setLoading] = useState(true)
-  const [balanceError, setBalanceError] = useState('')
-  const [selectedTier, setSelectedTier] = useState<CreditTier>(CREDIT_TIERS[1])
-  const [customAmount, setCustomAmount] = useState('15')
 
   useEffect(() => {
     async function fetchBalance() {
-      if (!user) {
-        setLoading(false)
-        return
-      }
+      if (!user) { setLoading(false); return }
       try {
-        const { data, error } = await supabase
-          .from('profiles')
-          .select('wallet_balance, openai_key')
-          .eq('id', user.id)
-          .single()
-
+        const { data, error } = await supabase.from('profiles').select('wallet_balance').eq('id', user.id).single()
         if (error) throw error
         setBalance(Number(data?.wallet_balance || 0))
-        setByokEnabled(Boolean(String(data?.openai_key || '').trim()))
       } catch (err) {
         console.error('Error fetching balance:', err)
         setBalanceError('We could not refresh your balance. Try again shortly.')
@@ -1262,89 +1257,59 @@ function FundView({ onBack }: { onBack: () => void }) {
     fetchBalance()
   }, [user])
 
-  const CREDITS_PER_GENERATION = byokEnabled ? SPYDA_BYOK_ROUND_CREDITS : SPYDA_GROQ_GPT_IMAGE_ROUND_CREDITS
-  const selectedGenerations = Math.floor(selectedTier.credits / CREDITS_PER_GENERATION)
-  const localPrice = new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', maximumFractionDigits: 0 }).format(selectedTier.amountUSD * USD_TO_NGN)
-
   return (
-    <div className="mx-auto w-full max-w-[1240px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+    <div className="relative mx-auto w-full max-w-[760px] px-4 py-6 sm:px-6 lg:py-10">
       <button type="button" onClick={onBack} className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground">
         <ArrowLeft className="h-4 w-4" /> Back to wallet
       </button>
 
-      <header className="mt-5 flex flex-col gap-4 border-b border-white/[0.07] pb-6 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h2 className="font-heading text-2xl font-semibold sm:text-[28px]">Fund Spyda Credits</h2>
-          <p className="mt-1.5 max-w-xl text-sm text-muted-foreground">Recharge from just $1: choose a pack or enter any amount. Every $1 adds 1,000 credits, and there is never a subscription.</p>
-        </div>
-        <div className="inline-flex w-fit items-center gap-2 rounded-lg border border-white/[0.08] bg-surface-raised px-3 py-2 text-xs text-muted-foreground">
-          <Wallet className="h-4 w-4 text-primary" /> Current balance:
-          <span className="font-semibold text-foreground">{loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : `${balance.toLocaleString()} credits`}</span>
-        </div>
-      </header>
+      <section className="fund-rise relative mt-5 overflow-hidden rounded-[30px] border border-white/[0.09] bg-[linear-gradient(160deg,#0f2a20_0%,#0b1411_45%,#080b0a_100%)] p-6 shadow-[inset_0_1px_0_rgba(255,255,255,0.1),0_40px_90px_rgba(0,0,0,0.45)] sm:p-10">
+        <span aria-hidden="true" className="fund-orb pointer-events-none absolute -right-24 -top-28 h-72 w-72 rounded-full bg-primary/25 blur-[90px]" />
+        <span aria-hidden="true" className="fund-orb fund-orb--b pointer-events-none absolute -bottom-32 -left-20 h-72 w-72 rounded-full bg-[#7c3aed]/20 blur-[100px]" />
 
-      <div className="py-6 lg:py-8">
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-          {CREDIT_TIERS.map(tier => {
-            const selected = selectedTier.amountUSD === tier.amountUSD && selectedTier.title === tier.title
-            return (
-              <button key={tier.amountUSD} type="button" onClick={() => setSelectedTier(tier)} aria-pressed={selected} className={`relative min-h-40 rounded-lg border p-5 text-left transition-colors ${selected ? 'border-primary/60 bg-primary/[0.07]' : 'border-white/[0.08] bg-surface hover:border-white/[0.16]'}`}>
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="text-xs font-semibold uppercase text-muted-foreground">{tier.title}</p>
-                      {tier.recommended && <span className="rounded-sm bg-primary/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-primary">Recommended</span>}
-                    </div>
-                    <p className="mt-2 font-heading text-3xl font-semibold">{tier.label}</p>
-                  </div>
-                  <span className={`inline-flex h-5 w-5 items-center justify-center rounded-full border ${selected ? 'border-primary bg-primary text-primary-foreground' : 'border-white/[0.16]'}`}>{selected && <Check className="h-3 w-3" strokeWidth={3} />}</span>
-                </div>
-                <p className="mt-4 flex items-center gap-1.5 text-sm font-semibold text-primary"><SpydaCreditIcon className="h-4 w-4" /> {tier.credits.toLocaleString()} credits</p>
-                <p className="mt-1 text-xs leading-5 text-muted-foreground">{tier.detail}</p>
-              </button>
-            )
-          })}
-          <label className={`relative min-h-40 cursor-text rounded-lg border p-5 text-left transition-colors ${selectedTier.title === 'Custom' ? 'border-primary/60 bg-primary/[0.07]' : 'border-white/[0.08] bg-surface hover:border-white/[0.16]'}`}>
-            <p className="text-xs font-semibold uppercase text-muted-foreground">Custom amount</p>
-            <div className="mt-2 flex items-center gap-2 font-heading text-3xl font-semibold">
-              <span>$</span>
-              <input
-                type="number"
-                min="1"
-                max="1000"
-                step="1"
-                value={customAmount}
-                onFocus={() => {
-                  const amount = Math.max(1, Number(customAmount) || 1)
-                  setSelectedTier({ amountUSD: amount, credits: Math.round(amount * CREDITS_PER_USD), label: `$${amount}`, title: 'Custom', detail: 'Flexible wallet funding' })
-                }}
-                onChange={event => {
-                  const value = event.target.value
-                  const amount = Math.max(1, Math.min(1000, Number(value) || 1))
-                  setCustomAmount(value)
-                  setSelectedTier({ amountUSD: amount, credits: Math.round(amount * CREDITS_PER_USD), label: `$${amount}`, title: 'Custom', detail: 'Flexible wallet funding' })
-                }}
-                aria-label="Custom wallet funding amount in dollars"
-                className="min-w-0 flex-1 border-0 bg-transparent p-0 font-heading text-3xl font-semibold outline-none"
-              />
-            </div>
-            <p className="mt-4 flex items-center gap-1.5 text-sm font-semibold text-primary"><SpydaCreditIcon className="h-4 w-4" /> {Math.round(Math.max(1, Math.min(1000, Number(customAmount) || 1)) * 100).toLocaleString()} credits</p>
-            <p className="mt-1 text-xs leading-5 text-muted-foreground">Fund any amount from $1. Every $1 adds 1,000 credits.</p>
-          </label>
-        </div>
-
-        <div className="mt-6 rounded-lg border border-white/[0.08] bg-surface p-5 sm:p-6">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div><p className="text-sm font-semibold">{selectedTier.credits.toLocaleString()} credits <span className="font-normal text-muted-foreground">· about {selectedGenerations} generations</span></p><p className="mt-1 text-xs text-muted-foreground">Charged as {localPrice} through Paystack.</p></div>
-            <PaystackTopUpButton tier={selectedTier} user={user} balance={balance} setBalance={setBalance} usdToNgn={USD_TO_NGN} />
+        <div className="relative flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <p className="inline-flex items-center gap-2 rounded-full border border-primary/25 bg-primary/10 px-3 py-1 text-[10.5px] font-semibold uppercase tracking-[0.18em] text-primary">
+              <Ticket className="h-3.5 w-3.5" /> Spyda credit code
+            </p>
+            <h2 className="mt-4 font-heading text-[28px] font-semibold leading-tight sm:text-[34px]">Fund Spyda Credits</h2>
+            <p className="mt-2 max-w-md text-sm leading-relaxed text-white/65">Enter the code you bought from Vigency. Your credits land in your wallet the moment it's redeemed.</p>
           </div>
-          <div className="mt-5 flex items-start gap-3 border-t border-white/[0.07] pt-5 text-xs leading-5 text-muted-foreground"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" />Payments are processed securely by Paystack. Your card details are never stored by Spyda.</div>
+          <div className="w-fit shrink-0 rounded-2xl border border-white/[0.1] bg-black/25 px-4 py-3 backdrop-blur-md">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-white/50">Your balance</p>
+            <p className="mt-1 flex items-center gap-2 font-heading text-2xl font-semibold">
+              <SpydaCreditIcon className="h-5 w-5" />
+              {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <span key={balance} className="fund-pop">{balance.toLocaleString()}</span>}
+            </p>
+          </div>
         </div>
 
-        <CouponRedeemCard onRedeemed={added => setBalance(balance + added)} />
+        <CouponRedeemCard onRedeemed={added => setBalance(current => current + added)} />
 
-        {balanceError && <p className="mt-6 text-sm text-amber-400">{balanceError}</p>}
-      </div>
+        <div className="relative mt-6 flex flex-col gap-3 rounded-2xl border border-white/[0.07] bg-white/[0.025] p-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-[13px] text-white/70">Don't have a code yet?</p>
+          <a href={VIGENCY_URL} target="_blank" rel="noreferrer" className="group inline-flex h-10 items-center justify-center gap-2 rounded-full border border-white/15 bg-white/[0.05] px-4 text-[13px] font-semibold transition-colors hover:border-primary/50 hover:text-primary">
+            Buy one on Vigency <ArrowUpRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+          </a>
+        </div>
+      </section>
+
+      <ol className="mt-6 grid gap-3 sm:grid-cols-3">
+        {[
+          { title: 'Buy a code', text: 'Pick the credit amount you want on Vigency.' },
+          { title: 'Enter it here', text: 'Type or paste your SPYDA-XXXX-XXXX code.' },
+          { title: 'Start creating', text: 'Credits are added instantly. Each code works once.' },
+        ].map((step, index) => (
+          <li key={step.title} className="fund-rise relative rounded-2xl border border-white/[0.07] bg-surface/60 p-4" style={{ animationDelay: `${120 + index * 70}ms` }}>
+            <span className="grid h-7 w-7 place-items-center rounded-full bg-primary/15 font-heading text-[12px] font-semibold text-primary ring-1 ring-primary/30">{index + 1}</span>
+            <p className="mt-3 text-sm font-semibold">{step.title}</p>
+            <p className="mt-1 text-xs leading-5 text-muted-foreground">{step.text}</p>
+          </li>
+        ))}
+      </ol>
+
+      <p className="mt-6 flex items-start justify-center gap-2 text-center text-xs text-muted-foreground"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" /> Codes are checked on Spyda's servers and can only be used once.</p>
+      {balanceError && <p className="mt-4 text-center text-sm text-amber-400">{balanceError}</p>}
     </div>
   )
 }
@@ -1353,12 +1318,14 @@ function CouponRedeemCard({ onRedeemed }: { onRedeemed: (creditsAdded: number) =
   const [code, setCode] = useState('')
   const [state, setState] = useState<'idle' | 'redeeming' | 'success' | 'error'>('idle')
   const [message, setMessage] = useState('')
+  const [added, setAdded] = useState(0)
+  const complete = /^SPYDA-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code)
 
   const handleRedeem = async () => {
     const trimmed = code.trim()
     if (!trimmed) {
       setState('error')
-      setMessage('Enter a coupon code to redeem.')
+      setMessage('Enter your Spyda code to redeem it.')
       return
     }
     setState('redeeming')
@@ -1366,52 +1333,70 @@ function CouponRedeemCard({ onRedeemed }: { onRedeemed: (creditsAdded: number) =
     try {
       const { credit_amount } = await redeemCoupon(trimmed)
       onRedeemed(credit_amount)
+      setAdded(credit_amount)
       setState('success')
       setMessage(`${credit_amount.toLocaleString()} Spyda credits added to your wallet.`)
       setCode('')
     } catch (err) {
       setState('error')
-      setMessage(err instanceof Error ? err.message : 'That coupon code could not be redeemed.')
+      setMessage(err instanceof Error ? err.message : 'That code could not be redeemed.')
     }
   }
 
-  return (
-    <div className="mt-6 rounded-xl border border-white/[0.08] bg-surface p-6 pb-7 sm:p-8 sm:pb-9">
-      <div className="mb-4 flex items-center gap-2 text-[11px] font-semibold uppercase text-primary">
-        <Ticket className="h-4 w-4" /> Have a coupon code?
+  const paste = async () => {
+    try {
+      const text = await navigator.clipboard.readText()
+      if (text) { setCode(formatSpydaCouponCode(text)); setState('idle'); setMessage('') }
+    } catch {
+      // clipboard blocked: typing still works
+    }
+  }
+
+  if (state === 'success') {
+    return (
+      <div className="fund-rise relative mt-8 rounded-[24px] border border-primary/30 bg-primary/[0.08] p-6 text-center sm:p-8">
+        <span className="fund-pop mx-auto grid h-14 w-14 place-items-center rounded-full bg-primary text-primary-foreground shadow-[0_0_40px_rgba(157,250,176,0.45)]"><Check className="h-7 w-7" strokeWidth={3} /></span>
+        <p className="mt-4 font-heading text-[30px] font-semibold text-primary">+{added.toLocaleString()}</p>
+        <p className="mt-1 text-sm text-white/75">{message}</p>
+        <button type="button" onClick={() => { setState('idle'); setMessage('') }} className="mt-5 text-[13px] font-semibold text-white/70 underline-offset-4 hover:text-foreground hover:underline">Redeem another code</button>
       </div>
-      <p className="mb-5 text-sm leading-relaxed text-muted-foreground">Redeem a Spyda coupon to instantly top up your credit balance. Each code works once.</p>
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-stretch">
+    )
+  }
+
+  return (
+    <form className="relative mt-8" onSubmit={event => { event.preventDefault(); void handleRedeem() }}>
+      <label htmlFor="spyda-code" className="mb-2 flex items-center justify-between text-[12px] font-medium text-white/70">
+        Your code
+        <button type="button" onClick={() => void paste()} className="rounded-full px-2.5 py-1 text-[11.5px] font-semibold text-primary hover:bg-primary/10">Paste</button>
+      </label>
+      <div className={`fund-code relative rounded-[22px] p-[1.5px] transition-shadow ${state === 'error' ? 'fund-shake bg-amber-400/60' : complete ? 'bg-[linear-gradient(120deg,#9dfab0,#5eead4,#a78bfa)] shadow-[0_0_40px_rgba(157,250,176,0.25)]' : 'bg-white/[0.12] focus-within:bg-[linear-gradient(120deg,#9dfab0,#5eead4,#a78bfa)]'}`}>
         <input
+          id="spyda-code"
           type="text"
           value={code}
           onChange={event => { setCode(formatSpydaCouponCode(event.target.value)); if (state !== 'idle') { setState('idle'); setMessage('') } }}
-          onKeyDown={event => { if (event.key === 'Enter') handleRedeem() }}
           placeholder="SPYDA-XXXX-XXXX"
           maxLength={15}
           autoComplete="off"
+          autoCapitalize="characters"
           spellCheck={false}
-          aria-label="Coupon code"
-          className="h-24 w-full flex-1 rounded-md border border-white/[0.12] bg-background/60 px-6 font-mono text-2xl uppercase tracking-[0.18em] outline-none placeholder:tracking-[0.18em] placeholder:text-muted-foreground/60 focus:border-primary/60 sm:h-20 sm:text-xl"
+          aria-invalid={state === 'error'}
+          className="h-20 w-full rounded-[21px] bg-[#070a09] px-5 text-center font-mono text-[22px] font-semibold uppercase tracking-[0.2em] outline-none placeholder:text-white/20 sm:h-24 sm:text-[28px]"
         />
-        <button
-          type="button"
-          onClick={handleRedeem}
-          disabled={state === 'redeeming'}
-          className="inline-flex h-14 w-full shrink-0 items-center justify-center gap-2 rounded-md bg-primary px-6 text-base font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:min-w-44 sm:text-sm"
-        >
-          {state === 'redeeming' && <Loader2 className="h-4 w-4 animate-spin" />}
-          {state === 'success' && <CircleCheck className="h-4 w-4" />}
-          {state === 'redeeming' ? 'Redeeming…' : state === 'success' ? 'Redeemed' : 'Redeem coupon'}
-        </button>
       </div>
+      <button
+        type="submit"
+        disabled={state === 'redeeming' || !code}
+        className="mt-4 flex h-14 w-full items-center justify-center gap-2 rounded-full bg-primary font-heading text-[15px] font-semibold text-primary-foreground shadow-[0_14px_40px_rgba(157,250,176,0.22)] transition-[opacity,transform,box-shadow] hover:-translate-y-0.5 hover:shadow-[0_18px_46px_rgba(157,250,176,0.32)] active:translate-y-0 active:scale-[0.99] disabled:translate-y-0 disabled:opacity-40 disabled:shadow-none"
+      >
+        {state === 'redeeming' ? <><Loader2 className="h-4 w-4 animate-spin" /> Redeeming…</> : <>Redeem code <ArrowRight className="h-4 w-4" /></>}
+      </button>
       {message && (
-        <p className={`mt-3 flex items-start gap-2 text-sm ${state === 'error' ? 'text-amber-400' : 'text-primary'}`}>
-          {state === 'error' ? <X className="mt-0.5 h-4 w-4 shrink-0" /> : <Check className="mt-0.5 h-4 w-4 shrink-0" />}
-          {message}
+        <p role="alert" className="mt-3 flex items-start justify-center gap-2 text-sm text-amber-300">
+          <X className="mt-0.5 h-4 w-4 shrink-0" /> {message}
         </p>
       )}
-    </div>
+    </form>
   )
 }
 
