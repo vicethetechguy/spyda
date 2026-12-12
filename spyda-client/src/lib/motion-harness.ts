@@ -49,7 +49,9 @@ const RUNTIME = String.raw`
   var paintMark = ${paintWatermark.toString()};
   var mark = null;
   var post = function (message) { message.source = 'spyda-motion'; parent.postMessage(message, '*'); };
-  var canvas = document.getElementById('stage');
+  var display = document.getElementById('stage');
+  var canvas = document.createElement('canvas');
+  var visible = display.getContext('2d');
   var ctx, W, H, D, assets = { images: {} }, state, drawFrame, playing = false, start = 0, raf = 0, from = 0, to = 0, ticks = 0;
 
   function fail(error) {
@@ -73,7 +75,21 @@ const RUNTIME = String.raw`
   }
 
   // Only what is shown live is marked; record, snapshot and frame stay clean.
-  function stamp() { if (mark) { try { paintMark(ctx, W, H, mark); } catch (error) {} } }
+  function stamp() {
+    // The page only receives composited frames, including while recording.
+    var output = canvas;
+    if (mark) {
+      if (!stamp.buffer) stamp.buffer = document.createElement('canvas');
+      output = stamp.buffer;
+      if (output.width !== W || output.height !== H) { output.width = W; output.height = H; }
+      var overlay = output.getContext('2d');
+      overlay.clearRect(0, 0, W, H);
+      overlay.drawImage(canvas, 0, 0);
+      paintMark(overlay, W, H, mark);
+    }
+    visible.clearRect(0, 0, W, H);
+    visible.drawImage(output, 0, 0);
+  }
 
   function loop(now) {
     if (!playing) return;
@@ -131,7 +147,7 @@ const RUNTIME = String.raw`
 
   function init(config) {
     W = config.width; H = config.height; D = config.duration;
-    canvas.width = W; canvas.height = H;
+    canvas.width = display.width = W; canvas.height = display.height = H;
     ctx = canvas.getContext('2d');
     var names = Object.keys(config.images || {});
     var faces = (config.fontFaces || []).map(function (font) {
@@ -140,7 +156,7 @@ const RUNTIME = String.raw`
         return face.load().then(function (loaded) { document.fonts.add(loaded); }).catch(function () {});
       } catch (error) { return Promise.resolve(); }
     });
-    if (config.watermark) loadImage(config.watermark).then(function (image) { mark = image; }).catch(function () {});
+    if (config.watermark) faces.push(loadImage(config.watermark).then(function (image) { mark = image; }));
     return Promise.all(names.map(function (name) {
       return loadImage(config.images[name]).then(function (image) { assets.images[name] = image; }).catch(function () {});
     }).concat(faces)).then(function () {
@@ -158,37 +174,49 @@ const RUNTIME = String.raw`
     }).catch(fail);
   }
 
-  function record() {
+  function record(webmOnly) {
     var types = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'];
-    var type = window.MediaRecorder && types.filter(function (t) { return MediaRecorder.isTypeSupported(t); })[0];
+    var type = window.MediaRecorder && types.filter(function (t) { return (!webmOnly || t.indexOf('webm') >= 0) && MediaRecorder.isTypeSupported(t); })[0];
     if (!type || !canvas.captureStream) { fail('This browser cannot record video. Download the HTML version instead.'); return; }
     playing = false;
     cancelAnimationFrame(raf);
-    var recorder = new MediaRecorder(canvas.captureStream(30), { mimeType: type, videoBitsPerSecond: 8000000 });
+    var stream = canvas.captureStream(30);
+    var track = stream.getVideoTracks()[0];
+    var recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8000000 });
     var chunks = [];
     recorder.ondataavailable = function (event) { if (event.data && event.data.size) chunks.push(event.data); };
-    recorder.onstop = function () { post({ type: 'recorded', blob: new Blob(chunks, { type: type }), mimeType: type }); play(); };
+    recorder.onstop = function () {
+      recorder.stream.getTracks().forEach(function (track) { track.stop(); });
+      if (!chunks.length) {
+        if (type.indexOf('mp4') >= 0) { record(true); return; }
+        fail('The video could not be recorded. No file was created.'); return;
+      }
+      post({ type: 'recorded', blob: new Blob(chunks, { type: type }), mimeType: type });
+      play();
+    };
     recorder.start();
     post({ type: 'recording' });
     var began = performance.now();
     (function tick(now) {
       var t = (now - began) / 1000;
       try {
-        if (t >= D) { frame(D - 0.001); recorder.stop(); return; }
-        frame(t);
+        if (t >= D) { frame(D - 0.001); stamp(); recorder.stop(); return; }
+        frame(t); stamp();
+        if (track.requestFrame) track.requestFrame();
       } catch (error) { recorder.stop(); fail(error); return; }
       requestAnimationFrame(tick);
     })(began);
   }
 
   window.addEventListener('message', function (event) {
+    if (event.source !== parent) return;
     var message = event.data || {};
     if (message.type === 'init') init(message.config);
     else if (message.type === 'restart') play();
     else if (message.type === 'record') record();
     else if (message.type === 'play') play(message.from, message.to);
     else if (message.type === 'seek') { try { still(message.t); stamp(); } catch (error) { fail(error); } }
-    else if (message.type === 'unmark') { mark = null; if (!playing) { try { still(0); } catch (error) {} } }
+    else if (message.type === 'unmark') { mark = null; if (!playing) { try { still(0); stamp(); } catch (error) {} } }
     else if (message.type === 'snapshot') {
       try {
         still(message.t);

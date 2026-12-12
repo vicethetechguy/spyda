@@ -1,7 +1,7 @@
 import { SecureImage } from '../secure/SecureMedia'
 import { TEMPLATE_LIBRARY } from '../../lib/flyer-templates'
 import { profiles, defaultProfile, assetKey, createProfile } from '../../lib/brand-kit'
-import { fetchBlob, useDownload } from '../DownloadProvider'
+import { useDownload } from '../DownloadProvider'
 import SpydaSelect from '../ui/SpydaSelect'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -44,7 +44,7 @@ import {
   MOTION_FILE_LIMIT,
   listTemplate,
   purchaseTemplate,
-  templateFileUrl,
+  fetchTemplateFlyer,
   fetchDesignPackage,
   uploadTemplateFile,
   uploadTemplateImage,
@@ -428,13 +428,13 @@ export function TemplatesView({ onUseTemplate }: { onUseTemplate: (source: strin
       }
       if (item.section === 'motion' && item.template) {
         // Motion designs are delivered as their file, through the download card.
-        const url = await templateFileUrl(item.template)
+        const listing = item.template
         const ext = (item.template.file_path?.split('.').pop() || 'mp4').toLowerCase()
         const name = `${item.name.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'spyda-motion'}.${ext}`
-        await saveFile({ name, kind: /^(mp4|webm|mov)$/.test(ext) ? 'video' : 'file', title: 'Download this motion design', produce: () => fetchBlob(url) })
+        await saveFile({ name, kind: /^(mp4|webm|mov)$/.test(ext) ? 'video' : 'file', title: 'Download this motion design', produce: () => fetchDesignPackage(listing) })
         return
       }
-      await onUseTemplate(item.source, `${item.name}.jpeg`)
+      await onUseTemplate(item.template ? await fetchTemplateFlyer(item.template) : item.source, `${item.name}.jpeg`)
     } catch (error) {
       setActionError(error instanceof Error ? error.message : 'This template could not be used.')
     } finally {
@@ -506,7 +506,7 @@ export function TemplatesView({ onUseTemplate }: { onUseTemplate: (source: strin
           return (
             <article key={item.key} className="group flex flex-col overflow-hidden rounded-lg border border-white/[0.08] bg-surface">
               <div className="relative aspect-[4/5] overflow-hidden bg-[#0a0a0c]">
-                <SecureImage src={item.source} alt={`${item.name} template`} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]" />
+                <SecureImage clean={!!item.template} src={item.source} alt={`${item.name} template`} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]" />
                 {item.template?.editable && (
                   <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded bg-primary/90 px-2 py-1 text-[9px] font-semibold uppercase text-primary-foreground" title={item.section === 'motion' ? 'Opens in the video editor with every clip, title and sound' : 'Opens in the canvas with every layer'}>Editable</span>
                 )}

@@ -509,7 +509,7 @@ function TemplatePicker({ picked, onClose, onToggle }: { picked: TemplatePick[];
                 <button key={item.id} type="button" onClick={() => onToggle({ id: item.id, name: item.name, description: item.description ?? item.category, image: item.image_url })}
                   aria-pressed={on} className={`overflow-hidden rounded-2xl border text-left transition-colors ${on ? 'border-primary/70 ring-1 ring-primary/40' : 'border-white/[0.08] hover:border-white/20'}`}>
                   <div className="relative aspect-[4/5] bg-black/40">
-                    <SecureImage src={item.image_url} alt="" className="h-full w-full object-cover" />
+                    <SecureImage clean src={item.image_url} alt="" className="h-full w-full object-cover" />
                     {item.kind === 'motion' ? <span className="absolute left-2 top-2 rounded-full bg-black/70 px-2 py-0.5 text-[10px] font-semibold text-primary">Motion</span> : null}
                     {on ? <span className="absolute right-2 top-2 grid h-6 w-6 place-items-center rounded-full bg-primary text-primary-foreground"><Check className="h-3 w-3" /></span> : null}
                   </div>
@@ -570,7 +570,7 @@ function ResearchStage(props: StageProps) {
           <button type="button" onClick={() => setPicking(true)} className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.04] px-3.5 text-[12.5px] font-semibold hover:border-primary/50"><AtSign className="h-3.5 w-3.5 text-primary" /> templates</button>
           {p.research.templates.map(pick => (
             <span key={pick.id} className="inline-flex h-9 items-center gap-2 rounded-full bg-white/[0.06] pl-1 pr-2 text-[12px]">
-              <img src={pick.image} alt="" className="h-7 w-7 rounded-full object-cover" /> {pick.name}
+              <SecureImage clean src={pick.image} alt="" className="h-7 w-7 rounded-full object-cover" /> {pick.name}
               <button type="button" onClick={() => toggle(pick)} aria-label={`Remove ${pick.name}`} className="text-muted-foreground hover:text-foreground"><X className="h-3.5 w-3.5" /></button>
             </span>
           ))}

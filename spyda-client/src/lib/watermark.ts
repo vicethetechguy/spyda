@@ -51,14 +51,28 @@ export function unlock(sources: Array<string | null | undefined>) {
 }
 
 export function useUnlocked(source?: string | null) {
-  const [open, setOpen] = useState(() => isUnlocked(source))
+  const [status, setStatus] = useState(() => ({source, open: isUnlocked(source)}))
   useEffect(() => {
-    setOpen(isUnlocked(source))
-    const refresh = () => setOpen(isUnlocked(source))
+    const refresh = () => setStatus({source, open: isUnlocked(source)})
+    refresh()
     window.addEventListener(UNLOCK_EVENT, refresh)
     return () => window.removeEventListener(UNLOCK_EVENT, refresh)
   }, [source])
-  return open
+  return status.source === source && status.open
+}
+
+let fallback: string | undefined
+function fallbackMark() {
+  if (fallback) return fallback
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 96
+  const ctx = canvas.getContext('2d')!
+  ctx.fillStyle = '#121212'
+  ctx.fillRect(0, 0, 96, 96)
+  ctx.fillStyle = '#ffffff'
+  ctx.font = 'bold 74px sans-serif'
+  ctx.fillText('S', 23, 75)
+  return fallback = canvas.toDataURL()
 }
 
 let logo: Promise<{ bitmap: ImageBitmap; dataUrl: string }> | null = null
@@ -66,7 +80,9 @@ let logo: Promise<{ bitmap: ImageBitmap; dataUrl: string }> | null = null
 /** The Spyda logo, decoded once: a bitmap for the page and a data URL for the motion player. */
 export function watermarkLogo() {
   logo ??= (async () => {
-    const blob = await (await fetch(LOGO)).blob()
+    const response = await fetch(LOGO)
+    if (!response.ok) throw Error('Logo unavailable')
+    const blob = await response.blob()
     const dataUrl = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader()
       reader.onload = () => resolve(String(reader.result))
@@ -75,6 +91,10 @@ export function watermarkLogo() {
     })
     return { bitmap: await createImageBitmap(blob), dataUrl }
   })()
+  logo = logo.catch(async () => {
+    const dataUrl = fallbackMark()
+    return {bitmap: await createImageBitmap(await (await fetch(dataUrl)).blob()), dataUrl}
+  })
   logo.catch(() => { logo = null })
   return logo
 }
@@ -87,7 +107,8 @@ export function useWatermarkLogoUrl(enabled: boolean) {
     void watermarkLogo().then(result => { if (active) setUrl(result.dataUrl) }, () => undefined)
     return () => { active = false }
   }, [enabled])
-  return url
+  // The player can initialise before the network logo finishes loading.
+  return enabled ? url || fallbackMark() : null
 }
 
 /**

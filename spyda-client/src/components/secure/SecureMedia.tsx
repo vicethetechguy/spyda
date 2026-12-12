@@ -7,7 +7,7 @@ import { paintWatermark, useUnlocked, watermarkLogo } from '../../lib/watermark'
  *
  * Image and video downloader extensions collect what the page shows by
  * scanning <img>, <video>, <source>, srcset, CSS background images and links
- * to media files. A canvas gives them nothing to list: the picture is decoded
+ * to media files. Canvas reduces simple DOM discovery. It cannot secure a network response. The picture is decoded
  * off the page (fetch + createImageBitmap, or a detached Image), and a video
  * plays in a detached <video> element whose frames are painted onto the
  * canvas. Right-click "Save image as" and dragging are blocked as well.
@@ -69,20 +69,26 @@ export function SecureImage({ src, alt = '', className = '', style, onLoad, onCl
     setReady(false)
     if (!src) return
     let active = true
-    Promise.all([decode(src), marked ? watermarkLogo().catch(() => null) : null]).then(([picture, logo]) => {
+    Promise.all([decode(src), marked ? watermarkLogo() : null]).then(([picture, logo]) => {
       const node = canvas.current
       if (!active || !node) return
       const width = 'naturalWidth' in picture ? picture.naturalWidth : picture.width
       const height = 'naturalHeight' in picture ? picture.naturalHeight : picture.height
-      const scale = Math.min(1, maxEdge / Math.max(width, height, 1))
+      const scale = Math.min(1, (marked ? Math.min(960, maxEdge) : maxEdge) / Math.max(width, height, 1))
       node.width = Math.max(1, Math.round(width * scale))
       node.height = Math.max(1, Math.round(height * scale))
       const context = node.getContext('2d')
       if (!context) return
       context.imageSmoothingQuality = 'high'
-      context.drawImage(picture, 0, 0, node.width, node.height)
+      const buffer = document.createElement('canvas')
+      buffer.width = node.width
+      buffer.height = node.height
+      const ctx = buffer.getContext('2d')!
+      ctx.imageSmoothingQuality = 'high'
+      ctx.drawImage(picture, 0, 0, node.width, node.height)
       // Baked into the pixels: a copy taken from the screen carries it too.
-      if (logo) paintWatermark(context, node.width, node.height, logo.bitmap)
+      if (logo) paintWatermark(ctx, node.width, node.height, logo.bitmap)
+      context.drawImage(buffer, 0, 0)
       setReady(true)
       onLoad?.()
     }).catch(() => undefined)

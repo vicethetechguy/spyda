@@ -36,10 +36,12 @@ export async function fetchTemplateCategories(): Promise<string[]> {
 export async function fetchMarketplaceTemplates(): Promise<MarketplaceTemplate[]> {
   const { data, error } = await supabase
     .from('marketplace_templates')
-    .select('*')
+    .select('id,name,owner_id,category,description,price,kind,editable,image_path,file_path,file_type,created_at')
     .order('created_at', { ascending: false })
   if (error) throw error
-  return (data ?? []) as MarketplaceTemplate[]
+  return (data ?? []).map(row => ({
+    ...row, image_url: '/api/template-preview?id=' + encodeURIComponent(row.id),
+  }))
 }
 
 export async function fetchMyPurchases(userId: string): Promise<Set<string>> {
@@ -52,15 +54,14 @@ export async function fetchMyPurchases(userId: string): Promise<Set<string>> {
 }
 
 export async function uploadTemplateImage(userId: string, file: File): Promise<{ url: string; path: string }> {
-  const rawExt = file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg'
-  const ext = rawExt.length > 5 ? 'jpg' : rawExt
-  const path = `${userId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`
+  if (!/^image\/(png|jpeg|webp|gif|avif)$/i.test(file.type)) throw Error('Use a PNG, JPEG, WebP, GIF or AVIF cover.')
+  const path = `${userId}/${crypto.randomUUID()}.${file.type.split('/')[1]}`
   const { error } = await supabase.storage
     .from('template-images')
-    .upload(path, file, { cacheControl: '3600', upsert: false, contentType: file.type || 'image/jpeg' })
+    .upload(path, file, { cacheControl: '0', upsert: false, contentType: file.type || 'image/jpeg' })
   if (error) throw error
-  const { data } = supabase.storage.from('template-images').getPublicUrl(path)
-  return { url: data.publicUrl, path }
+  // The database replaces this placeholder with the listing-specific preview URL.
+  return { url: '/assets/spyda-logo.png', path }
 }
 
 /** The largest motion file a lister can upload (the bucket enforces it too). */
@@ -74,18 +75,21 @@ export async function uploadTemplateFile(userId: string, file: File): Promise<{ 
   const path = `${userId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`
   const { error } = await supabase.storage
     .from('template-files')
-    .upload(path, file, { cacheControl: '3600', upsert: false, contentType: type })
+    .upload(path, file, { cacheControl: '0', upsert: false, contentType: type })
   if (error) throw error
   return { path, type }
 }
 
-/** A short-lived link to an unlocked deliverable. Storage refuses it unless the reader owns or bought it. */
-export async function templateFileUrl(template: MarketplaceTemplate): Promise<string> {
-  if (!template.file_path) throw new Error('This listing has no file to download.')
-  const name = `${template.name.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'spyda-motion'}.${template.file_path.split('.').pop()}`
-  const { data, error } = await supabase.storage.from('template-files').createSignedUrl(template.file_path, 60 * 10, { download: name })
-  if (error || !data?.signedUrl) throw new Error(error?.message || 'The file could not be opened.')
-  return data.signedUrl
+export async function fetchTemplateFlyer(template: MarketplaceTemplate) {
+  if (!template.image_path || template.editable || template.kind === 'motion') throw Error('This listing has no flyer.')
+  const {data,error} = await supabase.storage.from('template-images').download(template.image_path)
+  if(error || !data) throw Error('The original flyer is unavailable. Check your purchase and try again.')
+  return new Promise<string>((resolve,reject)=>{
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result))
+    reader.onerror = () => reject(Error('Failed to open the flyer.'))
+    reader.readAsDataURL(data)
+  })
 }
 
 export async function listTemplate(input: {
@@ -116,7 +120,7 @@ export async function listTemplate(input: {
   if (error) throw new Error(error.message)
   const template = (Array.isArray(data) ? data[0] : data) as MarketplaceTemplate | null
   if (!template?.id) throw new Error('The listing was saved, but Spyda did not receive the new template record. Refresh and try again.')
-  return template
+  return {...template, image_url: '/api/template-preview?id=' + encodeURIComponent(template.id)}
 }
 
 // Moves credits from the buyer to the lister. Idempotent server-side: an owner
@@ -142,12 +146,12 @@ export async function uploadDesignPackage(userId: string, pkg: Blob): Promise<{ 
   if (pkg.size > MOTION_FILE_LIMIT) throw new Error(`This design is ${Math.round(pkg.size / 1024 / 1024)} MB with its media. The marketplace takes up to ${MOTION_FILE_LIMIT / 1024 / 1024} MB: trim or remove clips you do not use and try again.`)
   const type = 'application/vnd.spyda.design'
   const path = `${userId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.spyda`
-  const { error } = await supabase.storage.from('template-files').upload(path, pkg, { cacheControl: '3600', upsert: false, contentType: type })
+  const { error } = await supabase.storage.from('template-files').upload(path, pkg, { cacheControl: '0', upsert: false, contentType: type })
   if (error) throw new Error(error.message)
   return { path, type }
 }
 
-/** Downloads an editable design the reader owns or bought. */
+/** Downloads a private motion file or editable package after Storage checks access. */
 export async function fetchDesignPackage(template: MarketplaceTemplate): Promise<Blob> {
   if (!template.file_path) throw new Error('This listing has no design file.')
   const { data, error } = await supabase.storage.from('template-files').download(template.file_path)
