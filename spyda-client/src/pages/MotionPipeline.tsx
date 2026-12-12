@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
   AlertTriangle, ArrowLeft, AtSign, Check, ChevronRight, Clapperboard, Download, FileCode2, ImagePlus, Loader2, Lock,
   Mic, Play, Plus, Search, ShieldCheck, Sparkles, Trash2, Type, Upload, Wand2, Wrench, X,
@@ -108,11 +108,14 @@ export default function MotionPipeline() {
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState('')
   const saveTimer = useRef<number | undefined>(undefined)
+  const [params, setParams] = useSearchParams()
 
   useEffect(() => {
     document.title = 'Motion studio · Spyda'
+    const wanted = params.get('open')
     void listPipelines().then(all => {
-      const first = all[0] ?? newPipeline()
+      const first = all.find(item => item.id === wanted) ?? all[0] ?? newPipeline()
+      if (wanted) setParams({}, { replace: true })
       setList(all.length ? all : [first])
       setP(first)
       if (!all.length) void savePipeline(first)

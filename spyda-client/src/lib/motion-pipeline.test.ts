@@ -66,3 +66,33 @@ describe('timing', () => {
     expect(effectFor('nonsense-sound')).toBeUndefined()
   })
 })
+
+import { isMotionMention, lengthFromText, partialMotionMention } from './motion-pipeline'
+
+describe('@motion design in the chat', () => {
+  it('spots the mention in any spelling', () => {
+    expect(isMotionMention('@motion design a launch video for Brewlab')).toBe(true)
+    expect(isMotionMention('make this @Motion-Design')).toBe(true)
+    expect(isMotionMention('@motiondesign')).toBe(true)
+    expect(isMotionMention('motion design please')).toBe(false)
+    expect(isMotionMention('email me@motiondesign.com')).toBe(false)
+  })
+
+  it('offers to complete a partly typed mention', () => {
+    expect(partialMotionMention('Hi @')).toBe('')
+    expect(partialMotionMention('@mot')).toBe('mot')
+    expect(partialMotionMention('@motion d')).toBe('motion d')
+    expect(partialMotionMention('@flyer')).toBeNull()
+    expect(partialMotionMention('@motion design')).toBeNull()
+    expect(partialMotionMention('no mention')).toBeNull()
+  })
+})
+
+describe('length from the message', () => {
+  it('reads seconds and minutes and snaps to the lengths on offer', () => {
+    expect(lengthFromText('a 20 second launch video')).toBe(20)
+    expect(lengthFromText('make it 12s')).toBe(10)
+    expect(lengthFromText('one 1 minute film')).toBe(60)
+    expect(lengthFromText('no length here')).toBeNull()
+  })
+})

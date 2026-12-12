@@ -12,6 +12,7 @@ export const MOTION_FORMATS = {
   portrait: { width: 1080, height: 1350, label: '4:5', name: 'Post' },
   story: { width: 1080, height: 1920, label: '9:16', name: 'Story' },
   square: { width: 1080, height: 1080, label: '1:1', name: 'Square' },
+  landscape: { width: 1920, height: 1080, label: '16:9', name: 'Landscape' },
 } as const
 
 export type MotionFormat = keyof typeof MOTION_FORMATS

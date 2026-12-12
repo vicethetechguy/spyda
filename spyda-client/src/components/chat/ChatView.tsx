@@ -59,6 +59,7 @@ import {
 } from '../../lib/chat'
 import { readProject, saveProject } from '../../lib/project-store'
 import { MOTION_FORMATS, type MotionFormat } from '../../lib/motion-harness'
+import { isMotionMention, partialMotionMention, startPipelineFromChat } from '../../lib/motion-pipeline'
 import SpydaSelect from '../ui/SpydaSelect'
 import { fetchBlob, useDownload } from '../DownloadProvider'
 
@@ -185,6 +186,8 @@ function Composer({
   textareaRef, fileInputRef, mode, onModeChange, format, onFormatChange,
 }: ComposerProps) {
   const canSend = !busy && (draft.trim().length > 0 || attachments.length > 0)
+  const motionMention = isMotionMention(draft)
+  const partialMention = partialMotionMention(draft)
   // Speech replaces only what was said since the mic opened, after any typed text.
   const spokenBase = useRef('')
   const speech = useSpeechInput(text => setDraft(`${spokenBase.current}${spokenBase.current && text ? ' ' : ''}${text}`))
@@ -256,6 +259,17 @@ function Composer({
               : 'Import a flyer and tell Spyda what to change…'}
           className="block max-h-[200px] min-h-[44px] w-full resize-none bg-transparent px-2 py-2 text-[15px] leading-6 text-foreground outline-none placeholder:text-muted-foreground/60"
         />
+        {partialMention != null ? (
+          <button type="button" onClick={() => { setDraft(`${draft.slice(0, draft.length - partialMention.length - 1)}@motion design `); textareaRef.current?.focus() }}
+            className="mx-1 mb-1 flex w-[calc(100%-0.5rem)] items-center gap-2.5 rounded-2xl border border-primary/25 bg-primary/[0.07] px-3 py-2 text-left transition-colors hover:bg-primary/[0.12]">
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary"><Clapperboard className="h-4 w-4" /></span>
+            <span className="min-w-0"><span className="block text-[13px] font-semibold">@motion design</span><span className="block truncate text-[11.5px] text-muted-foreground">Start the 10-stage motion design pipeline in Motion studio</span></span>
+          </button>
+        ) : motionMention ? (
+          <p className="mx-1 mb-1 flex items-center gap-2 rounded-2xl bg-primary/[0.07] px-3 py-2 text-[12px] text-primary">
+            <Clapperboard className="h-3.5 w-3.5 shrink-0" /> Send to open Motion studio: your message and pictures start the 10-stage pipeline.
+          </p>
+        ) : null}
         <div className="mt-1 flex items-center gap-2">
           <button
             type="button"
@@ -669,6 +683,19 @@ export default function ChatView({ modelProvider, headerSlot, seed, onOpenWallet
     const text = draft.trim()
     if (thinking || (!text && !attachments.length)) return
 
+    // "@motion design" hands the message to the ten-stage pipeline in Motion studio.
+    if (isMotionMention(text)) {
+      try {
+        const id = await startPipelineFromChat({ text, images: attachments.map(item => ({ dataUrl: item.dataUrl, name: item.name })), format })
+        setDraft('')
+        setAttachments([])
+        navigate(`/motion?open=${encodeURIComponent(id)}`)
+      } catch (error) {
+        setNotice(error instanceof Error ? error.message : 'Motion studio could not open.')
+      }
+      return
+    }
+
     if (mode === 'motion') {
       const source = attachments[0]?.dataUrl || latestFlyer(conversation.messages)
       if (!source) {
@@ -750,7 +777,7 @@ export default function ChatView({ modelProvider, headerSlot, seed, onOpenWallet
     }
     setConversation(current => ({ ...current, updatedAt: new Date().toISOString(), messages: [...current.messages, reply] }))
     setThinking(false)
-  }, [attachments, conversation.messages, cost, draft, format, keys, mode, modelProvider, runMotion, standing, thinking])
+  }, [attachments, conversation.messages, cost, draft, format, keys, mode, modelProvider, navigate, runMotion, standing, thinking])
 
   const retryLast = useCallback(() => {
     const lastUser = [...messages].reverse().find(message => message.role === 'user')

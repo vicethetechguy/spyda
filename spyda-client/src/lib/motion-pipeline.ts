@@ -264,3 +264,52 @@ export function audioDuration(blob: Blob): Promise<number> {
 export function fontFamilyName(fileName: string) {
   return fileName.replace(/\.(ttf|otf|woff2?)$/i, '').replace(/[_\-.]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/\s+/g, ' ').trim().slice(0, 60) || 'Brand font'
 }
+
+/* ── starting from the chat ──────────────────────────────────────── */
+
+/** "@motion design" (or "@motion-design", "@motiondesign") in a chat message starts the pipeline. */
+export const MOTION_MENTION = /(^|\s)@motion[\s_-]?design\b/i
+
+export function isMotionMention(text: string) {
+  return MOTION_MENTION.test(text)
+}
+
+const LENGTHS = [6, 10, 15, 20, 30, 45, 60]
+
+/** "a 20 second video", "30s", "1 minute" -> the nearest length the studio offers. */
+export function lengthFromText(text: string): number | null {
+  const match = /(\d{1,3})\s*(s|sec|secs|second|seconds|min|mins|minute|minutes)\b/i.exec(text)
+  if (!match) return null
+  const seconds = Number(match[1]) * (/^m/i.test(match[2]) ? 60 : 1)
+  return LENGTHS.reduce((best, value) => (Math.abs(value - seconds) < Math.abs(best - seconds) ? value : best), LENGTHS[0])
+}
+
+/** The partly typed mention at the end of a draft ("@", "@mo", "@motion d"), or null. */
+export function partialMotionMention(text: string) {
+  const match = /(^|\s)@([a-z -]{0,13})$/i.exec(text)
+  if (!match) return null
+  const typed = match[2].toLowerCase().replace(/[_-]/g, ' ')
+  return 'motion design'.startsWith(typed) && typed !== 'motion design' ? match[2] : null
+}
+
+/**
+ * A new pipeline from a chat message: the words (without the mention) become
+ * the creative discovery notes and any attached pictures its brand assets.
+ */
+export async function startPipelineFromChat(input: { text: string; images: Array<{ dataUrl: string; name: string }>; format?: PipelineFormat }) {
+  const notes = input.text.replace(new RegExp(MOTION_MENTION.source, 'gi'), ' ').replace(/\s{2,}/g, ' ').trim()
+  const title = notes.replace(/[.!?].*$/s, '').slice(0, 48).trim()
+  const pipeline = newPipeline(title ? title[0].toUpperCase() + title.slice(1) : 'New motion design')
+  pipeline.discovery.notes = notes
+  const seconds = lengthFromText(notes)
+  if (seconds) pipeline.duration = seconds
+  if (input.format) pipeline.format = input.format
+  for (const [index, image] of input.images.slice(0, 6).entries()) {
+    const blob = await (await fetch(image.dataUrl)).blob()
+    const id = `${pipeline.id}-chat-${index}`
+    await saveFile(id, blob)
+    pipeline.assets.push({ id, kind: 'brand', name: image.name || `brand-${index + 1}.png`, type: blob.type, size: blob.size, thumb: await shrinkImage(blob, 240, true) })
+  }
+  await savePipeline(pipeline)
+  return pipeline.id
+}
