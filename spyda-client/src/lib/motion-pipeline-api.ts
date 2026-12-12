@@ -2,7 +2,11 @@ import { spydaRequestHeaders } from './spyda-api'
 
 /** Calls api/motion.ts for the pipeline; the server charges and refunds credits itself. */
 
-type Billing = { creditsCharged: number; tokensAwarded: number; walletBalance: number }
+type Billing = { creditsCharged: number; tokensAwarded: number; walletBalance: number; freeReworks?: number }
+
+/** Fired after a stage ran (and was charged), so the page can count it. */
+export const MOTION_RUN_EVENT = 'spyda:motion-run'
+export type MotionRunDetail = { pipelineId: string; stage: string; billing?: Billing }
 
 async function post<T>(body: Record<string, unknown>): Promise<T & { billing?: Billing }> {
   const headers = await spydaRequestHeaders({ openai: '', groq: '' })
@@ -17,10 +21,13 @@ async function post<T>(body: Record<string, unknown>): Promise<T & { billing?: B
     throw new Error(payload?.error || 'Spyda could not finish this stage.')
   }
   if (payload.billing) window.dispatchEvent(new CustomEvent('spyda:wallet', { detail: { balance: payload.billing.walletBalance } }))
+  const stage = body.action === 'produce' ? 'production' : String(body.stage)
+  window.dispatchEvent(new CustomEvent<MotionRunDetail>(MOTION_RUN_EVENT, { detail: { pipelineId: String(body.pipelineId), stage, billing: payload.billing } }))
   return payload
 }
 
 export type StageRequest = {
+  pipelineId: string
   stage: 'discovery' | 'direction' | 'research' | 'script' | 'storyboard' | 'spec' | 'qc'
   notes?: string
   duration: number
@@ -35,6 +42,7 @@ export async function runStage<T>(request: StageRequest): Promise<{ result: T; m
 }
 
 export type ProduceRequest = {
+  pipelineId: string
   approvals: { concept: boolean; storyboard: boolean; spec: boolean }
   context: Record<string, unknown>
   assets: Array<{ name: string; kind: string; image: string }>

@@ -100,11 +100,7 @@ export async function reserveGenerationCredits(userId: string, modelMode: string
     if (error.code === 'P0001' || /not enough/i.test(message)) {
       throw new HttpError(402, 'Not enough Spyda credits for this generation. Top up your wallet and try again.');
     }
-    if (error.code === '22023') {
-      throw new HttpError(400, modelMode === 'motion-plan'
-        ? 'Motion pipeline prices are not set up yet (migration 20261212000000_motion_pipeline_pricing.sql).'
-        : 'Unknown generation model.');
-    }
+    if (error.code === '22023') throw new HttpError(400, 'Unknown generation model.');
     if (error.code === 'P0002') throw new HttpError(402, 'No Spyda wallet was found for this account.');
     throw new HttpError(500, 'Spyda could not charge credits for this generation.');
   }
@@ -159,6 +155,86 @@ export async function withGenerationCharge<T>(
     throw new HttpError(502, 'The image model returned no picture. Your credits were refunded.');
   }
   return { result, charge };
+}
+
+/**
+ * Motion studio: 2,000 credits for one motion design, split across its stages.
+ * The database keeps the prices (motion_stage_price) and decides each run:
+ * the first run of a stage in a project is paid and the next two are free.
+ */
+export const MOTION_STAGE_PRICES = {
+  discovery: 100,
+  direction: 150,
+  research: 250,
+  script: 100,
+  storyboard: 200,
+  spec: 200,
+  production: 700,
+  qc: 300,
+} as const;
+export type MotionChargedStage = keyof typeof MOTION_STAGE_PRICES;
+
+const MOTION_PRICING_MISSING = 'Motion studio prices are not set up yet (migration 20261213000000_motion_pipeline_stage_pricing.sql).';
+
+export async function withMotionStageCharge<T>(
+  userId: string,
+  pipelineId: string,
+  stage: MotionChargedStage,
+  run: () => Promise<T>,
+  succeeded: (result: T) => boolean = () => true,
+): Promise<{ result: T; charge: GenerationCharge & { freeReworks: number } }> {
+  const { data, error } = await billingDb().rpc('reserve_motion_stage', { p_user_id: userId, p_pipeline_id: pipelineId, p_stage: stage });
+  if (error) {
+    const message = String(error.message || '');
+    if (error.code === 'P0001' || /not enough/i.test(message)) {
+      throw new HttpError(402, `This stage uses ${MOTION_STAGE_PRICES[stage]} credits. Top up your wallet and try again.`);
+    }
+    if (error.code === 'P0003') throw new HttpError(409, message || 'Approve the concept, storyboard and motion specification before production.');
+    if (error.code === '22023') throw new HttpError(400, 'Unknown motion stage.');
+    if (error.code === 'P0002') throw new HttpError(402, 'No Spyda wallet was found for this account.');
+    if (error.code === '42883' || error.code === 'PGRST202' || /could not find the function|does not exist/i.test(message)) {
+      throw new HttpError(503, MOTION_PRICING_MISSING);
+    }
+    throw new HttpError(500, 'Spyda could not charge credits for this stage.');
+  }
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row?.run_id) throw new HttpError(500, 'Spyda could not charge credits for this stage.');
+  const refund = async () => {
+    try {
+      const { error: refundError } = await billingDb().rpc('refund_motion_stage', { p_run_id: row.run_id });
+      if (refundError) console.error('Spyda could not refund motion stage', row.run_id, refundError);
+    } catch (refundError) {
+      console.error('Spyda could not refund motion stage', row.run_id, refundError);
+    }
+  };
+  let result: T;
+  try {
+    result = await run();
+  } catch (runError) {
+    await refund();
+    throw runError;
+  }
+  if (!succeeded(result)) {
+    await refund();
+    throw new HttpError(502, 'Claude returned no animation. Your credits were refunded.');
+  }
+  return {
+    result,
+    charge: {
+      chargeId: String(row.charge_id || ''),
+      creditsCharged: Number(row.credits_charged || 0),
+      tokensAwarded: Number(row.tokens_awarded || 0),
+      walletBalance: Number(row.wallet_balance || 0),
+      freeReworks: Number(row.free_reworks || 0),
+    },
+  };
+}
+
+/** The pipeline project id the page sends, checked. */
+export function readPipelineId(body: any): string {
+  const id = String(body?.pipelineId || '');
+  if (!/^motion-[a-z0-9-]{4,60}$/.test(id)) throw new HttpError(400, 'Missing motion project.');
+  return id;
 }
 
 export function billingSummary(charge: GenerationCharge) {

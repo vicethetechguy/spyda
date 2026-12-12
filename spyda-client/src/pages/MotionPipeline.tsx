@@ -1,23 +1,29 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   AlertTriangle, ArrowLeft, AtSign, Check, ChevronRight, Clapperboard, Download, FileCode2, ImagePlus, Loader2, Lock,
-  Mic, Play, Plus, Search, ShieldCheck, Sparkles, Trash2, Type, Upload, Wand2, Wrench, X,
+  Coins, Mic, PanelLeftClose, PanelLeftOpen, Play, Plus, Search, ShieldCheck, Sparkles, Trash2, Type, Upload, Wand2, Wrench, X,
 } from '../components/ui/icons'
 import PipelinePlayer from '../components/motion/PipelinePlayer'
+import StepRail from '../components/motion/StepRail'
+import AmbientField from '../components/AmbientField'
+import SpydaSelect from '../components/ui/SpydaSelect'
+import { WalletNotificationCenter } from '../components/workspace/WalletNotificationCenter'
+import { useAuth } from '../lib/AuthContext'
+import { supabase } from '../lib/supabase'
 import { useDownload } from '../components/DownloadProvider'
 import { spydaConfirm } from '../components/SpydaDialog'
 import { BLANK_REFERENCE, motionDocument, type MotionPlayerConfig } from '../lib/motion-harness'
 import { MotionFrames, effectFor, renderMotionVideo } from '../lib/motion-export'
-import { produce, runStage } from '../lib/motion-pipeline-api'
+import { MOTION_RUN_EVENT, produce, runStage, type MotionRunDetail } from '../lib/motion-pipeline-api'
 import {
-  IMAGE_KINDS, PIPELINE_FORMATS, PRODUCTION_CREDITS, STAGES, STAGE_CREDITS,
+  IMAGE_KINDS, PIPELINE_FORMATS, STAGES, countRun, creditsSpent, freeReworksLeft, stageCost, MOTION_TOTAL_CREDITS, STAGE_PRICES, type ChargedStage,
   approvals, audioDuration, blobToDataUrl, chosenConcept, deletePipeline, fontFamilyName, invalidateFrom, kindForFile,
   listPipelines, loadFile, newPipeline, productionUnlocked, qcTimes, removeFile, saveFile, savePipeline, sceneTimes,
   shrinkImage, stageStatus, videoFrames,
   type AssetKind, type Brief, type Concept, type Delivery, type Pipeline, type PipelineAsset, type PipelineFormat,
-  type Qc, type Research, type Scene, type Script, type Spec, type StageId, type StageStatus, type TemplatePick,
+  type Qc, type Research, type Scene, type Script, type Spec, type StageId, type TemplatePick,
 } from '../lib/motion-pipeline'
 import { SOUND_EFFECTS, renderSoundEffect } from '../lib/video/sound-effects'
 import { fetchMarketplaceTemplates, type MarketplaceTemplate } from '../lib/marketplace'
@@ -60,7 +66,7 @@ function RunButton({ onClick, busy, disabled, children, cost, model }: { onClick
       className="group inline-flex h-11 items-center gap-2.5 whitespace-nowrap rounded-full bg-primary pl-5 pr-1.5 font-heading text-[13px] font-semibold text-primary-foreground shadow-[0_12px_34px_rgba(157,250,176,0.2)] transition-all hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] disabled:translate-y-0 disabled:opacity-40 disabled:shadow-none">
       {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
       {children}
-      <span className="whitespace-nowrap rounded-full bg-black/15 px-2.5 py-1 text-[11px]"><span className="hidden sm:inline">{model} · </span>{cost} credits</span>
+      <span className="whitespace-nowrap rounded-full bg-black/15 px-2.5 py-1 text-[11px]"><span className="hidden sm:inline">{model} · </span>{cost ? `${cost.toLocaleString()} credits` : 'Free rework'}</span>
     </button>
   )
 }
@@ -92,13 +98,6 @@ function Swatches({ colors }: { colors: string[] }) {
   )
 }
 
-function StatusIcon({ status, n }: { status: StageStatus; n: number }) {
-  if (status === 'approved') return <span className="grid h-7 w-7 place-items-center rounded-full bg-primary text-primary-foreground"><ShieldCheck className="h-3.5 w-3.5" /></span>
-  if (status === 'done') return <span className="grid h-7 w-7 place-items-center rounded-full bg-primary/20 text-primary ring-1 ring-primary/40"><Check className="h-3.5 w-3.5" /></span>
-  if (status === 'locked') return <span className="grid h-7 w-7 place-items-center rounded-full bg-white/[0.05] text-muted-foreground"><Lock className="h-3.5 w-3.5" /></span>
-  return <span className={`grid h-7 w-7 place-items-center rounded-full font-heading text-[12px] font-semibold ${status === 'ready' ? 'bg-white/[0.08] text-foreground' : 'bg-white/[0.04] text-muted-foreground/70'}`}>{n}</span>
-}
-
 /* ── the page ────────────────────────────────────────────────────── */
 
 export default function MotionPipeline() {
@@ -108,7 +107,36 @@ export default function MotionPipeline() {
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState('')
   const saveTimer = useRef<number | undefined>(undefined)
+  const scroller = useRef<HTMLDivElement>(null)
   const [params, setParams] = useSearchParams()
+  const [railOpen, setRailOpen] = useState(() => typeof window !== 'undefined' && window.innerWidth >= 1024)
+  const navigate = useNavigate()
+  const { user } = useAuth()
+  const [avatar, setAvatar] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!user) return
+    let active = true
+    void supabase.from('profiles').select('avatar_url').eq('id', user.id).single()
+      .then(({ data }) => { if (active && data?.avatar_url) setAvatar(data.avatar_url) }, () => undefined)
+    return () => { active = false }
+  }, [user])
+
+  // Count each successful AI run, the way the server prices the next one.
+  useEffect(() => {
+    const counted = (event: Event) => {
+      const detail = (event as CustomEvent<MotionRunDetail>).detail
+      if (!detail || !(detail.stage in STAGE_PRICES)) return
+      setP(current => {
+        if (!current || current.id !== detail.pipelineId) return current
+        const next = countRun(current, detail.stage as ChargedStage)
+        void savePipeline(next)
+        return next
+      })
+    }
+    window.addEventListener(MOTION_RUN_EVENT, counted)
+    return () => window.removeEventListener(MOTION_RUN_EVENT, counted)
+  }, [])
 
   useEffect(() => {
     document.title = 'Motion studio · Spyda'
@@ -155,98 +183,83 @@ export default function MotionPipeline() {
 
   const index = STAGES.findIndex(item => item.id === stage)
   const meta = STAGES[index]
-  const go = (step: number) => { const next = STAGES[index + step]; if (next) { setStage(next.id); setError(''); window.scrollTo({ top: 0, behavior: 'smooth' }) } }
+  const pick = (id: StageId) => { setStage(id); setError(''); scroller.current?.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const go = (step: number) => { const next = STAGES[index + step]; if (next) pick(next.id) }
+  const charged = meta.id in STAGE_PRICES ? meta.id as ChargedStage : null
   const stageProps = { p, update, run, busy, setError }
 
+  const spent = creditsSpent(p)
+  const railProps = { p, stage, list, onStage: (id: StageId) => { pick(id); if (window.innerWidth < 1024) setRailOpen(false) }, onOpen: open }
+
   return (
-    <div className="relative min-h-[100dvh] bg-[#050807] text-foreground">
-      <div aria-hidden="true" className="pointer-events-none fixed inset-0 overflow-hidden">
-        <div className="absolute -left-40 -top-40 h-[520px] w-[520px] rounded-full bg-[#0f7a59]/30 blur-[130px]" />
-        <div className="absolute -right-48 top-1/3 h-[480px] w-[480px] rounded-full bg-[#7c3aed]/15 blur-[140px]" />
+    <div className="relative isolate flex h-[100dvh] overflow-hidden bg-background font-sans text-foreground">
+      <AmbientField />
+
+      {railOpen ? <div className="fixed inset-0 z-[55] bg-black/70 backdrop-blur-sm lg:hidden" onClick={() => setRailOpen(false)} /> : null}
+
+      {/* The ten stages: a green pill rail like the workspace sidebar (a drawer on phones). */}
+      <div className={`fixed inset-y-0 left-0 z-[60] h-full shrink-0 overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] lg:relative lg:z-auto ${railOpen ? 'w-[284px] translate-x-0' : 'w-[284px] -translate-x-full lg:w-[76px] lg:translate-x-0'}`}>
+        <div className="h-full p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-[max(0.75rem,env(safe-area-inset-top))] lg:hidden">
+          <StepRail {...railProps} expanded spent={spent} onToggle={() => setRailOpen(false)} />
+        </div>
+        <div className="hidden h-full py-3 pl-3 pr-1 lg:block">
+          <StepRail {...railProps} expanded={railOpen} spent={spent} onToggle={() => setRailOpen(value => !value)} />
+        </div>
       </div>
 
-      <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-[#050807]/80 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-[1320px] items-center gap-3 px-4 py-3 sm:px-6">
-          <Link to="/workspace" aria-label="Back to workspace" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white/[0.05] text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" /></Link>
-          <div className="min-w-0 flex-1">
-            <p className="text-[10.5px] font-semibold uppercase tracking-[0.16em] text-primary">Motion studio</p>
-            <input value={p.name} onChange={event => update(current => ({ ...current, name: event.target.value.slice(0, 80) }))} aria-label="Project name"
-              className="w-full min-w-0 truncate bg-transparent font-heading text-[16px] font-semibold outline-none" />
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {/* The workspace's top bar. */}
+        <div className="glass glass-strong relative z-50 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-white/[0.06] px-2 sm:px-4 lg:mx-3 lg:ml-2 lg:mt-3 lg:h-[60px] lg:rounded-[26px] lg:border lg:border-white/[0.12] lg:bg-[linear-gradient(90deg,rgba(15,122,89,0.32)_0%,rgba(11,90,66,0.14)_22%,rgba(14,16,15,0.94)_55%,rgba(12,13,13,0.96)_100%)] lg:pl-2 lg:pr-3 lg:shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_18px_40px_rgba(0,0,0,0.4)]">
+          <span aria-hidden="true" className="pointer-events-none absolute inset-0 hidden opacity-50 lg:block [background-image:radial-gradient(1px_1px_at_6%_30%,rgba(255,255,255,0.7),transparent),radial-gradient(1px_1px_at_18%_70%,rgba(255,255,255,0.45),transparent),radial-gradient(1px_1px_at_31%_40%,rgba(255,255,255,0.3),transparent)]" />
+          <div className="relative flex min-w-0 flex-1 items-center gap-1 sm:gap-3">
+            <button type="button" onClick={() => setRailOpen(value => !value)} aria-label={railOpen ? 'Close stages' : 'Open stages'} title={railOpen ? 'Close stages' : 'Open stages'}
+              className="relative shrink-0 rounded-lg p-2 text-muted-foreground transition-colors hover:bg-white/[0.05] hover:text-foreground lg:grid lg:h-10 lg:w-10 lg:place-items-center lg:rounded-full lg:bg-white/[0.08] lg:p-0 lg:text-white/80 lg:ring-1 lg:ring-white/15 lg:hover:bg-white/[0.14] lg:hover:text-white">
+              {railOpen ? <PanelLeftClose className="h-[18px] w-[18px]" strokeWidth={1.5} /> : <PanelLeftOpen className="h-[18px] w-[18px]" strokeWidth={1.5} />}
+            </button>
+            <div className="flex min-w-0 flex-1 items-center gap-2 text-sm">
+              <Link to="/workspace" className="hidden shrink-0 text-muted-foreground hover:text-foreground md:inline">My Workspace</Link>
+              <span className="hidden text-muted-foreground/30 md:inline">/</span>
+              <span className="hidden shrink-0 text-muted-foreground sm:inline">Motion studio</span>
+              <span className="hidden text-muted-foreground/30 sm:inline">/</span>
+              <input value={p.name} onChange={event => update(current => ({ ...current, name: event.target.value.slice(0, 80) }))} aria-label="Project name"
+                className="min-w-0 flex-1 truncate rounded-md bg-transparent px-1 font-semibold text-foreground outline-none hover:bg-white/[0.04] focus:bg-white/[0.06]" />
+            </div>
           </div>
-          <select value={p.id} onChange={event => { const next = list.find(item => item.id === event.target.value); if (next) open(next) }} aria-label="Open a project"
-            className="hidden h-9 max-w-[180px] rounded-full border border-white/10 bg-white/[0.04] px-3 text-[12px] outline-none sm:block">
-            {list.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-          </select>
-          <button type="button" onClick={() => void create()} className="inline-flex h-9 items-center gap-1.5 rounded-full bg-white/[0.06] px-3 text-[12px] font-semibold hover:bg-white/[0.1]"><Plus className="h-3.5 w-3.5" /><span className="hidden sm:inline">New</span></button>
-          <button type="button" onClick={() => void remove()} aria-label="Delete project" className="grid h-9 w-9 place-items-center rounded-full text-muted-foreground hover:bg-white/[0.06] hover:text-red-300"><Trash2 className="h-4 w-4" /></button>
+          <div className="relative flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+            <button type="button" onClick={() => void create()} title="New motion project"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-surface-raised px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground sm:px-3">
+              <Plus className="h-3.5 w-3.5 text-primary" /><span className="hidden sm:inline">New project</span>
+            </button>
+            <button type="button" onClick={() => void remove()} aria-label="Delete project" title="Delete project" className="grid h-8 w-8 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-red-300"><Trash2 className="h-4 w-4" /></button>
+            <WalletNotificationCenter userId={user?.id} onOpenWallet={() => navigate('/workspace?view=wallet')} />
+            <button type="button" onClick={() => navigate('/workspace?view=settings')} aria-label="Settings"
+              className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-[#22c55e] to-[#16a34a] text-xs font-bold text-primary-foreground shadow-lg shadow-primary/20 ring-2 ring-transparent transition-all hover:ring-primary/50">
+              {avatar ? <img src={avatar} alt="Profile" className="h-full w-full object-cover" /> : 'S'}
+            </button>
+          </div>
         </div>
-        {/* Phones: the stages as a scrolling strip. */}
-        <nav className="flex gap-1.5 overflow-x-auto px-4 pb-3 lg:hidden" aria-label="Stages">
-          {STAGES.map(item => {
-            const status = stageStatus(p, item.id)
-            return (
-              <button key={item.id} type="button" onClick={() => { setStage(item.id); setError('') }} aria-current={item.id === stage ? 'step' : undefined}
-                ref={node => { if (node && item.id === stage) node.scrollIntoView({ block: 'nearest', inline: 'center' }) }}
-                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full py-1 pl-1 pr-3 text-[11.5px] font-semibold ${item.id === stage ? 'bg-white/[0.1] text-foreground ring-1 ring-primary/40' : 'text-muted-foreground'}`}>
-                <StatusIcon status={status} n={item.n} /> {item.tab}
-              </button>
-            )
-          })}
-        </nav>
-      </header>
 
-      <div className="relative mx-auto flex max-w-[1320px] gap-8 px-4 py-6 sm:px-6 lg:py-8">
-        <aside className="sticky top-[84px] hidden h-fit w-[290px] shrink-0 lg:block" aria-label="Stages">
-          <ol className="space-y-1">
-            {STAGES.map(item => {
-              const status = stageStatus(p, item.id)
-              return (
-                <li key={item.id}>
-                  {item.id === 'production' ? (
-                    <div className="my-2 flex items-center gap-2 px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-amber-200/80">
-                      <span className="h-px flex-1 bg-amber-200/20" /> Review gate <span className="h-px flex-1 bg-amber-200/20" />
-                    </div>
-                  ) : null}
-                  <button type="button" onClick={() => { setStage(item.id); setError('') }} aria-current={item.id === stage ? 'step' : undefined}
-                    className={`flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition-colors ${item.id === stage ? 'bg-white/[0.07] ring-1 ring-white/10' : 'hover:bg-white/[0.04]'}`}>
-                    <StatusIcon status={status} n={item.n} />
-                    <span className="min-w-0 flex-1">
-                      <span className={`block truncate text-[13px] font-semibold ${status === 'locked' || status === 'waiting' ? 'text-muted-foreground' : ''}`}>{item.title}</span>
-                      <span className="block truncate text-[11px] text-muted-foreground">{item.model}</span>
-                    </span>
-                  </button>
-                </li>
-              )
-            })}
-          </ol>
-          <div className="mt-5 grid grid-cols-2 gap-2 rounded-2xl border border-white/[0.07] bg-white/[0.02] p-3">
-            <label className="text-[11px] text-muted-foreground">Length
-              <select value={p.duration} onChange={event => update(current => ({ ...current, duration: Number(event.target.value) }))} className="mt-1 h-8 w-full rounded-lg border border-white/10 bg-black/40 px-2 text-[12px] text-foreground outline-none">
-                {DURATIONS.map(value => <option key={value} value={value}>{value} s</option>)}
-              </select>
-            </label>
-            <label className="text-[11px] text-muted-foreground">Main shape
-              <select value={p.format} onChange={event => update(current => ({ ...current, format: event.target.value as PipelineFormat }))} className="mt-1 h-8 w-full rounded-lg border border-white/10 bg-black/40 px-2 text-[12px] text-foreground outline-none">
-                {(Object.keys(PIPELINE_FORMATS) as PipelineFormat[]).map(key => <option key={key} value={key}>{PIPELINE_FORMATS[key].label}</option>)}
-              </select>
-            </label>
-          </div>
-        </aside>
-
+        <div ref={scroller} className="relative min-h-0 flex-1 overflow-y-auto">
+      <div className="relative mx-auto max-w-[1080px] px-4 py-6 sm:px-6 lg:py-8">
         <main className="min-w-0 flex-1">
           <div key={stage} className="motion-stage">
             <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-primary">Stage {meta.n} of 10 · {meta.model}</p>
             <h1 className="mt-1.5 font-heading text-[26px] font-semibold leading-tight sm:text-[32px]">{meta.title}</h1>
             <p className="mt-1 text-[13.5px] text-muted-foreground">{meta.short} · <span className="text-foreground/70">{meta.model}</span></p>
 
-            {/* Phones: length and shape live here (the side panel holds them on desktop). */}
-            <div className="mt-4 flex gap-2 lg:hidden">
-              <select value={p.duration} onChange={event => update(current => ({ ...current, duration: Number(event.target.value) }))} aria-label="Video length" className="h-9 min-w-0 flex-1 rounded-full border border-white/10 bg-black/40 px-3 text-[12.5px] outline-none">
-                {DURATIONS.map(value => <option key={value} value={value}>{value} seconds</option>)}
-              </select>
-              <select value={p.format} onChange={event => update(current => ({ ...current, format: event.target.value as PipelineFormat }))} aria-label="Main shape" className="h-9 min-w-0 flex-1 rounded-full border border-white/10 bg-black/40 px-3 text-[12.5px] outline-none">
-                {(Object.keys(PIPELINE_FORMATS) as PipelineFormat[]).map(key => <option key={key} value={key}>{PIPELINE_FORMATS[key].label} {PIPELINE_FORMATS[key].platforms.split(',')[0]}</option>)}
-              </select>
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <SpydaSelect ariaLabel="Video length" value={p.duration} onChange={value => update(current => ({ ...current, duration: value }))}
+                options={DURATIONS.map(value => ({ value, label: `${value} seconds` }))}
+                className="h-9 min-w-[130px] rounded-full border border-white/[0.09] bg-surface-raised px-3 text-[12.5px] font-medium hover:bg-white/[0.06]" />
+              <SpydaSelect ariaLabel="Main shape" value={p.format} onChange={value => update(current => ({ ...current, format: value }))} menuWidth={270}
+                options={(Object.keys(PIPELINE_FORMATS) as PipelineFormat[]).map(key => ({ value: key, label: `${PIPELINE_FORMATS[key].label} · ${PIPELINE_FORMATS[key].platforms}` }))}
+                className="h-9 min-w-[170px] rounded-full border border-white/[0.09] bg-surface-raised px-3 text-[12.5px] font-medium hover:bg-white/[0.06]" />
+              {charged ? (
+                <span className="ml-auto inline-flex h-9 items-center gap-1.5 rounded-full border border-primary/20 bg-primary/[0.07] px-3 text-[12px] font-semibold text-primary">
+                  <Coins className="h-3.5 w-3.5" />
+                  {stageCost(p, charged) ? `${STAGE_PRICES[charged].toLocaleString()} credits this stage` : `Free rework · ${freeReworksLeft(p, charged)} left`}
+                </span>
+              ) : null}
             </div>
 
             {error ? (
@@ -263,7 +276,7 @@ export default function MotionPipeline() {
               {stage === 'storyboard' && <StoryboardStage {...stageProps} />}
               {stage === 'spec' && <SpecStage {...stageProps} />}
               {stage === 'assets' && <AssetsStage {...stageProps} />}
-              {stage === 'production' && <ProductionStage {...stageProps} onGo={setStage} />}
+              {stage === 'production' && <ProductionStage {...stageProps} onGo={pick} />}
               {stage === 'qc' && <QcStage {...stageProps} />}
               {stage === 'delivery' && <DeliveryStage {...stageProps} />}
             </div>
@@ -274,6 +287,8 @@ export default function MotionPipeline() {
             </div>
           </div>
         </main>
+      </div>
+        </div>
       </div>
     </div>
   )
@@ -379,7 +394,7 @@ function DiscoveryStage(props: StageProps) {
   const understand = () => run('discovery', async () => {
     const brand = p.assets.filter(asset => asset.kind === 'brand').slice(0, 6)
     const images = await Promise.all(brand.map(async asset => ({ label: `Brand asset: ${asset.name}`, image: await assetData(asset) })))
-    const { result } = await runStage<Brief>({ stage: 'discovery', notes: p.discovery.notes, duration: p.duration, format: p.format, images })
+    const { result } = await runStage<Brief>({ pipelineId: p.id, stage: 'discovery', notes: p.discovery.notes, duration: p.duration, format: p.format, images })
     update(current => ({ ...current, discovery: { ...current.discovery, brief: result } }))
   })
   return (
@@ -389,7 +404,7 @@ function DiscoveryStage(props: StageProps) {
         <Dropzone onFiles={files => void addFiles(files, 'brand')} accept="image/*" label="Upload brand assets" hint="PNG, JPG, SVG or WebP · up to 6 are read" icon={<ImagePlus className="h-4 w-4" />} />
         <div className="mt-3"><AssetList p={p} update={update} kinds={['brand']} /></div>
         <div className="mt-4"><Area label="About the brand and this video" value={p.discovery.notes} onChange={notes => update(current => ({ ...current, discovery: { ...current.discovery, notes } }))} placeholder="e.g. Launch video for our new cold brew. For Gen-Z coffee lovers. Should feel energetic and premium." /></div>
-        <div className="mt-4"><RunButton onClick={understand} busy={busy === 'discovery'} cost={STAGE_CREDITS} model="GPT">{brief ? 'Read the brand again' : 'Understand my brand'}</RunButton></div>
+        <div className="mt-4"><RunButton onClick={understand} busy={busy === 'discovery'} cost={stageCost(p, 'discovery')} model="GPT">{brief ? 'Read the brand again' : 'Understand my brand'}</RunButton></div>
       </Panel>
       {brief ? (
         <Panel>
@@ -411,7 +426,7 @@ function DiscoveryStage(props: StageProps) {
 function DirectionStage({ p, update, run, busy }: StageProps) {
   const concepts = p.direction.concepts ?? []
   const develop = () => run('direction', async () => {
-    const { result } = await runStage<{ concepts: Concept[] }>({ stage: 'direction', notes: p.direction.notes, duration: p.duration, format: p.format, context: { brief: p.discovery.brief } })
+    const { result } = await runStage<{ concepts: Concept[] }>({ pipelineId: p.id, stage: 'direction', notes: p.direction.notes, duration: p.duration, format: p.format, context: { brief: p.discovery.brief } })
     update(current => invalidateFrom({ ...current, direction: { ...current.direction, concepts: result.concepts, chosen: undefined, approved: false } }, 'direction'))
   })
   const choose = (index: number) => update(current => invalidateFrom({ ...current, direction: { ...current.direction, chosen: index, approved: false } }, 'direction'))
@@ -420,7 +435,7 @@ function DirectionStage({ p, update, run, busy }: StageProps) {
     <>
       <Panel>
         <Area label="Direction notes (optional)" value={p.direction.notes} onChange={notes => update(current => ({ ...current, direction: { ...current.direction, notes } }))} placeholder="Anything to push towards or avoid: e.g. bold 3D type, no stock photos, inspired by Apple product films." />
-        <div className="mt-4"><RunButton onClick={develop} busy={busy === 'direction'} cost={STAGE_CREDITS} model="GPT">{concepts.length ? 'Develop new concepts' : 'Develop concepts'}</RunButton></div>
+        <div className="mt-4"><RunButton onClick={develop} busy={busy === 'direction'} cost={stageCost(p, 'direction')} model="GPT">{concepts.length ? 'Develop new concepts' : 'Develop concepts'}</RunButton></div>
       </Panel>
       {concepts.length ? (
         <div className="grid gap-3 xl:grid-cols-3">
@@ -535,7 +550,7 @@ function ResearchStage(props: StageProps) {
         images.push({ label: `Template "${pick.name}"`, image: await shrinkImage(blob, 768) })
       } catch { /* a template whose picture cannot load is described in text only */ }
     }
-    const { result } = await runStage<Research>({
+    const { result } = await runStage<Research>({ pipelineId: p.id,
       stage: 'research', notes: p.research.notes, duration: p.duration, format: p.format, images: images.slice(0, 18),
       context: { brief: p.discovery.brief, concept: chosenConcept(p), templates: p.research.templates.map(pick => `${pick.name}: ${pick.description}`).join('\n') },
     })
@@ -557,7 +572,7 @@ function ResearchStage(props: StageProps) {
           ))}
         </div>
         <div className="mt-4"><Area label="What to look for (optional)" value={p.research.notes} onChange={setNotes} placeholder="e.g. the kinetic type in the first video, the glass transitions in the second · type @templates to pick templates" /></div>
-        <div className="mt-4"><RunButton onClick={analyse} busy={busy === 'research'} cost={STAGE_CREDITS} model="Claude Opus 5.5">{analysis ? 'Analyse again' : 'Analyse references'}</RunButton></div>
+        <div className="mt-4"><RunButton onClick={analyse} busy={busy === 'research'} cost={stageCost(p, 'research')} model="Claude Opus 5.5">{analysis ? 'Analyse again' : 'Analyse references'}</RunButton></div>
       </Panel>
       {analysis ? (
         <Panel>
@@ -582,7 +597,7 @@ function ScriptStage({ p, update, run, busy }: StageProps) {
   const script = p.script.script
   const setScript = (patch: Partial<Script>) => update(current => ({ ...current, script: { ...current.script, script: { ...current.script.script!, ...patch } } }))
   const write = () => run('script', async () => {
-    const { result } = await runStage<Script>({ stage: 'script', notes: p.script.notes, duration: p.duration, format: p.format, context: { brief: p.discovery.brief, concept: chosenConcept(p), research: p.research.analysis } })
+    const { result } = await runStage<Script>({ pipelineId: p.id, stage: 'script', notes: p.script.notes, duration: p.duration, format: p.format, context: { brief: p.discovery.brief, concept: chosenConcept(p), research: p.research.analysis } })
     update(current => ({ ...current, script: { ...current.script, script: result } }))
   })
   if (!approvals(p).concept) return <Panel><p className="text-[13.5px] text-muted-foreground">Approve a concept in Creative direction first: the script is written for it.</p></Panel>
@@ -590,7 +605,7 @@ function ScriptStage({ p, update, run, busy }: StageProps) {
     <>
       <Panel>
         <Area label="Script notes (optional)" value={p.script.notes} onChange={notes => update(current => ({ ...current, script: { ...current.script, notes } }))} placeholder="e.g. Must say 'Now in stores', open with a question, end on the website." />
-        <div className="mt-4"><RunButton onClick={write} busy={busy === 'script'} cost={STAGE_CREDITS} model="Groq">{script ? 'Rewrite the script' : 'Write the script'}</RunButton></div>
+        <div className="mt-4"><RunButton onClick={write} busy={busy === 'script'} cost={stageCost(p, 'script')} model="Groq">{script ? 'Rewrite the script' : 'Write the script'}</RunButton></div>
       </Panel>
       {script ? (
         <Panel>
@@ -621,7 +636,7 @@ function StoryboardStage({ p, update, run, busy }: StageProps) {
   const times = sceneTimes(scenes, p.duration)
   const edit = (change: (list: Scene[]) => Scene[]) => update(current => invalidateFrom({ ...current, storyboard: { ...current.storyboard, scenes: change(current.storyboard.scenes), approved: false } }, 'storyboard'))
   const suggest = (revise: boolean) => run('storyboard', async () => {
-    const { result } = await runStage<{ note: string; scenes: Scene[] }>({
+    const { result } = await runStage<{ note: string; scenes: Scene[] }>({ pipelineId: p.id,
       stage: 'storyboard', notes: revise ? p.storyboard.message : '', duration: p.duration, format: p.format,
       context: { brief: p.discovery.brief, concept: chosenConcept(p), research: p.research.analysis, script: p.script.script, ...(revise && scenes.length ? { current: scenes } : {}) },
     })
@@ -633,7 +648,7 @@ function StoryboardStage({ p, update, run, busy }: StageProps) {
       <Panel>
         <p className="mb-4 text-[13.5px] leading-relaxed text-muted-foreground">Define what each scene looks like and what happens in it. Let Claude Opus 5.5 suggest a storyboard, edit any scene, add your own, or describe a change in a message.</p>
         <div className="flex flex-wrap gap-2">
-          <RunButton onClick={() => suggest(false)} busy={busy === 'storyboard' && !p.storyboard.message} cost={STAGE_CREDITS} model="Claude Opus 5.5">{scenes.length ? 'Suggest a new storyboard' : 'Suggest a storyboard'}</RunButton>
+          <RunButton onClick={() => suggest(false)} busy={busy === 'storyboard' && !p.storyboard.message} cost={stageCost(p, 'storyboard')} model="Claude Opus 5.5">{scenes.length ? 'Suggest a new storyboard' : 'Suggest a storyboard'}</RunButton>
           <button type="button" onClick={() => edit(list => [...list, { title: `Scene ${list.length + 1}`, visual: '', action: '', onScreenText: '', seconds: 3 }])}
             className="inline-flex h-11 items-center gap-1.5 rounded-full border border-white/15 px-4 text-[13px] font-semibold hover:border-primary/50"><Plus className="h-4 w-4" /> Write a scene myself</button>
         </div>
@@ -658,7 +673,7 @@ function StoryboardStage({ p, update, run, busy }: StageProps) {
         <>
           <Panel>
             <Area label="Ask Claude to change the storyboard" value={p.storyboard.message} onChange={message => update(current => ({ ...current, storyboard: { ...current.storyboard, message } }))} placeholder="e.g. Merge scenes 2 and 3, and end on a close-up of the logo." />
-            <div className="mt-3"><RunButton onClick={() => suggest(true)} busy={busy === 'storyboard' && Boolean(p.storyboard.message)} disabled={!p.storyboard.message.trim()} cost={STAGE_CREDITS} model="Claude Opus 5.5">Revise with this message</RunButton></div>
+            <div className="mt-3"><RunButton onClick={() => suggest(true)} busy={busy === 'storyboard' && Boolean(p.storyboard.message)} disabled={!p.storyboard.message.trim()} cost={stageCost(p, 'storyboard')} model="Claude Opus 5.5">Revise with this message</RunButton></div>
           </Panel>
           <ApproveBar label="Storyboard" approved={p.storyboard.approved} disabled={!scenes.length}
             onApprove={() => update(current => ({ ...current, storyboard: { ...current.storyboard, approved: true } }))}
@@ -681,7 +696,7 @@ function SpecStage({ p, update, run, busy }: StageProps) {
   const spec = p.spec.spec
   const write = () => run('spec', async () => {
     const times = sceneTimes(p.storyboard.scenes, p.duration)
-    const { result } = await runStage<Spec>({
+    const { result } = await runStage<Spec>({ pipelineId: p.id,
       stage: 'spec', notes: p.spec.notes, duration: p.duration, format: p.format,
       context: {
         concept: chosenConcept(p), research: p.research.analysis, script: p.script.script,
@@ -696,7 +711,7 @@ function SpecStage({ p, update, run, busy }: StageProps) {
     <>
       <Panel>
         <Area label="Motion notes (optional)" value={p.spec.notes} onChange={notes => update(current => ({ ...current, spec: { ...current.spec, notes } }))} placeholder="e.g. Snappy, cuts on the beat, one slow push-in at the end." />
-        <div className="mt-4"><RunButton onClick={write} busy={busy === 'spec'} cost={STAGE_CREDITS} model="Claude Opus 5.5">{spec ? 'Rewrite the spec' : 'Write the motion spec'}</RunButton></div>
+        <div className="mt-4"><RunButton onClick={write} busy={busy === 'spec'} cost={stageCost(p, 'spec')} model="Claude Opus 5.5">{spec ? 'Rewrite the spec' : 'Write the motion spec'}</RunButton></div>
       </Panel>
       {spec ? (
         <>
@@ -821,6 +836,7 @@ async function produceVersion(p: Pipeline, fixes?: string) {
   ].join('\n')
   const times = sceneTimes(p.storyboard.scenes, p.duration)
   return produce({
+    pipelineId: p.id,
     approvals: approvals(p),
     context: {
       brief: p.discovery.brief, concept: chosenConcept(p), research: p.research.analysis, script: p.script.script,
@@ -866,7 +882,7 @@ function ProductionStage({ p, update, run, busy, onGo }: StageProps & { onGo: (s
         <Panel>
           <Area label="Production notes (optional)" value={p.production.notes} onChange={notes => update(current => ({ ...current, production: { ...current.production, notes } }))} placeholder="Anything for the animator: e.g. keep the logo on screen for the last 2 seconds." />
           <p className="mt-3 text-[12px] text-muted-foreground">Claude Opus 5.5 builds every scene from the approved plan with your {productionImages(p).length} images{p.assets.some(asset => asset.kind === 'font') ? ' and fonts' : ''}, and lines up the sound cues. This takes a few minutes.</p>
-          <div className="mt-4"><RunButton onClick={build} busy={busy === 'production'} cost={PRODUCTION_CREDITS} model="Claude Opus 5.5">{p.production.code ? 'Rebuild from the plan' : 'Produce the animation'}</RunButton></div>
+          <div className="mt-4"><RunButton onClick={build} busy={busy === 'production'} cost={stageCost(p, 'production')} model="Claude Opus 5.5">{p.production.code ? 'Rebuild from the plan' : 'Produce the animation'}</RunButton></div>
           {busy === 'production' ? <p className="mt-3 flex items-center gap-2 text-[12.5px] text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Claude is animating your scenes…</p> : null}
         </Panel>
       ) : null}
@@ -906,7 +922,7 @@ function QcStage({ p, update, run, busy }: StageProps) {
     rendered = rendered.filter(shot => shot.image)
     setShots(rendered)
     if (!rendered.length) throw new Error(`The animation could not be rendered: ${playerError || 'no frames came back.'} Refine it below or rebuild in Animation production.`)
-    const { result } = await runStage<Qc>({
+    const { result } = await runStage<Qc>({ pipelineId: p.id,
       stage: 'qc', duration: p.duration, format: p.format,
       images: rendered.map(shot => ({ label: `Scene "${shot.scene}" at ${shot.t.toFixed(1)}s`, image: shot.image })),
       context: { storyboard: p.storyboard.scenes, spec: p.spec.spec, concept: chosenConcept(p), ...(playerError ? { errors: playerError } : {}) },
@@ -931,7 +947,7 @@ function QcStage({ p, update, run, busy }: StageProps) {
         <PipelinePlayer config={config} scenes={specScenes(p)} onError={message => update(current => ({ ...current, production: { ...current.production, error: message } }))} />
         <p className="mt-3 text-[12px] text-muted-foreground">Pick a scene to loop it on its own. Inspection renders frames from every scene and Claude Opus 5.5 reviews them.</p>
         <div className="mt-4 flex flex-wrap gap-2">
-          <RunButton onClick={inspect} busy={busy === 'qc'} cost={STAGE_CREDITS} model="Claude Opus 5.5">{qc ? 'Inspect again' : 'Render previews and inspect'}</RunButton>
+          <RunButton onClick={inspect} busy={busy === 'qc'} cost={stageCost(p, 'qc')} model="Claude Opus 5.5">{qc ? 'Inspect again' : 'Render previews and inspect'}</RunButton>
         </div>
       </Panel>
       {shots.length ? (
@@ -972,7 +988,7 @@ function QcStage({ p, update, run, busy }: StageProps) {
       {fixes ? (
         <Panel>
           <p className="text-[13px] text-muted-foreground">Claude rebuilds the animation with the checked fixes and keeps everything else.</p>
-          <div className="mt-3"><RunButton onClick={refine} busy={busy === 'refine'} cost={PRODUCTION_CREDITS} model="Claude Opus 5.5"><Wrench className="h-4 w-4" /> Refine with these fixes</RunButton></div>
+          <div className="mt-3"><RunButton onClick={refine} busy={busy === 'refine'} cost={stageCost(p, 'production')} model="Claude Opus 5.5"><Wrench className="h-4 w-4" /> Refine with these fixes</RunButton></div>
         </Panel>
       ) : null}
     </>

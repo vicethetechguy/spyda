@@ -267,7 +267,7 @@ function Composer({
           </button>
         ) : motionMention ? (
           <p className="mx-1 mb-1 flex items-center gap-2 rounded-2xl bg-primary/[0.07] px-3 py-2 text-[12px] text-primary">
-            <Clapperboard className="h-3.5 w-3.5 shrink-0" /> Send to open Motion studio: your message and pictures start the 10-stage pipeline.
+            <Clapperboard className="h-3.5 w-3.5 shrink-0" /> Send to open Motion studio: your message and pictures start the 10-stage pipeline (2,000 credits for the whole video, charged stage by stage).
           </p>
         ) : null}
         <div className="mt-1 flex items-center gap-2">

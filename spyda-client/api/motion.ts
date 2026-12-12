@@ -1,4 +1,4 @@
-import { billingSummary, requireUser, sendError, withGenerationCharge } from './_billing.js';
+import { billingSummary, readPipelineId, requireUser, sendError, withGenerationCharge, withMotionStageCharge } from './_billing.js';
 import { MOTION_MODEL, generateMotion, readMotionInput } from './_motion.js';
 import { produceAnimation, readProductionInput, readStageInput, runStage } from './_motion-pipeline.js';
 
@@ -20,15 +20,19 @@ export const config = {
  *
  * The production pipeline (src/pages/MotionPipeline.tsx) uses two more actions:
  *
- * POST { action: 'stage', stage, notes, duration, format, images, context }
+ * POST { action: 'stage', pipelineId, stage, notes, duration, format, images, context }
  *   -> { ok, result, model, billing }
  *   One planning stage (discovery, direction, research, script, storyboard,
- *   spec or qc), on the model chosen for it. Charged at 'motion-plan'.
+ *   spec or qc), on the model chosen for it.
  *
- * POST { action: 'produce', approvals, context, assets, manifest, fonts, duration, previousCode?, fixes? }
+ * A whole motion design costs 2,000 credits, split by stage (MOTION_STAGE_PRICES
+ * in _billing.ts): each stage is paid on its first run in a project and the
+ * next two runs (reworks, refines) are free.
+ *
+ * POST { action: 'produce', pipelineId, approvals, context, assets, manifest, fonts, duration, previousCode?, fixes? }
  *   -> { ok, title, code, model, billing }
  *   Stage 8. Refused (409) until the concept, storyboard and motion spec are
- *   approved. Charged at 'motion', like a single motion design.
+ *   approved, here and in the database.
  */
 export default async function handler(req: any, res: any) {
   if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'Method not allowed' });
@@ -41,13 +45,13 @@ export default async function handler(req: any, res: any) {
     const action = String(req.body?.action || '');
     if (action === 'stage') {
       const input = readStageInput(req.body);
-      const { result, charge } = await withGenerationCharge(user.id, 'motion-plan', false, () => runStage(input));
-      return res.status(200).json({ ok: true, result: result.result, model: result.model, billing: billingSummary(charge) });
+      const { result, charge } = await withMotionStageCharge(user.id, readPipelineId(req.body), input.stage, () => runStage(input));
+      return res.status(200).json({ ok: true, result: result.result, model: result.model, billing: { ...billingSummary(charge), freeReworks: charge.freeReworks } });
     }
     if (action === 'produce') {
       const input = readProductionInput(req.body);
-      const { result, charge } = await withGenerationCharge(user.id, 'motion', false, () => produceAnimation(input), motion => Boolean(motion.code));
-      return res.status(200).json({ ok: true, ...result, model: MOTION_MODEL, billing: billingSummary(charge) });
+      const { result, charge } = await withMotionStageCharge(user.id, readPipelineId(req.body), 'production', () => produceAnimation(input), motion => Boolean(motion.code));
+      return res.status(200).json({ ok: true, ...result, model: MOTION_MODEL, billing: { ...billingSummary(charge), freeReworks: charge.freeReworks } });
     }
 
     const input = readMotionInput(req.body);
