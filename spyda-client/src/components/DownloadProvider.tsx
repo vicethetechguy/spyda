@@ -1,4 +1,4 @@
-import { unlock } from '../lib/watermark'
+import { unlock, watermarkImage, watermarkVideo } from '../lib/watermark'
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Check, Coins, Download, Gauge, Loader2, X } from './ui/icons'
@@ -13,7 +13,8 @@ import { IMAGE_FORMATS, canWriteWebp, convertImage, formatOfName, withExtension,
  * (100 credits, +50 with the compressor) and the balance; the file is built
  * (and compressed, when the switch is on), then charged, and only saved once
  * the charge succeeds — so nothing is debited for a download that never
- * finished, and nothing is saved without paying.
+ * finished, and nothing is saved without paying. Pictures and videos can
+ * also be saved free, with the Spyda watermark baked in.
  */
 
 export const DOWNLOAD_PRICE = 100
@@ -44,7 +45,7 @@ const savedFormat = (): ImageFormat | null => {
 type Phase =
   | { step: 'confirm' }
   | { step: 'working'; label: string; progress: number }
-  | { step: 'done'; before: number; after: number; compressed: boolean; charged: number; balance: number | null; name: string }
+  | { step: 'done'; before: number; after: number; compressed: boolean; charged: number; balance: number | null; name: string; free?: boolean }
   | { step: 'error'; message: string }
 
 type Pending = { request: DownloadRequest; resolve: (ok: boolean) => void }
@@ -153,6 +154,36 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
   const price = DOWNLOAD_PRICE + (useCompressor ? COMPRESS_PRICE : 0)
   const short = balance != null && balance < price
 
+  // Pictures and videos can be saved without credits, watermarked.
+  const canGoFree = request?.kind === 'image' || request?.kind === 'video'
+
+  const startFree = async () => {
+    if (!request) return
+    try {
+      setPhase({ step: 'working', label: request.kind === 'video' ? 'Rendering your video…' : 'Preparing your file…', progress: 0 })
+      const report = (progress: number, label?: string) => setPhase(current => (current.step === 'working' ? { step: 'working', label: label ?? current.label, progress: progress * 0.4 } : current))
+      let blob = await request.produce(report)
+      let name = fileName
+      if (isImage) {
+        setPhase({ step: 'working', label: 'Adding the Spyda watermark…', progress: 0.5 })
+        blob = await watermarkImage(blob)
+        setPhase({ step: 'working', label: `Saving as ${format.toUpperCase()}…`, progress: 0.8 })
+        blob = await convertImage(blob, format, 0.95, rounded)
+      } else {
+        setPhase({ step: 'working', label: 'Adding the Spyda watermark — this plays through once…', progress: 0.4 })
+        blob = await watermarkVideo(blob, progress => setPhase({ step: 'working', label: 'Adding the Spyda watermark — this plays through once…', progress: 0.4 + progress * 0.58 }))
+        const ext = blob.type.includes('mp4') ? 'mp4' : 'webm'
+        name = /\.[a-z0-9]+$/i.test(name) ? name.replace(/\.[a-z0-9]+$/i, `.${ext}`) : `${name}.${ext}`
+      }
+      saveBlob(blob, name)
+      setPhase({ step: 'done', before: blob.size, after: blob.size, compressed: false, charged: 0, balance: null, name, free: true })
+      pending?.resolve(true)
+      closeTimer.current = window.setTimeout(() => setPending(null), 3200)
+    } catch (error) {
+      setPhase({ step: 'error', message: error instanceof Error ? error.message : 'The download did not finish.' })
+    }
+  }
+
   const start = async () => {
     if (!request) return
     try {
@@ -257,6 +288,14 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
                     <Download className="h-4 w-4" /> Download · {price} credits
                   </button>
                 )}
+                {canGoFree ? (
+                  <>
+                    <button type="button" onClick={() => { void startFree() }} className="mt-2 inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-white/[0.12] text-[13px] font-semibold transition-colors hover:bg-white/[0.06] active:scale-[0.98]">
+                      <img src="/assets/spyda-logo.png" alt="" className="h-4 w-4 object-contain" /> Download free · with watermark
+                    </button>
+                    <p className="mt-1.5 text-center text-[10px] leading-4 text-muted-foreground">No credits used. The Spyda logo is added across the {request.kind === 'video' ? 'video' : 'picture'}{request.kind === 'video' ? ', which plays through once while it is made' : ''}.</p>
+                  </>
+                ) : null}
               </>
             ) : phase.step === 'working' ? (
               <div className="mt-5">
@@ -274,7 +313,7 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
                 ) : useCompressor ? (
                   <p className="rounded-xl bg-white/[0.03] p-3 text-[11px] text-muted-foreground">This file was already as small as it can be without losing quality, so it was kept as it is and the compressor was not charged.</p>
                 ) : null}
-                <p className="flex items-center gap-2 text-[12px]"><Check className="h-4 w-4 text-primary" /> {phase.charged ? `${phase.charged} credits used` : 'Saved (preview: no credits charged)'}{phase.balance != null ? ` · ${phase.balance.toLocaleString()} left` : ''}</p>
+                <p className="flex items-center gap-2 text-[12px]"><Check className="h-4 w-4 text-primary" /> {phase.free ? 'Saved with the Spyda watermark · no credits used' : phase.charged ? `${phase.charged} credits used` : 'Saved (preview: no credits charged)'}{phase.balance != null ? ` · ${phase.balance.toLocaleString()} left` : ''}</p>
               </div>
             ) : (
               <div className="mt-4 space-y-3">

@@ -114,12 +114,16 @@ export function paintWatermark(ctx: CanvasRenderingContext2D, width: number, hei
   ctx.font = `700 ${Math.round(unit * 0.5)}px "Space Grotesk", system-ui, sans-serif`
   ctx.textBaseline = 'middle'
   ctx.fillStyle = 'rgba(255,255,255,0.9)'
+  // A thin dark outline keeps the white text readable on light designs.
+  ctx.strokeStyle = 'rgba(0,0,0,0.35)'
+  ctx.lineWidth = Math.max(1, unit * 0.04)
   let row = 0
   for (let y = -reach; y <= reach; y += gapY, row++) {
     for (let x = -reach + (row % 2 ? gapX / 2 : 0); x <= reach; x += gapX) {
       ctx.globalAlpha = 0.34
       ctx.drawImage(mark, x, y - unit / 2, logoW, unit)
       ctx.globalAlpha = 0.3
+      ctx.strokeText('SPYDA', x + logoW + unit * 0.22, y)
       ctx.fillText('SPYDA', x + logoW + unit * 0.22, y)
     }
   }
@@ -135,6 +139,98 @@ export function paintWatermark(ctx: CanvasRenderingContext2D, width: number, hei
   ctx.textAlign = 'center'
   ctx.textBaseline = 'top'
   ctx.fillStyle = '#ffffff'
+  ctx.strokeStyle = 'rgba(0,0,0,0.4)'
+  ctx.lineWidth = Math.max(1, big * 0.012)
+  ctx.strokeText('PREVIEW · SPYDA', width / 2, (height + big) / 2 + big * 0.06)
   ctx.fillText('PREVIEW · SPYDA', width / 2, (height + big) / 2 + big * 0.06)
   ctx.restore()
+}
+
+/** A free download: the picture with the watermark baked in, as a PNG (the card converts it to the picked format). */
+export async function watermarkImage(blob: Blob): Promise<Blob> {
+  const [picture, { bitmap }] = await Promise.all([createImageBitmap(blob), watermarkLogo()])
+  const canvas = document.createElement('canvas')
+  canvas.width = picture.width
+  canvas.height = picture.height
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('This browser cannot add the watermark.')
+  ctx.drawImage(picture, 0, 0)
+  picture.close()
+  paintWatermark(ctx, canvas.width, canvas.height, bitmap)
+  return new Promise((resolve, reject) => canvas.toBlob(out => (out ? resolve(out) : reject(new Error('The watermarked picture could not be made.'))), 'image/png'))
+}
+
+const RECORD_TYPES = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm']
+
+/**
+ * A free download of a video: it is played through once (silently, in real
+ * time) with every frame watermarked and re-recorded, sound included.
+ */
+export async function watermarkVideo(blob: Blob, report: (progress: number) => void): Promise<Blob> {
+  const type = typeof MediaRecorder !== 'undefined' ? RECORD_TYPES.find(t => MediaRecorder.isTypeSupported(t)) : undefined
+  if (!type) throw new Error('This browser cannot add the watermark to a video.')
+  const { bitmap } = await watermarkLogo()
+  const url = URL.createObjectURL(blob)
+  const video = document.createElement('video')
+  video.src = url
+  video.playsInline = true
+  video.preload = 'auto'
+  let audio: AudioContext | null = null
+  try {
+    await new Promise<void>((resolve, reject) => {
+      video.onloadedmetadata = () => resolve()
+      video.onerror = () => reject(new Error('This video could not be opened.'))
+    })
+    const scale = Math.min(1, 1920 / Math.max(video.videoWidth, video.videoHeight, 1))
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.max(2, Math.round(video.videoWidth * scale / 2) * 2)
+    canvas.height = Math.max(2, Math.round(video.videoHeight * scale / 2) * 2)
+    const ctx = canvas.getContext('2d')
+    if (!ctx) throw new Error('This browser cannot add the watermark.')
+    const stream = canvas.captureStream(30)
+    // The sound goes to the recording only, so nothing plays out loud.
+    try {
+      audio = new AudioContext()
+      const destination = audio.createMediaStreamDestination()
+      audio.createMediaElementSource(video).connect(destination)
+      destination.stream.getAudioTracks().forEach(track => stream.addTrack(track))
+      await audio.resume()
+    } catch { video.muted = true }
+    const draw = () => {
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
+      paintWatermark(ctx, canvas.width, canvas.height, bitmap)
+    }
+    const recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8_000_000 })
+    const chunks: Blob[] = []
+    recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data) }
+    const stopped = new Promise<void>(resolve => { recorder.onstop = () => resolve() })
+    const duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0
+    let running = true
+    const paint = () => {
+      if (!running) return
+      draw()
+      if (duration) report(Math.min(0.99, video.currentTime / duration))
+      if ('requestVideoFrameCallback' in video) video.requestVideoFrameCallback(paint)
+      else requestAnimationFrame(paint)
+    }
+    video.currentTime = 0
+    draw()
+    recorder.start(500)
+    await video.play()
+    paint()
+    await new Promise<void>((resolve, reject) => {
+      video.onended = () => resolve()
+      video.onerror = () => reject(new Error('The video stopped while the watermark was added.'))
+    })
+    running = false
+    draw()
+    recorder.stop()
+    await stopped
+    report(1)
+    return new Blob(chunks, { type: type.split(';')[0] })
+  } finally {
+    video.pause()
+    URL.revokeObjectURL(url)
+    void audio?.close().catch(() => undefined)
+  }
 }

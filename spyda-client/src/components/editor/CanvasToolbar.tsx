@@ -172,9 +172,11 @@ function ToolRail({ onSelectTool, onAdd, onPen, penActive, onAssist, assistActiv
       role="toolbar"
       aria-label="Canvas tools"
       aria-orientation="vertical"
-      className="tool-rail relative flex h-full w-full flex-col overflow-hidden rounded-[22px] border border-white/[0.12] bg-[linear-gradient(180deg,#0f7a59_0%,#0b5a42_32%,#08291f_70%,#050c0a_100%)] py-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_18px_40px_rgba(0,0,0,0.45)]"
+      className="tool-rail relative flex h-full w-full flex-col overflow-hidden rounded-[22px] border border-transparent bg-[linear-gradient(180deg,#0f7a59_0%,#0b5a42_32%,#08291f_70%,#050c0a_100%)] py-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_18px_40px_rgba(0,0,0,0.45)]"
     >
       {/* Soft stars in the glass, as in the reference. */}
+      {/* The rim fades out toward the foot, so the bottom has no bright edge the top does not. */}
+      <span aria-hidden="true" className="pointer-events-none absolute -inset-px rounded-[22px] border border-white/[0.12] [mask-image:linear-gradient(180deg,#000_0%,#000_45%,transparent_92%)]" />
       <span aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-60 [background-image:radial-gradient(1px_1px_at_20%_12%,rgba(255,255,255,0.7),transparent),radial-gradient(1px_1px_at_70%_30%,rgba(255,255,255,0.5),transparent),radial-gradient(1px_1px_at_40%_55%,rgba(255,255,255,0.35),transparent)]" />
       <div className={`relative mb-3 flex items-center ${expanded ? 'justify-between pl-3 pr-2' : 'justify-center'}`}>
         <button type="button" onClick={onHome} title="Canvas mode home" aria-label="Canvas mode home" className="grid h-8 w-8 shrink-0 place-items-center transition-opacity hover:opacity-80">
