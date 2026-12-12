@@ -1,4 +1,6 @@
-import { components, groupSubjects } from './subject-components'
+import { outlineFit, refineBoundary, separateMatte } from './layer-masks'
+import { gradientPaper, type Paper } from './ink-paper'
+import { components } from './subject-components'
 import type { DesignDocument, DesignObject, PercentBox } from '../core/design-document'
 import { BUNDLED_FAMILIES, preloadFonts } from './fonts'
 import { makeLayer } from './editor-objects'
@@ -15,8 +17,8 @@ import { outlineBoxes, type SamCandidates, type SamOutline } from './sam'
  *    font, size and spacing are worked out too, and the layer becomes live
  *    text the moment the person edits it.
  *  - Logos and marks become their own cut-outs.
- *  - The main subject (people, products) becomes one cut-out from the
- *    full-frame matte.
+ *  - Subjects get individual outlines, with a shared foreground matte
+ *    for soft edges and a fallback for touching objects.
  *  - The background is the picture with all of that removed and the gaps
  *    filled from the surrounding pixels, so moving a layer leaves no hole.
  *
@@ -170,7 +172,7 @@ type Ink = {
   bands: Rect[]
   pixels: number
   /** The backdrop colour the ink was separated from. */
-  paper: Rgb
+  paper: Paper
   /** Separate pieces of ink kept (roughly one per letter). */
   pieces: number
   /** Every distinct ink colour (two-colour headlines have two). */
@@ -182,7 +184,7 @@ type Ink = {
  * them, so their paper is sampled from a thin ring just outside the box.
  * Loose boxes (from the analyser) take the colour their inside mostly is.
  */
-function findInk(image: ImageData, box: Rect, claimed: Uint8Array, expand: { x: number; y: number }, tight = false, grow = tight): Ink | null {
+export function findInk(image: ImageData, box: Rect, claimed: Uint8Array, expand: { x: number; y: number }, tight = false, grow = tight): Ink | null {
   const { width, height, data } = image
   const region = clampRect({ x: box.x - box.w * expand.x, y: box.y - box.h * expand.y, w: box.w * (1 + 2 * expand.x), h: box.h * (1 + 2 * expand.y) }, width, height)
   const inner = clampRect(box, width, height)
@@ -221,11 +223,13 @@ function findInk(image: ImageData, box: Rect, claimed: Uint8Array, expand: { x: 
     if (count > bestCount) { bestCount = count; paper = [bucket.r / bucket.count, bucket.g / bucket.count, bucket.b / bucket.count] }
   }
 
+  const paperAt = tight && grow ? gradientPaper(image, sample, inner, paper) : () => paper
   const distance = new Float32Array(rw * rh)
   for (let y = 0; y < rh; y += 1) {
     for (let x = 0; x < rw; x += 1) {
       const at = ((region.y + y) * width + region.x + x) * 4
-      distance[y * rw + x] = Math.hypot(data[at] - paper[0], data[at + 1] - paper[1], data[at + 2] - paper[2])
+      const bg = paperAt(region.x + x, region.y + y)
+      distance[y * rw + x] = Math.hypot(data[at] - bg[0], data[at + 1] - bg[1], data[at + 2] - bg[2])
     }
   }
   const threshold = inkThreshold(distance)
@@ -405,9 +409,13 @@ function findInk(image: ImageData, box: Rect, claimed: Uint8Array, expand: { x: 
   const mask = new Uint8Array(width * height)
   let pixels = 0, x0 = width, y0 = height, x1 = 0, y1 = 0
   const ink: number[][] = [[], [], []]
-  const strengths: number[] = []
-  for (let i = 0; i < local.length; i += 1) if ((keep[labels[i]] || rescued[i]) && strengths.length < 40000) strengths.push(distance[i])
-  const strong = strengths.length ? [...strengths].sort((a, b) => a - b)[Math.floor(strengths.length * 0.6)] : threshold
+  // Choose solid pixels relative to each connected glyph. A single
+  // contrast cutoff for the whole line can erase a darker word completely.
+  const peak = new Float32Array(stats.length + 1)
+  for (let i = 0; i < local.length; i++) {
+    const id = labels[i]
+    if (keep[id] || rescued[i]) peak[id] = Math.max(peak[id], distance[i])
+  }
   const rows = new Int32Array(rh)
   const solidInk: Rgb[] = []
   for (let i = 0; i < local.length; i += 1) {
@@ -422,7 +430,7 @@ function findInk(image: ImageData, box: Rect, claimed: Uint8Array, expand: { x: 
     if (gy < y0) y0 = gy
     if (gy > y1) y1 = gy
     // The ink's colour from its solid core, not its anti-aliased edge.
-    if (distance[i] >= strong && ink[0].length < 20000) {
+    if (distance[i] >= peak[labels[i]] * 0.78 && ink[0].length < 20000) {
       solidInk.push([data[(gy * width + gx) * 4], data[(gy * width + gx) * 4 + 1], data[(gy * width + gx) * 4 + 2]])
       const at = (gy * width + gx) * 4
       ink[0].push(data[at]); ink[1].push(data[at + 1]); ink[2].push(data[at + 2])
@@ -463,7 +471,7 @@ function findInk(image: ImageData, box: Rect, claimed: Uint8Array, expand: { x: 
     colour: ink[0].length ? [median(ink[0]), median(ink[1]), median(ink[2])] : [255, 255, 255],
     bands,
     pixels,
-    paper,
+    paper: paperAt,
     pieces: stats.filter((stat, index) => keep[index + 1] === 1 && stat.area >= 4).length + rescuedPieces,
     colours: inkColours(solidInk, paper),
   }
@@ -548,7 +556,7 @@ function fitFace(text: string, face: Face, ink: Rect, mask: Uint8Array, maskWidt
  * neighbourhood implies. Flat and gradient backdrops (most flyers) come back
  * seamless.
  */
-function inpaint(image: ImageData, hole: Uint8Array) {
+export function inpaint(image: ImageData, hole: Uint8Array) {
   const levels: { w: number; h: number; c: Float32Array; a: Float32Array }[] = []
   let w = image.width, h = image.height
   const c0 = new Float32Array(w * h * 3), a0 = new Float32Array(w * h)
@@ -598,9 +606,24 @@ function inpaint(image: ImageData, hole: Uint8Array) {
           const value = (s(x0, y0) * (1 - fx) + s(x1, y0) * fx) * (1 - fy) + (s(x0, y1) * (1 - fx) + s(x1, y1) * fx) * fy
           fine.c[i * 3 + ch] = fine.c[i * 3 + ch] + (1 - alpha) * value
         }
-        fine.a[i] = 1
       }
     }
+    // Relax only missing pixels at each scale. This removes coarse-grid
+    // blocks in large gaps while keeping gradients pinned to the boundary.
+    for (let pass = 0; pass < 4; pass++) {
+      const d = pass % 2 ? -1 : 1
+      for (let i = d > 0 ? 0 : fine.a.length - 1; i >= 0 && i < fine.a.length; i += d) {
+        if (fine.a[i] === 1) continue
+        const left = i % fine.w ? i - 1 : i
+        const right = (i + 1) % fine.w ? i + 1 : i
+        const up = i >= fine.w ? i - fine.w : i
+        const down = i + fine.w < fine.a.length ? i + fine.w : i
+        for (let c = 0; c < 3; c++) {
+          fine.c[3*i+c] = (fine.c[3*left+c] + fine.c[3*right+c] + fine.c[3*up+c] + fine.c[3*down+c]) / 4
+        }
+      }
+    }
+    fine.a.fill(1)
   }
   const out = new ImageData(image.width, image.height)
   const top = levels[0]
@@ -848,7 +871,7 @@ function unmix(r: number, g: number, b: number, paper: Rgb, colours: Rgb[]) {
     const length = Math.max(1, dx * dx + dy * dy + dz * dz)
     const t = Math.max(0, Math.min(1, ((r - paper[0]) * dx + (g - paper[1]) * dy + (b - paper[2]) * dz) / length))
     const off = Math.hypot(r - (paper[0] + t * dx), g - (paper[1] + t * dy), b - (paper[2] + t * dz))
-    if (off < residual) { residual = off; alpha = t; colour = c }
+    if (off < residual - 0.01 || (Math.abs(off - residual) <= 0.01 && t > alpha)) { residual = off; alpha = t; colour = c }
   }
   return { alpha, colour }
 }
@@ -924,20 +947,20 @@ function fillEnclosed(mask: Uint8Array, box: Rect, width: number) {
 }
 
 /** Pixels (working size) inside `mask` where ink covers at least `minimum` of the paper. */
-function coverage(image: ImageData, mask: Uint8Array, crop: Rect, paper: Rgb, colours: Rgb[], minimum: number) {
+export function coverage(image: ImageData, mask: Uint8Array, crop: Rect, paper: Paper, colours: Rgb[], minimum: number) {
   const out = new Uint8Array(mask.length)
   for (let y = crop.y; y < crop.y + crop.h; y += 1) {
     for (let x = crop.x; x < crop.x + crop.w; x += 1) {
       const i = y * image.width + x
       if (!mask[i]) continue
       const at = i * 4
-      if (unmix(image.data[at], image.data[at + 1], image.data[at + 2], paper, colours).alpha >= minimum) out[i] = 1
+      if (unmix(image.data[at], image.data[at + 1], image.data[at + 2], paper(x, y), colours).alpha >= minimum) out[i] = 1
     }
   }
   return out
 }
 
-function matteCrop(full: HTMLCanvasElement, crop: Rect, workWidth: number, mask: Uint8Array, maskWidth: number, paper: Rgb, ink: Rgb[] | null) {
+function matteCrop(full: HTMLCanvasElement, crop: Rect, workWidth: number, mask: Uint8Array, maskWidth: number, paperAt: Paper, ink: Rgb[] | null) {
   const k = full.width / workWidth
   const target = { x: Math.floor(crop.x * k), y: Math.floor(crop.y * k), w: Math.max(1, Math.ceil(crop.w * k)), h: Math.max(1, Math.ceil(crop.h * k)) }
   const canvas = canvasOf(target.w, target.h)
@@ -953,6 +976,7 @@ function matteCrop(full: HTMLCanvasElement, crop: Rect, workWidth: number, mask:
       if (!mask[my * maskWidth + mx]) { data[at + 3] = 0; continue }
       if (!ink) continue
       const r = data[at], g = data[at + 1], b = data[at + 2]
+      const paper = paperAt(mx, my)
       const { alpha } = unmix(r, g, b, paper, ink)
       if (alpha < 0.03) { data[at + 3] = 0; continue }
       data[at] = paper[0] + (r - paper[0]) / alpha
@@ -1004,7 +1028,9 @@ export async function runMagicLayers(options: MagicLayersOptions): Promise<Magic
     ocr = await startOcr(fraction => progress('Reading the text', 0.06 + fraction * 0.24))
     lines = await readTextLines(work, ocr)
   } catch (error) {
-    warnings.push(`The text could not be read (${error instanceof Error ? error.message : 'OCR failed'}), so it stays part of the picture.`)
+    warnings.push('Automatic reading failed. Check any text recovered from the design analysis.')
+    await ocr?.terminate().catch(() => undefined)
+    ocr = null
   }
   const textLayers: DesignObject[] = []
   try {
@@ -1013,6 +1039,7 @@ export async function runMagicLayers(options: MagicLayersOptions): Promise<Magic
   /** Lifts one piece of ink as a pixel-exact text layer that knows its words and closest font. */
   const lift = async (ink: Ink, text: string, confidence: number, evidence: string) => {
     const halo = dilate(ink.mask, W, H, 3)
+    for (let i = 0; i < halo.length; i++) if (claimed[i]) halo[i] = 0
     const pad = Math.ceil(Math.max(3, ink.box.h * 0.08))
     const crop = clampRect({ x: ink.box.x - pad, y: ink.box.y - pad, w: ink.box.w + pad * 2, h: ink.box.h + pad * 2 }, W, H)
     const lifted = matteCrop(full, crop, W, halo, W, ink.paper, ink.colours)
@@ -1070,7 +1097,16 @@ export async function runMagicLayers(options: MagicLayersOptions): Promise<Magic
   const accepted: { text: string; rect: Rect }[] = []
   for (const [index, line] of lines.sort((a, b) => a.rect.y - b.rect.y || a.rect.x - b.rect.x).entries()) {
     progress('Lifting the text', 0.3 + 0.1 * (index / Math.max(1, lines.length)))
-    const ink = findInk(image, line.rect, claimed, { x: Math.min(2, (line.rect.h * 6) / Math.max(1, line.rect.w)), y: 0.22 }, true)
+    // Stop baseline growth in the gap before another independently read label.
+    const r = line.rect
+    let margin = Math.min(2 * r.w, r.h * 6)
+    for (const other of lines) {
+      const b = other.rect
+      if (other === line || Math.min(b.y + b.h, r.y + r.h) - Math.max(b.y, r.y) < Math.min(b.h, r.h) / 2) continue
+      const gap = Math.max(b.x - r.x - r.w, r.x - b.x - b.w)
+      if (gap >= 0) margin = Math.min(margin, Math.max(2, gap / 2))
+    }
+    const ink = findInk(image, r, claimed, { x: margin / r.w, y: 0.22 }, true)
     if (!ink) continue
     // The ink must be the line OCR read, not a neighbour or a panel.
     const ox = Math.max(0, Math.min(ink.box.x + ink.box.w, line.rect.x + line.rect.w) - Math.max(ink.box.x, line.rect.x))
@@ -1097,7 +1133,7 @@ export async function runMagicLayers(options: MagicLayersOptions): Promise<Magic
       .filter(line => !nearby.some(({ text: done }) => similarity(done, letters(line)) >= 0.72 || (letters(line).length > 3 && done.includes(letters(line)))))
     if (!remaining.length) continue
     const ink = findInk(image, rect, searched, { x: 0.3, y: 0.45 }, false, true)
-    if (!ink || !ocr) continue
+    if (!ink) continue
     const glyphs = letters(remaining.join('')).length
     const fill = ink.pixels / Math.max(1, ink.box.w * ink.box.h)
     // Heavy, tightly set type merges letters into few pieces, so the count only has
@@ -1109,7 +1145,16 @@ export async function runMagicLayers(options: MagicLayersOptions): Promise<Magic
       && ink.box.w * ink.box.h <= rect.w * rect.h * 3 && ink.box.h <= rect.h * 2
     if (!plausible) continue
     // The deciding test: read on its own, the ink has to say those words.
-    const read = await readInk(ocr, ink, W)
+    const read = ocr ? await readInk(ocr, ink, W).catch(() => null) : null
+    if (read === null) {
+      // Without a second reading, only trust a well aligned run of
+      // distinct glyphs. Leave ambiguous artwork intact.
+      if (glyphs >= 3 && ink.pieces >= glyphs * 0.6 && ink.pieces <= glyphs * 1.6
+          && ink.bands.length === remaining.length && outlineFit(ink.box, rect, 0) >= 0.28) {
+        await lift(ink, remaining.join('\n'), 55, 'unverified-analyser-text')
+      }
+      continue
+    }
     const expected = letters(remaining.join(''))
     const said = letters(read)
     const agreement = Math.max(similarity(said, expected), said.length >= 4 && expected.includes(said) ? said.length / expected.length : 0)
@@ -1155,10 +1200,37 @@ export async function runMagicLayers(options: MagicLayersOptions): Promise<Magic
       .map(([px, py]) => ({ ...room, px, py }))
   })
   const flatMarkPrompts = markPrompts.flat()
-  const photoPrompts = photoCandidates.map(entry => grow(entry.rect, 0.05))
+  // A single centre point can land on a face, a gap or a caption. Probe
+  // another part along the long axis and rank all plausible outlines.
+  const photoAims = photoCandidates.map(({ rect }) => {
+    const room = grow(rect, 0.16)
+    const horizontal = rect.w > rect.h
+    return (Math.min(rect.w, rect.h) >= 60 ? [0.5, 0.3, 0.7] : [0.5]).map(t => ({
+      ...room, px: rect.x + rect.w * (horizontal ? t : 0.5), py: rect.y + rect.h * (horizontal ? 0.5 : t),
+    }))
+  })
+  const photoPrompts = photoAims.flat()
+  const textOnly = claimed.slice()
+  const modelInput = canvasOf(W, H)
+  const textHole = dilate(textOnly, W, H, 1)
+  const plain = textLayers.length ? inpaint(image, textHole) : image
+  modelInput.getContext('2d')!.putImageData(plain, 0, 0)
+  const clean = canvasOf(full.width, full.height)
+  const cleanContext = clean.getContext('2d')!
+  cleanContext.drawImage(full, 0, 0)
+  cleanContext.imageSmoothingQuality = 'high'
+  function restore(context: CanvasRenderingContext2D, filled: ImageData, hole: Uint8Array) {
+    const patch = canvasOf(W, H)
+    const ctx = patch.getContext('2d')!
+    ctx.putImageData(filled, 0, 0)
+    ctx.globalCompositeOperation = 'destination-in'
+    ctx.drawImage(maskCanvas(hole, W, H, 0.8), 0, 0)
+    context.drawImage(patch, 0, 0, full.width, full.height)
+  }
+  if (textLayers.length) restore(cleanContext, plain, textHole)
   let outlines: Array<SamCandidates | null> | null = null
   try {
-    outlines = await outlineBoxes(work, W, H, [...flatMarkPrompts, ...photoPrompts])
+    outlines = await outlineBoxes(modelInput, W, H, [...flatMarkPrompts, ...photoPrompts])
   } catch (error) {
     warnings.push(`Precise outlining was unavailable here (${error instanceof Error ? error.message : 'model failed'}), so cut-outs use the simpler method.`)
   }
@@ -1171,19 +1243,24 @@ export async function runMagicLayers(options: MagicLayersOptions): Promise<Magic
       at += aims.length
     }
   }
-  const photoOutlines = outlines ? outlines.slice(flatMarkPrompts.length) : []
+  let photoOffset = flatMarkPrompts.length
+  const photoOutlines = photoAims.map(aims => {
+    const candidates = outlines?.slice(photoOffset, photoOffset + aims.length).flatMap(list => list ?? []) ?? []
+    photoOffset += aims.length
+    return candidates
+  })
 
-  /**
-   * The largest of SAM's candidates for a prompt that passes `check` (the whole
-   * badge before its letter, and never the backdrop, which fails the checks).
-   */
-  const bestCandidate = <T,>(candidates: SamCandidates | null | undefined, check: (outline: SamOutline) => T | null) => {
+  type Accepted = { mask: Uint8Array; box: Rect; area: number }
+  const bestCandidate = (candidates: SamCandidates | null | undefined, rect: Rect, check: (outline: SamOutline) => Accepted | null) => {
+    let best: { outline: SamOutline; accepted: Accepted; fit: number } | null = null
     for (const candidate of candidates ?? []) {
       if (candidate.share > 0.85) continue
       const accepted = check(candidate)
-      if (accepted) return { outline: candidate, accepted }
+      if (!accepted) continue
+      const fit = outlineFit(accepted.box, rect, candidate.score)
+      if (!best || fit > best.fit) best = { outline: candidate, accepted, fit }
     }
-    return null
+    return best
   }
 
   /** A mark is compact: thin arcs and lines (an orbit, a divider) are not icons. */
@@ -1192,10 +1269,11 @@ export async function runMagicLayers(options: MagicLayersOptions): Promise<Magic
   /** A SAM outline as a binary mask (minus what is already taken) and its box, or null when it is not a believable shape for `rect`. */
   const acceptOutline = (outline: SamOutline | null | undefined, rect: Rect, minScore: number, maxGrowth: number, prompt: Rect, maxSidesTouched: number) => {
     if (!outline || outline.score < minScore) return null
+    const alpha = outline.alpha
     const mask = new Uint8Array(W * H)
     let area = 0, x0 = W, y0 = H, x1 = 0, y1 = 0
     for (let i = 0; i < mask.length; i += 1) {
-      if (outline.alpha[i] < 128 || claimed[i]) continue
+      if (alpha[i] < 128 || (claimed[i] && !textOnly[i])) continue
       mask[i] = 1; area += 1
       const x = i % W, y = (i - x) / W
       if (x < x0) x0 = x
@@ -1239,9 +1317,9 @@ export async function runMagicLayers(options: MagicLayersOptions): Promise<Magic
       return size >= 0.12 && size <= 3 ? accepted : null
     }
     const options = aims
-      .map((aim, k) => bestCandidate(markOutlines[index]?.[k], judge(aim)))
+      .map((aim, k) => bestCandidate(markOutlines[index]?.[k], rect, judge(aim)))
       .filter((option): option is NonNullable<typeof option> => Boolean(option))
-      .sort((a, b) => (b.outline.score - a.outline.score) || (b.accepted.area - a.accepted.area))
+      .sort((a, b) => b.fit - a.fit)
     const outline = options[0]?.outline ?? null
     const sam = options[0]?.accepted ?? null
     let hole: Uint8Array
@@ -1249,10 +1327,9 @@ export async function runMagicLayers(options: MagicLayersOptions): Promise<Magic
     let alphaCanvas: HTMLCanvasElement | null = null
     let evidence = 'mark-cutout'
     if (sam && outline) {
-      // SAM's soft outline, minus anything already lifted (text sitting on a badge).
-      const alpha = new Uint8ClampedArray(W * H)
-      for (let i = 0; i < alpha.length; i += 1) alpha[i] = claimed[i] ? 0 : outline.alpha[i]
-      alphaCanvas = maskCanvas(alpha, W, H)
+      const alpha = outline.alpha
+      for (let i = 0; i < alpha.length; i++) if (claimed[i] && !textOnly[i]) alpha[i] = 0
+      alphaCanvas = maskCanvas(refineBoundary(plain, alpha), W, H)
       hole = dilate(sam.mask, W, H, 1)
       crop = clampRect({ x: sam.box.x - 2, y: sam.box.y - 2, w: sam.box.w + 4, h: sam.box.h + 4 }, W, H)
       evidence = 'sam-outline'
@@ -1263,49 +1340,39 @@ export async function runMagicLayers(options: MagicLayersOptions): Promise<Magic
       // A real mark is compact and of a size near what the analyser described.
       const sizeRatio = (ink.box.w * ink.box.h) / Math.max(1, rect.w * rect.h)
       if (fill < 0.12 || sizeRatio < 0.12 || sizeRatio > 3) continue
-      hole = dilate(markShape(ink.mask, ink.box, W), W, H, 1)
+      const shape = markShape(ink.mask, ink.box, W)
+      hole = dilate(shape, W, H, 1)
       let fresh = 0, total = 0
       for (let i = 0; i < hole.length; i++) {
         if (!hole[i]) continue
         total++
-        if (claimed[i]) hole[i] = 0
+        if (claimed[i] && !textOnly[i]) { hole[i] = 0; shape[i] = 0 }
         else fresh++
       }
       if (!fresh || fresh < total / 2) continue
+      alphaCanvas = maskCanvas(refineBoundary(plain, Uint8ClampedArray.from(shape, v => v * 255)), W, H)
       crop = clampRect({ x: ink.box.x - 2, y: ink.box.y - 2, w: ink.box.w + 4, h: ink.box.h + 4 }, W, H)
     }
-    const id = alphaCanvas
-      ? await cutout(full, alphaCanvas, crop, W, saveAsset)
-      : await saveAsset(await encodeCanvas(matteCrop(full, crop, W, hole, W, [0, 0, 0], null), true))
+    const id = await cutout(clean, alphaCanvas, crop, W, saveAsset)
     for (let i = 0; i < hole.length; i += 1) if (hole[i]) claimed[i] = 1
     const layer = makeLayer(doc, 'image', { assetRef: `asset:${id}`, name: object.name || 'Logo', bounds: toDocPercent(crop), zIndex: 0 })
     layer.kind = object.kind
     layer.source = { provider: 'magic-layers', confidence: sam ? Math.round(outline!.score * 100) / 100 : 0.8, evidence: [evidence] }
-    layer.legacy.refineSource = await refineSource(full, crop)
+    layer.legacy.refineSource = await refineSource(clean, crop)
     markLayers.push(layer)
   }
 
   /* Stage 1: the picture without its text and marks. Each small gap is filled from
      its own surroundings (the jacket behind a word, the panel behind a logo), and
      everything after this works from that clean picture. */
-  progress('Taking out the text', 0.54)
-  const textHole = dilate(claimed, W, H, 1)
-  const cleanWork = inpaint(image, textHole)
-  for (let i = 0; i < textHole.length; i += 1) {
-    if (textHole[i]) continue
-    cleanWork.data[i * 4] = image.data[i * 4]; cleanWork.data[i * 4 + 1] = image.data[i * 4 + 1]; cleanWork.data[i * 4 + 2] = image.data[i * 4 + 2]
-  }
-  const clean = canvasOf(full.width, full.height)
-  {
-    const textPatch = canvasOf(W, H)
-    const patchContext = textPatch.getContext('2d')!
-    patchContext.putImageData(cleanWork, 0, 0)
-    patchContext.globalCompositeOperation = 'destination-in'
-    patchContext.drawImage(maskCanvas(textHole, W, H, 0.8), 0, 0)
-    const cleanContext = clean.getContext('2d')!
-    cleanContext.drawImage(full, 0, 0)
-    cleanContext.imageSmoothingQuality = 'high'
-    cleanContext.drawImage(textPatch, 0, 0, full.width, full.height)
+  progress('Restoring the areas behind logos', 0.54)
+  let cleanWork = plain
+  if (markLayers.length) {
+    const marks = new Uint8Array(claimed.length)
+    for (let i = 0; i < marks.length; i++) if (claimed[i] && !textOnly[i]) marks[i] = 1
+    const markHole = dilate(marks, W, H, 1)
+    cleanWork = inpaint(plain, markHole)
+    restore(cleanContext, cleanWork, markHole)
   }
 
   /* Subjects: every photo the analyser saw becomes its own cut-out. SAM gives
@@ -1316,19 +1383,25 @@ export async function runMagicLayers(options: MagicLayersOptions): Promise<Magic
   let subjectHole: Uint8Array | null = null
   let matteData: Uint8ClampedArray | null = null
   try {
-    const matte = await segmentFlyer(work.toDataURL('image/png'))
+    // Segment the restored picture. Text on a shirt should expose the
+    // shirt when moved, without a letter-shaped hole in its alpha.
+    modelInput.getContext('2d')!.putImageData(cleanWork, 0, 0)
+    const matte = await segmentFlyer(modelInput.toDataURL('image/png'))
     const matteContext = canvasOf(W, H).getContext('2d', { willReadFrequently: true })!
     matteContext.drawImage(matte.canvas, 0, 0, W, H)
     matteData = matteContext.getImageData(0, 0, W, H).data
   } catch (error) {
-    if (!outlines) warnings.push(`The subject could not be cut out: ${error instanceof Error ? error.message : 'segmentation failed'}.`)
+    if (!photoOutlines.some(list => list.length)) warnings.push(`The subject could not be cut out: ${error instanceof Error ? error.message : 'segmentation failed'}.`)
   }
 
   const taken = new Uint8Array(W * H)
   const addSubject = async (alpha: Uint8ClampedArray, name: string, evidence: string, confidence: number, minArea: number) => {
-    let area = 0, x0 = W, y0 = H, x1 = 0, y1 = 0
+    alpha = refineBoundary(cleanWork, alpha)
+    let area = 0, solid = 0, x0 = W, y0 = H, x1 = 0, y1 = 0
     for (let i = 0; i < alpha.length; i += 1) {
+      if (taken[i]) alpha[i] = 0
       if (alpha[i] <= 24) continue
+      if (alpha[i] >= 180) solid++
       area += 1
       const x = i % W, y = (i - x) / W
       if (x < x0) x0 = x
@@ -1336,11 +1409,14 @@ export async function runMagicLayers(options: MagicLayersOptions): Promise<Magic
       if (y < y0) y0 = y
       if (y > y1) y1 = y
     }
-    if (area < minArea || area > W * H * 0.8) return false
+    if (solid < minArea * 0.5 || area < minArea || area > W * H * 0.8) return false
     const crop = clampRect({ x: x0 - 2, y: y0 - 2, w: x1 - x0 + 5, h: y1 - y0 + 5 }, W, H)
-    // An opaque core with only the core filled behind it: nothing shows through before anything moves.
+    // Preserve fine edges in the cut-out and remove their ghost from the backdrop.
     const core = new Uint8Array(W * H)
-    for (let i = 0; i < core.length; i += 1) { if (alpha[i]) taken[i] = 1; if (alpha[i] > 160) { core[i] = 1; alpha[i] = 255 } }
+    for (let i = 0; i < core.length; i++) {
+      if (alpha[i] > 24) taken[i] = 1
+      if (alpha[i] > 60) core[i] = 1
+    }
     const id = await cutout(clean, maskCanvas(alpha, W, H), crop, W, saveAsset)
     const layer = makeLayer(doc, 'image', { assetRef: `asset:${id}`, name, bounds: toDocPercent(crop), zIndex: 0 })
     layer.source = { provider: 'magic-layers', confidence, evidence: [evidence] }
@@ -1355,22 +1431,24 @@ export async function runMagicLayers(options: MagicLayersOptions): Promise<Magic
   // Give a smaller nested subject first claim on shared pixels.
   const resolved = new Set<string>()
   const minSubjectArea = (rect: Rect) => Math.max(16, Math.min(W * H * 0.015, rect.w * rect.h * 0.08))
-  const photoOrder = photoCandidates.map((entry, index) => ({ ...entry, outline: photoOutlines[index], prompt: photoPrompts[index] }))
+  const photoOrder = photoCandidates.map((entry, index) => ({ ...entry, outline: photoOutlines[index], prompt: photoAims[index][0] }))
     .sort((a, b) => a.rect.w * a.rect.h - b.rect.w * b.rect.h)
   for (const { object, rect, outline, prompt } of photoOrder) {
     // A subject may be cut by the picture's own edges, but not by all four sides of its box.
-    const chosen = bestCandidate(outline, candidate => acceptOutline(candidate, rect, 0.7, 0.25, prompt, 2))
+    const chosen = bestCandidate(outline, rect, candidate => acceptOutline(candidate, rect, 0.7, 0.25, prompt, 2))
     if (!chosen) continue
     const sam = chosen.accepted
     const shape = chosen.outline
+    const edges = shape.alpha
     const reach = dilate(sam.mask, W, H, Math.max(3, Math.round(Math.max(W, H) * 0.004)))
     const alpha = new Uint8ClampedArray(W * H)
     for (let i = 0; i < alpha.length; i += 1) {
-      if (!reach[i] || claimed[i] || taken[i]) continue
-      const edge = shape.alpha[i]
+      if (!reach[i] || taken[i]) continue
+      const edge = edges[i]
       const soft = matteData ? matteData[i * 4 + 3] : 0
-      // Inside the outline it is solid; at its edge the matte's softness decides.
-      alpha[i] = edge >= 230 ? 255 : Math.max(edge, Math.min(soft, 255))
+      // A strong matte outside SAM may be an adjacent person. Only
+      // borrow the translucent fringe, or repair a removed overlay.
+      alpha[i] = edge >= 230 ? 255 : soft < 230 || claimed[i] ? Math.max(edge, soft) : edge
     }
     const label = (object.name && object.name.length < 40 ? object.name : object.content.description?.split(/[,.]/)[0]?.slice(0, 36)) || 'Subject'
     if (await addSubject(alpha, label, 'sam-subject', Math.round(shape.score * 100) / 100, minSubjectArea(rect))) resolved.add(object.id)
@@ -1378,22 +1456,21 @@ export async function runMagicLayers(options: MagicLayersOptions): Promise<Magic
 
   const pending = photoCandidates.filter(({ object }) => !resolved.has(object.id))
   if (matteData && (pending.length || !photoCandidates.length)) {
-    const regions = pending.map(({ rect }) => grow(rect, 0.1))
-    const solid = new Uint8Array(W * H)
+    const regions = pending.map(({ rect }) => grow(rect, 0.16))
+    const matte = new Uint8ClampedArray(W * H)
     const scan = regions.length ? regions : [{ x: 0, y: 0, w: W, h: H }]
     for (const r of scan) for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) {
       const i = y * W + x
-      if (!claimed[i] && !taken[i] && matteData[i * 4 + 3] > 24) solid[i] = 1
+      if (!taken[i]) matte[i] = matteData[i * 4 + 3]
     }
-    const { labels, stats } = components(solid, W, H)
-    const groups = groupSubjects(stats, regions, W * H)
-    for (const { ids, bounds, owner } of groups) {
-      const candidate = pending[owner]
+    const { owner, count } = separateMatte(cleanWork, matte, pending.map(entry => entry.rect))
+    const areas = new Uint32Array(count + 1)
+    for (const id of owner) areas[id]++
+    for (let index = 0; index < count; index++) {
+      const candidate = pending[index]
+      if (!areas[index + 1]) continue
       const alpha = new Uint8ClampedArray(W * H)
-      for (let y = bounds.y; y < bounds.y + bounds.h; y++) for (let x = bounds.x; x < bounds.x + bounds.w; x++) {
-        const i = y * W + x
-        if (ids.has(labels[i])) alpha[i] = matteData[i * 4 + 3]
-      }
+      for (let i = 0; i < alpha.length; i++) if (owner[i] === index + 1) alpha[i] = matte[i]
       const name = candidate?.object.name || `Subject ${subjectLayers.length + 1}`
       if (await addSubject(alpha, name, 'subject-matte', 0.8, candidate ? minSubjectArea(candidate.rect) : Math.max(16, W * H * 0.003)) && candidate) resolved.add(candidate.object.id)
     }
@@ -1402,6 +1479,10 @@ export async function runMagicLayers(options: MagicLayersOptions): Promise<Magic
   if (missed.length) warnings.push(`Could not isolate ${missed.map(({ object }) => object.name || 'an image').join(', ')} into separate layers.`)
   else if (!subjectLayers.length && matteData) warnings.push('No clear subject was found, so the picture stayed in the background.')
 
+  if (!subjectLayers.length && !markLayers.length && !textLayers.length) {
+    throw new Error('Magic Layers could not isolate any elements. Your original is unchanged. ' + warnings.join(' '))
+  }
+
   /* Background */
   progress('Filling in the background', 0.84)
   const backdrop = canvasOf(full.width, full.height)
@@ -1409,14 +1490,8 @@ export async function runMagicLayers(options: MagicLayersOptions): Promise<Magic
   backdropContext.drawImage(clean, 0, 0)
   if (subjectHole) {
     const hole = dilate(subjectHole, W, H, 1)
-    const filled = inpaint(cleanWork, hole)
-    const patch = canvasOf(W, H)
-    const patchContext = patch.getContext('2d')!
-    patchContext.putImageData(filled, 0, 0)
-    patchContext.globalCompositeOperation = 'destination-in'
-    patchContext.drawImage(maskCanvas(hole, W, H, 0.8), 0, 0)
     backdropContext.imageSmoothingQuality = 'high'
-    backdropContext.drawImage(patch, 0, 0, full.width, full.height)
+    restore(backdropContext, inpaint(cleanWork, hole), hole)
   }
   const backgroundId = await saveAsset(await encodeCanvas(backdrop, false))
 

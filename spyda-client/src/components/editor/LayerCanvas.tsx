@@ -13,6 +13,7 @@ import { KEEP_ON_ARTBOARD } from '../../core/constraint-engine'
 import { curvePath, longShadowSteps } from '../../lib/text-effects'
 import { coverCrop, maskOutline, traceOutline } from '../../lib/photo-masks'
 import { paintAura } from '../../lib/color-glow'
+import { canvasWheel } from '../../lib/canvas-navigation'
 
 /** Phones and tablets: a finger, not a mouse, moves the handles. */
 const TOUCH_SCREEN = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches === true
@@ -61,6 +62,7 @@ export type LayerCanvasProps = {
   className?: string
   /** Filled with the Konva stage, for exporting the design as an image. */
   stageRef?: React.MutableRefObject<Konva.Stage | null>
+  viewportRef?: React.RefObject<HTMLDivElement | null>
   /** Double-click on a layer: the editor focuses its text, like Figma. */
   onEditText?: (objectId: string) => void
   /** Pen tool: while active, clicks add points instead of selecting layers. */
@@ -70,7 +72,7 @@ export type LayerCanvasProps = {
   onPenPoint?: (point: [number, number]) => void
   /** View zoom: 1 fits the artboard to the viewport; above 1 the viewport scrolls. */
   zoom?: number
-  /** Ctrl/Cmd + wheel or a pinch asks for a new zoom. */
+  /** Alt/Ctrl/Cmd + wheel or a pinch asks for a new zoom. */
   onZoomChange?: (zoom: number) => void
   /** Reports display pixels per document pixel, for the "@ 90%" readouts. */
   onDisplayScale?: (scale: number) => void
@@ -304,6 +306,7 @@ export default function LayerCanvas({
   missingFonts,
   className,
   stageRef,
+  viewportRef,
   onEditText,
   penActive = false,
   penPoints = [],
@@ -324,7 +327,8 @@ export default function LayerCanvas({
   onTextAlign,
   onContextMenu,
 }: LayerCanvasProps) {
-  const containerRef = useRef<HTMLDivElement | null>(null)
+  const localViewport = useRef<HTMLDivElement | null>(null)
+  const containerRef = viewportRef ?? localViewport
   const transformerRef = useRef<Konva.Transformer | null>(null)
   const nodeRefs = useRef(new Map<string, Konva.Group>())
   const motionRefs = useRef(new Map<string, Konva.Group>())
@@ -386,30 +390,34 @@ export default function LayerCanvas({
     if (display.width) onDisplayScale?.(display.scale)
   }, [display.scale, display.width, onDisplayScale])
 
-  // Zooming keeps the point at the middle of the view where it was, instead of jumping to a corner.
-  const centre = useRef({ x: 0.5, y: 0.5 })
-  const rememberCentre = useCallback(() => {
-    const element = containerRef.current
-    if (!element || !element.scrollWidth || !element.scrollHeight) return
-    centre.current = {
-      x: (element.scrollLeft + element.clientWidth / 2) / element.scrollWidth,
-      y: (element.scrollTop + element.clientHeight / 2) / element.scrollHeight,
-    }
-  }, [])
-  useLayoutEffect(() => {
-    const element = containerRef.current
-    if (!element) return
-    element.scrollLeft = centre.current.x * element.scrollWidth - element.clientWidth / 2
-    element.scrollTop = centre.current.y * element.scrollHeight - element.clientHeight / 2
-  }, [display.width, display.height])
-
-
-  // While the artboard fits the view it stays still in the middle: nothing scrolls it,
-  // and the other pages beside it come into view as you zoom out.
   const fits = display.width + FRAME_PADDING * 2 <= viewport.width + 1 && display.height + FRAME_PADDING * 2 + (artboardLabel ? LABEL_HEIGHT : 0) <= viewport.height + 1
 
-  // Opening a page, or Fit, puts this artboard in the middle of the view.
+  // Measure relative to the active artboard, independent of padding and neighbouring pages.
   const artboardRef = useRef<HTMLDivElement | null>(null)
+  const wheelAnchor = useRef<{ x: number; y: number; clientX: number; clientY: number } | null>(null)
+  const centre = useRef({ x: 0.5, y: 0.5 })
+  const rememberCentre = useCallback(() => {
+    const element = containerRef.current, box = artboardRef.current?.getBoundingClientRect()
+    if (!element || !box?.width || !box.height) return
+    const view = element.getBoundingClientRect()
+    centre.current = {
+      x: (view.left + element.clientWidth / 2 - box.left) / box.width,
+      y: (view.top + element.clientHeight / 2 - box.top) / box.height,
+    }
+  }, [containerRef])
+  useLayoutEffect(() => {
+    const element = containerRef.current, box = artboardRef.current?.getBoundingClientRect()
+    if (!element || !box) return
+    const view = element.getBoundingClientRect()
+    const anchor = fits ? null : wheelAnchor.current
+    wheelAnchor.current = null
+    const point = fits ? { x: 0.5, y: 0.5 } : anchor ?? centre.current
+    element.scrollLeft += box.left + point.x * box.width - (anchor?.clientX ?? view.left + element.clientWidth / 2)
+    element.scrollTop += box.top + point.y * box.height - (anchor?.clientY ?? view.top + element.clientHeight / 2)
+    rememberCentre()
+  }, [display.width, display.height, zoom, fits, rememberCentre, containerRef])
+
+  // Opening a page, or Fit, puts this artboard in the middle of the view.
   useLayoutEffect(() => {
     const element = containerRef.current, board = artboardRef.current
     if (!element || !board) return
@@ -418,7 +426,7 @@ export default function LayerCanvas({
     element.scrollTop += box.top + box.height / 2 - (view.top + element.clientHeight / 2)
     rememberCentre()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [recenterKey, document.id, Boolean(display.width), otherArtboards?.before.length, fits && display.width, fits && display.height])
+  }, [recenterKey, document.id, Boolean(display.width), otherArtboards?.before.length])
 
   // The middle mouse button moves a zoomed-in view; a plain drag always moves layers.
   const [panning, setPanning] = useState(false)
@@ -482,24 +490,38 @@ export default function LayerCanvas({
     window.addEventListener('pointercancel', end)
   }, [display.scale, document.canvas.height, document.canvas.width, onArtboardResize])
 
-  // Ctrl/Cmd + wheel (and trackpad pinch, which arrives as ctrl + wheel) zooms the view.
+  // Pinch arrives as Ctrl + wheel. Keep the design point beneath the cursor stationary.
   const zoomRef = useRef(zoom)
   zoomRef.current = zoom
   useEffect(() => {
     const element = containerRef.current
-    if (!element || !onZoomChange) return
+    if (!element) return
     const onWheel = (event: WheelEvent) => {
-      // Shift + wheel zooms, like Photoshop; Ctrl/Cmd + wheel and pinch do too.
-      if (!event.ctrlKey && !event.metaKey && !event.shiftKey) return
+      if (event.defaultPrevented) return
+      const action = canvasWheel(event, zoomRef.current, element.clientWidth)
+      if (!action) return
+      if (action.kind === 'pan') {
+        event.preventDefault()
+        if (!fits) element.scrollLeft += action.left
+        return
+      }
+      if (!onZoomChange) return
       event.preventDefault()
-      // The browser turns Shift + wheel into a sideways scroll, so read whichever axis moved.
-      const delta = event.deltaY || event.deltaX
-      const factor = Math.exp(-Math.max(-120, Math.min(120, delta)) * 0.0025)
-      onZoomChange(Math.min(8, Math.max(0.25, zoomRef.current * factor)))
+      if (action.zoom === zoomRef.current) return
+      const box = artboardRef.current?.getBoundingClientRect()
+      if (box?.width && box.height && event.clientX >= box.left && event.clientX <= box.right
+          && event.clientY >= box.top && event.clientY <= box.bottom) {
+        wheelAnchor.current = {
+          x: (event.clientX - box.left) / box.width, y: (event.clientY - box.top) / box.height,
+          clientX: event.clientX, clientY: event.clientY,
+        }
+      } else wheelAnchor.current = null
+      zoomRef.current = action.zoom
+      onZoomChange(action.zoom)
     }
     element.addEventListener('wheel', onWheel, { passive: false })
     return () => element.removeEventListener('wheel', onWheel)
-  }, [onZoomChange, display.width])
+  }, [onZoomChange, containerRef, fits])
 
   const toPercent = useCallback((pixels: number, total: number) => {
     if (!total) return 0
@@ -736,10 +758,14 @@ export default function LayerCanvas({
         if (target.tagName !== 'CANVAS' && target.tagName !== 'TEXTAREA') { setEditingId(null); onSelect(null) }
       }}
       onContextMenu={event => event.preventDefault()}
-      className={`${fits ? 'overflow-hidden' : 'overflow-auto'} [scrollbar-gutter:stable] [scrollbar-width:thin] ${panning ? 'cursor-grabbing [&_*]:!cursor-grabbing' : ''} ${className ?? ''}`}
+      className={`${fits ? 'overflow-hidden' : 'overflow-auto'} overscroll-contain [scrollbar-gutter:stable] [scrollbar-width:thin] ${panning ? 'cursor-grabbing [&_*]:!cursor-grabbing' : ''} ${className ?? ''}`}
     >
       {/* w-max + m-auto: the artboard stays centred while it fits, scrollable once zoomed past the view. */}
-      <div className="flex h-max min-h-full w-max min-w-full" style={{ padding: fits && otherArtboards ? `${FRAME_PADDING}px ${Math.max(FRAME_PADDING, Math.round(viewport.width / 2))}px` : FRAME_PADDING }}>
+      {/* Leave space to bring even the extreme corners of a magnified design into view. */}
+      <div className="flex h-max min-h-full w-max min-w-full" style={{
+        paddingInline: !fits || otherArtboards ? Math.max(FRAME_PADDING, viewport.width / 2) : FRAME_PADDING,
+        paddingBlock: !fits ? Math.max(FRAME_PADDING, viewport.height / 2) : FRAME_PADDING,
+      }}>
       <div className="m-auto flex items-start" style={{ gap: ARTBOARD_GAP }}>
       {otherArtboards?.before.map(board => <SideArtboardTile key={board.id} board={board} scale={display.scale} />)}
       <div>

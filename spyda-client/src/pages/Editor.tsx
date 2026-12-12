@@ -28,6 +28,7 @@ import { prepareImage, requestCanvasAssist } from '../lib/chat'
 import { spydaRequestHeaders } from '../lib/spyda-api'
 import { loadSourceImage } from '../lib/cutout'
 import { runMagicLayers } from '../lib/magic-layers'
+import { canvasKeyPan } from '../lib/canvas-navigation'
 import { encodeCanvas, hasTransparency, loadDrawable, pictureAt4K, renderAt4K, UHD_LONG_EDGE } from '../lib/image-4k'
 import { ENHANCE_PRESETS, enhanceCanvas, type EnhanceStrength } from '../lib/image-enhance'
 import { vectorToSvg, type VectorizeOptions } from '../lib/vectorize'
@@ -252,6 +253,7 @@ export default function Editor() {
   const [assistBusy, setAssistBusy] = useState(false)
   const [exporting, setExporting] = useState(false)
   const stageRef = useRef<Konva.Stage | null>(null)
+  const canvasViewport = useRef<HTMLDivElement | null>(null)
   const [penPoints, setPenPoints] = useState<[number, number][] | null>(null)
   const [pictureBusy, setPictureBusy] = useState<'background' | 'magic' | 'enhance' | 'vectorize' | null>(null)
   const [magic, setMagic] = useState<{ frame: PercentBox; label: string; progress: number } | null>(null)
@@ -1209,6 +1211,12 @@ export default function Editor() {
         return
       }
       if (typing) return
+      const pan = canvasKeyPan(event)
+      if (pan && canvasViewport.current && !target?.isContentEditable && !showShortcuts) {
+        event.preventDefault()
+        if (zoom > 1) canvasViewport.current.scrollBy(pan)
+        return
+      }
       // While drawing, the pen owns Enter, Escape and Backspace.
       if (penPoints) {
         if (event.key === 'Enter') { event.preventDefault(); finishPen(penPoints, false); return }
@@ -2310,7 +2318,7 @@ export default function Editor() {
       ? selectedObject.protection.locked
         ? <>This layer is protected. <b>Esc</b> to deselect.</>
         : <><b>Drag</b> to move. <b>Drag a handle</b> to resize, <b>Shift</b> keeps proportions. <b>Arrows</b> nudge, <b>Shift+arrows</b> nudge further.{matchesFilter(selectedObject, 'text') ? <> <b>Double-click</b> to edit text.</> : null}</>
-      : <><b>Click</b> a layer to select it. <b>Shift + scroll</b> to zoom, drag an artboard edge to resize it. <b>V T R O L P I</b> pick tools, <b>?</b> shows every shortcut.</>
+      : <><b>Alt + scroll</b> to zoom. <b>Scroll</b> up or down, <b>Shift + scroll</b> sideways. <b>Shift + Alt + arrows</b> to pan. <b>?</b> shows all shortcuts.</>
 
   const panelHeader = (label: string, open: boolean, onToggle: () => void, extra?: React.ReactNode) => (
     <div className="flex h-8 shrink-0 items-center gap-2 border-b border-white/[0.06] bg-[#141518] px-2">
@@ -2597,6 +2605,7 @@ export default function Editor() {
                 onContextMenu={(id, x, y) => setContextMenu({ id, x, y })}
                 missingFonts={missingFonts}
                 stageRef={stageRef}
+                viewportRef={canvasViewport}
                 zoom={zoom}
                 onZoomChange={setZoom}
                 onDisplayScale={setDisplayScale}
@@ -2937,7 +2946,7 @@ export default function Editor() {
       ) : null}
       {showShortcuts ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" onClick={() => setShowShortcuts(false)}>
-          <div className="w-full max-w-md rounded-xl border border-white/[0.1] bg-[#16171a] p-4 shadow-2xl" onClick={event => event.stopPropagation()}>
+          <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-xl border border-white/[0.1] bg-[#16171a] p-4 shadow-2xl" onClick={event => event.stopPropagation()}>
             <div className="mb-3 flex items-center justify-between">
               <h2 className="text-[13px] font-semibold">Keyboard shortcuts</h2>
               <button type="button" onClick={() => setShowShortcuts(false)} aria-label="Close" className={iconButton}><X className="h-3.5 w-3.5" /></button>
@@ -2948,9 +2957,10 @@ export default function Editor() {
                 ['Undo / redo', 'Ctrl+Z / Ctrl+Shift+Z'], ['Duplicate', 'Ctrl+D'], ['Delete', 'Del'], ['Nudge', 'Arrows (Shift: further)'],
                 ['Select several', 'Shift-click, or drag a box'], ['Select all', 'Ctrl+A'], ['Group / ungroup', 'Ctrl+G / Ctrl+Shift+G'], ['Pick inside a group', 'Alt-click'],
                 ['Cut / copy / paste', 'Ctrl+X / C / V'], ['Copy / paste style', 'Ctrl+Shift+C / V'], ['Forward / backward', 'Ctrl+] / Ctrl+['], ['Play animation', 'Ctrl+Enter'],
-                ['Edit text on the canvas', 'Click it, or just type'], ['Move a zoomed-in view', 'Scroll, or middle-mouse drag'],
+                ['Edit text on the canvas', 'Click it, or just type'], ['Pan up / down', 'Scroll'], ['Pan left / right', 'Shift + scroll'],
+                ['Pan in any direction', 'Shift + Alt + arrows or middle-mouse drag'],
                 ['Resize the artboard', 'Drag its edge (Shift: keep shape, Alt: from centre)'], ['Snap to guides', 'Drag (magenta lines)'],
-                ['Zoom in / out', 'Shift + scroll, Ctrl+ / Ctrl−'], ['Fit / 100%', 'Ctrl+0 / Ctrl+1'], ['Studio pages', 'Shift+1 … Shift+7'], ['Deselect', 'Esc'],
+                ['Zoom at pointer', 'Alt or Ctrl/Cmd + scroll'], ['Zoom in / out', 'Ctrl+ / Ctrl−'], ['Fit / 100%', 'Ctrl+0 / Ctrl+1'], ['Studio pages', 'Shift+1 … Shift+7'], ['Deselect', 'Esc'],
               ].map(([label, keys]) => (
                 <div key={label} className="contents">
                   <dt className="text-muted-foreground">{label}</dt>

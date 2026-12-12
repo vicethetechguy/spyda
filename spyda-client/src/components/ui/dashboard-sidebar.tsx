@@ -48,11 +48,11 @@ const spydaNavGroups: NavGroupData[] = [
     items: [
       { id: 'canvas', title: 'Spyda AI', icon: SpydaAiIcon },
       { id: 'drive', title: 'Spyda Drive', icon: HardDrive },
+      { id: 'brand-assets', title: 'Brand assets', icon: Palette },
       { id: 'design', title: 'Design workspace', icon: DesignTools },
       { id: 'motion', title: 'Motion studio', icon: Sparkles },
       { id: 'video', title: 'Video editor', icon: Clapperboard },
       { id: 'studio', title: 'Ebooks & slides', icon: BookOpen },
-      { id: 'brand-assets', title: 'Brand assets', icon: Palette },
       { id: 'gallery', title: 'Gallery', icon: Image },
       { id: 'history', title: 'History', icon: Clock },
       { id: 'tasks', title: 'Tasks', icon: Gift },

@@ -31,7 +31,7 @@ function getWorker() {
 }
 
 export type SamOutline = {
-  /** 0-255 alpha at the requested width and height, softened at the edge (enlarged on first use). */
+  /** 0-255 alpha at the requested width and height, softened at the edge. Read once per candidate. */
   readonly alpha: Uint8ClampedArray
   score: number
   /** Share of the picture it covers, 0..1. */
@@ -107,11 +107,12 @@ export async function outlineBoxes(
     const usable = candidates.filter(candidate => candidate.area > 0)
     if (!usable.length) return null
     return usable.map(({ mask, score, area }) => {
-      let cached: Uint8ClampedArray | null = null
+      // Keep only the model-size mask. Hundreds of expanded candidates
+      // can otherwise retain over a gigabyte while processing a busy flyer.
       return {
         score,
         share: area / (sw * sh),
-        get alpha() { return (cached ??= enlarge(mask)) },
+        get alpha() { return enlarge(mask) },
       }
     })
   })
