@@ -1,0 +1,52 @@
+import { spydaRequestHeaders } from './spyda-api'
+
+/** Calls api/motion.ts for the pipeline; the server charges and refunds credits itself. */
+
+type Billing = { creditsCharged: number; tokensAwarded: number; walletBalance: number }
+
+async function post<T>(body: Record<string, unknown>): Promise<T & { billing?: Billing }> {
+  const headers = await spydaRequestHeaders({ openai: '', groq: '' })
+  const response = await fetch('/api/motion', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...headers },
+    body: JSON.stringify(body),
+  })
+  const payload = await response.json().catch(() => ({ ok: false, error: `Spyda could not reach the motion service (${response.status}).` }))
+  if (!response.ok || !payload?.ok) {
+    if (response.status === 413) throw new Error('The files sent were too large. Remove a reference or use smaller images.')
+    throw new Error(payload?.error || 'Spyda could not finish this stage.')
+  }
+  if (payload.billing) window.dispatchEvent(new CustomEvent('spyda:wallet', { detail: { balance: payload.billing.walletBalance } }))
+  return payload
+}
+
+export type StageRequest = {
+  stage: 'discovery' | 'direction' | 'research' | 'script' | 'storyboard' | 'spec' | 'qc'
+  notes?: string
+  duration: number
+  format: string
+  images?: Array<{ label: string; image: string }>
+  context?: Record<string, unknown>
+}
+
+export async function runStage<T>(request: StageRequest): Promise<{ result: T; model: string }> {
+  const payload = await post<{ result: T; model: string }>({ action: 'stage', ...request })
+  return { result: payload.result, model: payload.model }
+}
+
+export type ProduceRequest = {
+  approvals: { concept: boolean; storyboard: boolean; spec: boolean }
+  context: Record<string, unknown>
+  assets: Array<{ name: string; kind: string; image: string }>
+  manifest: string
+  fonts: string[]
+  duration: number
+  notes?: string
+  previousCode?: string
+  fixes?: string
+}
+
+export async function produce(request: ProduceRequest): Promise<{ title: string; code: string }> {
+  const payload = await post<{ title: string; code: string }>({ action: 'produce', ...request })
+  return { title: payload.title, code: payload.code }
+}

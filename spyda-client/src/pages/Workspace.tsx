@@ -311,6 +311,7 @@ export default function Workspace() {
   const taskBadge = (welcomeClaim?.status === 'pending' || welcomeClaim?.status === 'approved' ? 0 : 3) + communityTaskBadge || undefined
   const selectNav = (id: string) => {
     if (id === 'design') { navigate('/canvas'); return }
+    if (id === 'motion') { navigate('/motion'); return }
     if (id === 'video') { navigate('/video'); return }
     if (id === 'studio') { navigate('/studio'); return }
     if (id === 'drive') { navigate('/drive'); return }

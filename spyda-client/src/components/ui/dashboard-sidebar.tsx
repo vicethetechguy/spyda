@@ -17,6 +17,7 @@ import {
   ChevronRight,
   HardDrive,
   DesignTools,
+  Sparkles,
 } from './icons';
 import InstallAppButton from '../InstallAppButton';
 import BrandMark from '../brand/BrandMark';
@@ -48,6 +49,7 @@ const spydaNavGroups: NavGroupData[] = [
       { id: 'canvas', title: 'Spyda AI', icon: SpydaAiIcon },
       { id: 'drive', title: 'Spyda Drive', icon: HardDrive },
       { id: 'design', title: 'Design workspace', icon: DesignTools },
+      { id: 'motion', title: 'Motion studio', icon: Sparkles },
       { id: 'video', title: 'Video editor', icon: Clapperboard },
       { id: 'studio', title: 'Ebooks & slides', icon: BookOpen },
       { id: 'gallery', title: 'Gallery', icon: Image },

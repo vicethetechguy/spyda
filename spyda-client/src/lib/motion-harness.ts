@@ -21,12 +21,22 @@ export type MotionPlayerConfig = {
   reference: string
   format: MotionFormat
   duration: number
+  /** Overrides the format's size (the pipeline also renders 16:9). */
+  size?: { width: number; height: number }
+  /** Named images, as data URLs: assets.images[name] in the code. */
+  images?: Record<string, string>
+  /** Uploaded fonts, as data URLs, registered before the first frame. */
+  fontFaces?: Array<{ family: string; url: string }>
 }
 
 export type MotionPlayerMessage =
   | { source: 'spyda-motion'; type: 'loaded' | 'ready' | 'recording' }
   | { source: 'spyda-motion'; type: 'error'; message: string }
   | { source: 'spyda-motion'; type: 'recorded'; blob: Blob; mimeType: string }
+  | { source: 'spyda-motion'; type: 'tick'; t: number }
+  | { source: 'spyda-motion'; type: 'snapshot'; id: string; t: number; image: string }
+  | { source: 'spyda-motion'; type: 'frame'; id: string; t: number; bitmap: ImageBitmap }
+  | { source: 'spyda-motion'; type: 'frame-error'; id: string; message: string }
 
 const BASE_FONTS = ['Space Grotesk:500,600,700', 'Montserrat:400,500,600,700']
 
@@ -34,7 +44,7 @@ const RUNTIME = String.raw`
 (function () {
   var post = function (message) { message.source = 'spyda-motion'; parent.postMessage(message, '*'); };
   var canvas = document.getElementById('stage');
-  var ctx, W, H, D, assets = {}, state, drawFrame, playing = false, start = 0, raf = 0;
+  var ctx, W, H, D, assets = { images: {} }, state, drawFrame, playing = false, start = 0, raf = 0, from = 0, to = 0, ticks = 0;
 
   function fail(error) {
     playing = false;
@@ -58,11 +68,31 @@ const RUNTIME = String.raw`
 
   function loop(now) {
     if (!playing) return;
-    try { frame(((now - start) / 1000) % D); } catch (error) { fail(error); return; }
+    var span = (to > from ? to : D) - from;
+    var t = from + ((now - start) / 1000) % span;
+    try { frame(t); } catch (error) { fail(error); return; }
+    if (++ticks % 6 === 0) post({ type: 'tick', t: t });
     raf = requestAnimationFrame(loop);
   }
 
-  function play() { cancelAnimationFrame(raf); playing = true; start = performance.now(); raf = requestAnimationFrame(loop); }
+  function play(a, b) {
+    cancelAnimationFrame(raf);
+    from = Math.max(0, Math.min(D - 0.05, a || 0));
+    to = b && b > from ? Math.min(D, b) : 0;
+    playing = true; start = performance.now(); raf = requestAnimationFrame(loop);
+  }
+
+  function still(t) {
+    playing = false;
+    cancelAnimationFrame(raf);
+    frame(Math.max(0, Math.min(D - 0.001, t)));
+  }
+
+  function loadImage(src) {
+    var image = new Image();
+    image.src = src;
+    return image.decode().then(function () { return image; });
+  }
 
   function loadFonts(list) {
     var families = list.filter(function (item) { return typeof item === 'string' && item.trim(); }).map(function (item) {
@@ -94,10 +124,19 @@ const RUNTIME = String.raw`
     W = config.width; H = config.height; D = config.duration;
     canvas.width = W; canvas.height = H;
     ctx = canvas.getContext('2d');
-    var image = new Image();
-    image.src = config.reference;
-    return image.decode().then(function () {
-      assets.reference = image;
+    var names = Object.keys(config.images || {});
+    var faces = (config.fontFaces || []).map(function (font) {
+      try {
+        var face = new FontFace(font.family, 'url(' + font.url + ')', { weight: '100 900' });
+        return face.load().then(function (loaded) { document.fonts.add(loaded); }).catch(function () {});
+      } catch (error) { return Promise.resolve(); }
+    });
+    return Promise.all(names.map(function (name) {
+      return loadImage(config.images[name]).then(function (image) { assets.images[name] = image; }).catch(function () {});
+    }).concat(faces)).then(function () {
+      return loadImage(config.reference);
+    }).then(function (image) {
+      assets.reference = names.length && assets.images[names[0]] ? assets.images[names[0]] : image;
       var module = compile();
       if (!module.draw) throw new Error('The animation has no draw() function.');
       drawFrame = module.draw;
@@ -137,6 +176,26 @@ const RUNTIME = String.raw`
     if (message.type === 'init') init(message.config);
     else if (message.type === 'restart') play();
     else if (message.type === 'record') record();
+    else if (message.type === 'play') play(message.from, message.to);
+    else if (message.type === 'seek') { try { still(message.t); } catch (error) { fail(error); } }
+    else if (message.type === 'snapshot') {
+      try {
+        still(message.t);
+        var scale = Math.min(1, (message.width || 640) / W);
+        var copy = document.createElement('canvas');
+        copy.width = Math.round(W * scale); copy.height = Math.round(H * scale);
+        copy.getContext('2d').drawImage(canvas, 0, 0, copy.width, copy.height);
+        post({ type: 'snapshot', id: message.id, t: message.t, image: copy.toDataURL('image/jpeg', 0.82) });
+      } catch (error) { post({ type: 'frame-error', id: message.id, message: String(error && error.message || error) }); }
+    }
+    else if (message.type === 'frame') {
+      try {
+        still(message.t);
+        createImageBitmap(canvas).then(function (bitmap) {
+          parent.postMessage({ source: 'spyda-motion', type: 'frame', id: message.id, t: message.t, bitmap: bitmap }, '*', [bitmap]);
+        });
+      } catch (error) { post({ type: 'frame-error', id: message.id, message: String(error && error.message || error) }); }
+    }
   });
 
   if (window.__SPYDA_MOTION__) init(window.__SPYDA_MOTION__);
@@ -150,9 +209,15 @@ function scriptSafe(value: string) {
 }
 
 export function playerConfig(config: MotionPlayerConfig) {
-  const size = MOTION_FORMATS[config.format]
-  return { width: size.width, height: size.height, duration: config.duration, reference: config.reference, fonts: BASE_FONTS }
+  const size = config.size ?? MOTION_FORMATS[config.format]
+  return {
+    width: size.width, height: size.height, duration: config.duration, reference: config.reference, fonts: BASE_FONTS,
+    images: config.images ?? {}, fontFaces: config.fontFaces ?? [],
+  }
 }
+
+/** A 1x1 transparent PNG: the reference when a pipeline has no images. */
+export const BLANK_REFERENCE = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='
 
 /**
  * The player document. In the app it waits for an `init` message; with

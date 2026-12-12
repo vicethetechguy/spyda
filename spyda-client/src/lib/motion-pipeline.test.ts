@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest'
+import { invalidateFrom, newPipeline, productionUnlocked, qcTimes, sceneTimes, stageStatus, type Pipeline } from './motion-pipeline'
+import { effectFor } from './motion-export'
+
+const ready = (): Pipeline => {
+  const p = newPipeline()
+  p.discovery.brief = { brand: 'B', audience: '', purpose: '', message: '', emotion: '', tone: '', palette: [], keywords: [] }
+  p.direction = { notes: '', concepts: [{ name: 'A', idea: '', artDirection: '', visualStyle: '', animationLanguage: '', typography: '', palette: [] }], chosen: 0, approved: true }
+  p.script.script = { hook: '', narrative: '', cta: '', scenes: [] }
+  p.storyboard = { message: '', scenes: [{ title: 'S', visual: '', action: '', onScreenText: '', seconds: 3 }], approved: true }
+  p.spec = { notes: '', spec: { overview: '', easing: '', tempo: '', scenes: [] }, approved: true }
+  return p
+}
+
+describe('the review gate', () => {
+  it('keeps production locked until the concept, storyboard and spec are all approved', () => {
+    const p = newPipeline()
+    expect(productionUnlocked(p)).toBe(false)
+    expect(stageStatus(p, 'production')).toBe('locked')
+    const all = ready()
+    expect(productionUnlocked(all)).toBe(true)
+    for (const unset of [
+      (q: Pipeline) => { q.direction.approved = false },
+      (q: Pipeline) => { q.direction.chosen = undefined },
+      (q: Pipeline) => { q.storyboard.approved = false },
+      (q: Pipeline) => { q.spec.approved = false },
+    ]) {
+      const q = ready(); unset(q)
+      expect(productionUnlocked(q)).toBe(false)
+    }
+  })
+
+  it('withdraws later approvals when an earlier stage changes', () => {
+    const afterConcept = invalidateFrom(ready(), 'direction')
+    expect(afterConcept.storyboard.approved).toBe(false)
+    expect(afterConcept.spec.approved).toBe(false)
+    const afterBoard = invalidateFrom(ready(), 'storyboard')
+    expect(afterBoard.storyboard.approved).toBe(true)
+    expect(afterBoard.spec.approved).toBe(false)
+  })
+
+  it('locks QC and delivery until there is an animation', () => {
+    const p = ready()
+    expect(stageStatus(p, 'qc')).toBe('locked')
+    p.production.code = 'function draw(){}'
+    expect(stageStatus(p, 'qc')).toBe('ready')
+    expect(stageStatus(p, 'delivery')).toBe('ready')
+  })
+})
+
+describe('timing', () => {
+  it('scales scene lengths to fill the video, back to back', () => {
+    expect(sceneTimes([{ seconds: 1 }, { seconds: 3 }], 8)).toEqual([{ start: 0, end: 2 }, { start: 2, end: 8 }])
+  })
+
+  it('picks two inspection frames per scene, inside the video', () => {
+    const times = qcTimes({ overview: '', easing: '', tempo: '', scenes: [{ title: 'A', start: 0, end: 5, elements: [], transitionIn: '', camera: '', soundCues: [] }, { title: 'B', start: 5, end: 10, elements: [], transitionIn: '', camera: '', soundCues: [] }] }, 10)
+    expect(times).toHaveLength(4)
+    expect(times.every(point => point.t >= 0 && point.t < 10)).toBe(true)
+    expect(times.map(point => point.scene)).toEqual(['A', 'A', 'B', 'B'])
+  })
+
+  it('finds sound effects by id or by name', () => {
+    expect(effectFor('whoosh')?.id).toBe('whoosh')
+    expect(effectFor('Bubble pop')?.id).toBe('pop')
+    expect(effectFor('nonsense-sound')).toBeUndefined()
+  })
+})

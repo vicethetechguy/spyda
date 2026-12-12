@@ -43,6 +43,7 @@ const Admin = lazyRoute(() => import('./pages/Admin'))
 const Editor = lazyRoute(() => import('./pages/Editor'))
 const NewCanvas = lazyRoute(() => import('./pages/NewCanvas'))
 const CanvasHome = lazyRoute(() => import('./pages/CanvasHome'))
+const MotionPipeline = lazyRoute(() => import('./pages/MotionPipeline'))
 
 /** One editor per design: opening another design from the canvas mounts a fresh editor. */
 function KeyedEditor() {
@@ -155,6 +156,13 @@ function App() {
               <WorkspaceErrorBoundary>
                 <Workspace />
               </WorkspaceErrorBoundary>
+            </ProtectedRoute>
+          } />
+          <Route path="/motion" element={
+            <ProtectedRoute>
+              <Suspense fallback={<SpydaSplash message="Opening motion studio" />}>
+                <MotionPipeline />
+              </Suspense>
             </ProtectedRoute>
           } />
           <Route path="/canvas" element={
