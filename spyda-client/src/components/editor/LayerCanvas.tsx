@@ -1399,7 +1399,7 @@ function SideArtboardTile({ board, scale }: { board: SideArtboard; scale: number
         className="block overflow-hidden rounded-[14px] bg-white opacity-80 shadow-[0_0_0_1px_rgba(255,255,255,0.07),0_24px_70px_rgba(0,0,0,0.45)] transition-[opacity,box-shadow] hover:opacity-100 hover:shadow-[0_0_0_2px_rgba(74,222,128,0.7),0_24px_70px_rgba(0,0,0,0.45)]"
         style={{ width: board.width * scale, height: board.height * scale }}
       >
-        {board.preview ? <SecureImage src={board.preview} alt="" className="h-full w-full object-cover" /> : null}
+        {board.preview ? <SecureImage clean src={board.preview} alt="" className="h-full w-full object-cover" /> : null}
       </button>
     </div>
   )

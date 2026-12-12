@@ -1,5 +1,6 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
 import { Pause, Play } from '../ui/icons'
+import { paintWatermark, useUnlocked, watermarkLogo } from '../../lib/watermark'
 
 /**
  * Flyers and videos drawn onto a <canvas> instead of <img> and <video>.
@@ -49,20 +50,26 @@ type SecureImageProps = {
   style?: CSSProperties
   onLoad?: () => void
   onClick?: (event: MouseEvent<HTMLCanvasElement>) => void
-  /** Sharper drawing for small thumbnails is not needed; caps the canvas size. */
+  /** Caps the canvas size. */
   maxEdge?: number
+  /** The person's own picture (an upload, a draft they are editing): no watermark. */
+  clean?: boolean
+  /** What a paid download unlocks this picture by; defaults to `src`. */
+  unlockKey?: string
 }
 
 /** Use like <img>: same classes (object-fit works on a canvas too). */
-export function SecureImage({ src, alt = '', className = '', style, onLoad, onClick, maxEdge = MAX_EDGE }: SecureImageProps) {
+export function SecureImage({ src, alt = '', className = '', style, onLoad, onClick, maxEdge = MAX_EDGE, clean, unlockKey }: SecureImageProps) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const [ready, setReady] = useState(false)
+  const unlocked = useUnlocked(clean ? null : unlockKey ?? src)
+  const marked = !clean && !unlocked
 
   useEffect(() => {
     setReady(false)
     if (!src) return
     let active = true
-    decode(src).then(picture => {
+    Promise.all([decode(src), marked ? watermarkLogo().catch(() => null) : null]).then(([picture, logo]) => {
       const node = canvas.current
       if (!active || !node) return
       const width = 'naturalWidth' in picture ? picture.naturalWidth : picture.width
@@ -74,11 +81,13 @@ export function SecureImage({ src, alt = '', className = '', style, onLoad, onCl
       if (!context) return
       context.imageSmoothingQuality = 'high'
       context.drawImage(picture, 0, 0, node.width, node.height)
+      // Baked into the pixels: a copy taken from the screen carries it too.
+      if (logo) paintWatermark(context, node.width, node.height, logo.bitmap)
       setReady(true)
       onLoad?.()
     }).catch(() => undefined)
     return () => { active = false }
-  }, [src, maxEdge]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [src, maxEdge, marked]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <canvas

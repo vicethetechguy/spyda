@@ -1,3 +1,4 @@
+import { paintWatermark } from './watermark'
 /**
  * The player for Claude's motion designs.
  *
@@ -28,6 +29,8 @@ export type MotionPlayerConfig = {
   images?: Record<string, string>
   /** Uploaded fonts, as data URLs, registered before the first frame. */
   fontFaces?: Array<{ family: string; url: string }>
+  /** The Spyda logo as a data URL: marks the live preview (never recordings or exports). */
+  watermark?: string | null
 }
 
 export type MotionPlayerMessage =
@@ -43,6 +46,8 @@ const BASE_FONTS = ['Space Grotesk:500,600,700', 'Montserrat:400,500,600,700']
 
 const RUNTIME = String.raw`
 (function () {
+  var paintMark = ${paintWatermark.toString()};
+  var mark = null;
   var post = function (message) { message.source = 'spyda-motion'; parent.postMessage(message, '*'); };
   var canvas = document.getElementById('stage');
   var ctx, W, H, D, assets = { images: {} }, state, drawFrame, playing = false, start = 0, raf = 0, from = 0, to = 0, ticks = 0;
@@ -67,11 +72,14 @@ const RUNTIME = String.raw`
     ctx.restore();
   }
 
+  // Only what is shown live is marked; record, snapshot and frame stay clean.
+  function stamp() { if (mark) { try { paintMark(ctx, W, H, mark); } catch (error) {} } }
+
   function loop(now) {
     if (!playing) return;
     var span = (to > from ? to : D) - from;
     var t = from + ((now - start) / 1000) % span;
-    try { frame(t); } catch (error) { fail(error); return; }
+    try { frame(t); stamp(); } catch (error) { fail(error); return; }
     if (++ticks % 6 === 0) post({ type: 'tick', t: t });
     raf = requestAnimationFrame(loop);
   }
@@ -132,6 +140,7 @@ const RUNTIME = String.raw`
         return face.load().then(function (loaded) { document.fonts.add(loaded); }).catch(function () {});
       } catch (error) { return Promise.resolve(); }
     });
+    if (config.watermark) loadImage(config.watermark).then(function (image) { mark = image; }).catch(function () {});
     return Promise.all(names.map(function (name) {
       return loadImage(config.images[name]).then(function (image) { assets.images[name] = image; }).catch(function () {});
     }).concat(faces)).then(function () {
@@ -178,7 +187,8 @@ const RUNTIME = String.raw`
     else if (message.type === 'restart') play();
     else if (message.type === 'record') record();
     else if (message.type === 'play') play(message.from, message.to);
-    else if (message.type === 'seek') { try { still(message.t); } catch (error) { fail(error); } }
+    else if (message.type === 'seek') { try { still(message.t); stamp(); } catch (error) { fail(error); } }
+    else if (message.type === 'unmark') { mark = null; if (!playing) { try { still(0); } catch (error) {} } }
     else if (message.type === 'snapshot') {
       try {
         still(message.t);
@@ -213,7 +223,7 @@ export function playerConfig(config: MotionPlayerConfig) {
   const size = config.size ?? MOTION_FORMATS[config.format]
   return {
     width: size.width, height: size.height, duration: config.duration, reference: config.reference, fonts: BASE_FONTS,
-    images: config.images ?? {}, fontFaces: config.fontFaces ?? [],
+    images: config.images ?? {}, fontFaces: config.fontFaces ?? [], watermark: config.watermark ?? null,
   }
 }
 

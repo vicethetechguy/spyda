@@ -1,3 +1,4 @@
+import { motionMarkKey, useUnlocked, useWatermarkLogoUrl } from '../../lib/watermark'
 import { SecureImage } from '../secure/SecureMedia'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Clapperboard, Coins, Download, FileCode2, Loader2, RefreshCw, RotateCcw, Wrench } from '../ui/icons'
@@ -40,17 +41,23 @@ function Player({ motion, onFix }: { motion: ChatMotion & { code: string }; onFi
   const config = useMemo(() => ({ code: motion.code, reference: motion.sourceImage, format: motion.format, duration: motion.duration }), [motion.code, motion.duration, motion.format, motion.sourceImage])
   const srcDoc = useMemo(() => motionDocument(config), [config])
   const name = slug(motion.title || 'spyda-motion')
+  // The live preview carries the Spyda watermark until this motion's download is paid for.
+  const unlocked = useUnlocked(motionMarkKey(motion.code))
+  const mark = useWatermarkLogoUrl(!unlocked)
+  const markRef = useRef<string | null>(null)
+  markRef.current = unlocked ? null : mark
+  useEffect(() => { if (unlocked) frameRef.current?.contentWindow?.postMessage({ type: 'unmark' }, '*') }, [unlocked])
 
   useEffect(() => {
     const onMessage = (event: MessageEvent<MotionPlayerMessage>) => {
       if (event.source !== frameRef.current?.contentWindow || event.data?.source !== 'spyda-motion') return
       const message = event.data
-      if (message.type === 'loaded') frameRef.current?.contentWindow?.postMessage({ type: 'init', config: playerConfig(config) }, '*')
+      if (message.type === 'loaded') frameRef.current?.contentWindow?.postMessage({ type: 'init', config: playerConfig({ ...config, watermark: markRef.current }) }, '*')
       if (message.type === 'ready') setState('playing')
       if (message.type === 'recording') setState('recording')
       if (message.type === 'recorded') {
         setState('playing')
-        void saveFile({ name: `${name}.${message.mimeType.includes('mp4') ? 'mp4' : 'webm'}`, kind: 'video', title: 'Download your motion design', produce: async () => message.blob })
+        void saveFile({ name: `${name}.${message.mimeType.includes('mp4') ? 'mp4' : 'webm'}`, kind: 'video', title: 'Download your motion design', produce: async () => message.blob, unlocks: [motionMarkKey(motion.code)] })
       }
       if (message.type === 'error') {
         setState('error')
@@ -110,7 +117,7 @@ function Player({ motion, onFix }: { motion: ChatMotion & { code: string }; onFi
           </button>
           <button
             type="button"
-            onClick={() => { void saveFile({ name: `${name}.html`, kind: 'file', title: 'Download the motion file', produce: async () => new Blob([motionDocument(config, { standalone: true })], { type: 'text/html' }) }) }}
+            onClick={() => { void saveFile({ name: `${name}.html`, kind: 'file', title: 'Download the motion file', unlocks: [motionMarkKey(motion.code)], produce: async () => new Blob([motionDocument(config, { standalone: true })], { type: 'text/html' }) }) }}
             className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/[0.1] bg-surface-raised px-3.5 text-xs font-semibold transition-colors hover:border-primary/30"
           >
             <FileCode2 className="h-3.5 w-3.5" /> HTML
@@ -138,7 +145,7 @@ export default function MotionCard({ motion, onRetry, onFix }: MotionCardProps) 
     return (
       <div className="mt-1 w-full max-w-sm overflow-hidden rounded-[22px] border border-primary/20 bg-surface">
         <div className="relative overflow-hidden" style={{ aspectRatio: `${size.width} / ${size.height}` }}>
-          <SecureImage src={motion.sourceImage} alt="" className="h-full w-full object-cover opacity-25 blur-[3px]" />
+          <SecureImage clean src={motion.sourceImage} alt="" className="h-full w-full object-cover opacity-25 blur-[3px]" />
           <div className="absolute inset-0 animate-pulse bg-[linear-gradient(110deg,transparent,rgba(157,250,176,0.12),transparent)]" />
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-6 text-center">
             <Clapperboard className="h-6 w-6 text-primary" />

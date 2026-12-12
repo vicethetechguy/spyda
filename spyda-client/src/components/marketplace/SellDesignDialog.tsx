@@ -103,7 +103,7 @@ export default function SellDesignDialog({ kind, defaultName, makePreview, makeP
           <div className="grid gap-5 p-5 sm:grid-cols-[180px_1fr]">
             <div>
               <div className="flex aspect-[4/5] items-center justify-center overflow-hidden rounded-xl border border-white/[0.08] bg-[repeating-conic-gradient(#1c1d21_0%_25%,#141518_0%_50%)] bg-[length:14px_14px]">
-                {preview ? <SecureImage src={preview} alt="Cover buyers will see" className="h-full w-full object-contain" /> : <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />}
+                {preview ? <SecureImage clean src={preview} alt="Cover buyers will see" className="h-full w-full object-contain" /> : <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />}
               </div>
               <p className="mt-2 text-[10px] leading-4 text-muted-foreground">The cover buyers see. They get the {kind === 'flyer' ? 'full design with every layer' : 'whole project: clips, titles, music and effects'}.</p>
             </div>

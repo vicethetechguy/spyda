@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Loader2, Play, RefreshCw } from '../ui/icons'
+import { useUnlocked, useWatermarkLogoUrl } from '../../lib/watermark'
 import { motionDocument, playerConfig, type MotionPlayerConfig, type MotionPlayerMessage } from '../../lib/motion-harness'
 
 /**
@@ -9,8 +10,10 @@ import { motionDocument, playerConfig, type MotionPlayerConfig, type MotionPlaye
 
 type Scene = { title: string; start: number; end: number }
 
-export default function PipelinePlayer({ config, scenes, onError, className = '' }: {
+export default function PipelinePlayer({ config, scenes, onError, className = '', markKey }: {
   config: MotionPlayerConfig
+  /** Marks the live preview with the Spyda watermark until this key is unlocked by a paid download. */
+  markKey?: string
   scenes: Scene[]
   onError?: (message: string) => void
   className?: string
@@ -22,6 +25,12 @@ export default function PipelinePlayer({ config, scenes, onError, className = ''
   const [focus, setFocus] = useState<number | null>(null)
   const srcDoc = useMemo(() => motionDocument(config), [config])
   const size = playerConfig(config)
+  const unlocked = useUnlocked(markKey ?? null)
+  const marked = Boolean(markKey) && !unlocked
+  const mark = useWatermarkLogoUrl(marked)
+  const sizeRef = useRef(size)
+  sizeRef.current = { ...size, watermark: marked ? mark : null }
+  useEffect(() => { if (!marked) frameRef.current?.contentWindow?.postMessage({ type: 'unmark' }, '*') }, [marked])
   const errorRef = useRef(onError)
   errorRef.current = onError
 
@@ -30,7 +39,7 @@ export default function PipelinePlayer({ config, scenes, onError, className = ''
     const onMessage = (event: MessageEvent<MotionPlayerMessage>) => {
       if (event.source !== frameRef.current?.contentWindow || event.data?.source !== 'spyda-motion') return
       const message = event.data
-      if (message.type === 'loaded') frameRef.current?.contentWindow?.postMessage({ type: 'init', config: size }, '*')
+      if (message.type === 'loaded') frameRef.current?.contentWindow?.postMessage({ type: 'init', config: sizeRef.current }, '*')
       if (message.type === 'ready') setState('playing')
       if (message.type === 'tick') setTime(message.t)
       if (message.type === 'error') { setState('error'); setError(message.message); errorRef.current?.(message.message) }

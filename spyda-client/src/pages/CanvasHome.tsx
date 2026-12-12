@@ -122,7 +122,7 @@ function DesignCard({ project, onOpen, onFavorite, onTemplate, onDelete }: {
         className="relative grid aspect-square w-full place-items-center overflow-hidden rounded-xl bg-[#1a1b1e] p-3 ring-1 ring-white/[0.06] transition-all hover:-translate-y-0.5 hover:ring-primary/60"
       >
         {preview
-          ? <SecureImage src={preview} alt="" className="max-h-full max-w-full rounded-[3px] object-contain shadow-[0_10px_30px_rgba(0,0,0,0.6)]" />
+          ? <SecureImage src={preview} unlockKey={`project:${project.id}`} alt="" className="max-h-full max-w-full rounded-[3px] object-contain shadow-[0_10px_30px_rgba(0,0,0,0.6)]" />
           : <span className="grid h-3/4 w-3/5 place-items-center rounded-[3px] bg-white text-[10px] text-black/40 shadow-[0_10px_30px_rgba(0,0,0,0.6)]">{size ?? 'Blank'}</span>}
         {favorite ? <Star className="absolute left-2 top-2 h-3.5 w-3.5 fill-amber-300 text-amber-300" /> : null}
       </button>

@@ -425,7 +425,7 @@ function Inspector({ item, used, folders, onAdd, onLocate, onRemove, onUpdate }:
         {item.kind === 'video' ? (
           <SecureVideo ref={secure} src={item.url} className="h-full w-full" onEnded={() => setPlaying(false)} onPause={() => setPlaying(false)} onPlay={() => setPlaying(true)} onClick={toggle} />
         ) : item.kind === 'image' ? (
-          <SecureImage src={item.url} alt="" className="h-full w-full object-contain" />
+          <SecureImage clean src={item.url} alt="" className="h-full w-full object-contain" />
         ) : (
           <>
             <audio ref={node => { player.current = node }} src={item.url} onEnded={() => setPlaying(false)} />

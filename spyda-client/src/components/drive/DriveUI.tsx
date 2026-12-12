@@ -120,7 +120,7 @@ export function ItemThumb({ item }: { item: DriveItem }) {
     )
   }
   if (item.studioId) return <StudioThumb studioId={item.studioId} />
-  if (family === 'image' && url) return <SecureImage src={url} alt="" className="h-full w-full object-cover" />
+  if (family === 'image' && url) return <SecureImage clean src={url} alt="" className="h-full w-full object-cover" />
   return <div className="flex h-full items-center justify-center bg-white/[0.03]"><ItemIcon item={item} size={44} /></div>
 }
 

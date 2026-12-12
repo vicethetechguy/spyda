@@ -1,3 +1,4 @@
+import { unlock } from '../lib/watermark'
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Check, Coins, Download, Gauge, Loader2, X } from './ui/icons'
@@ -30,6 +31,8 @@ export type DownloadRequest = {
   produce: (report: (progress: number, label?: string) => void) => Promise<Blob>
   /** Offer the compressor (images and video). Defaults to true for those kinds. */
   compressible?: boolean
+  /** Previews this download unlocks once paid (their watermark clears): sources or motion keys. */
+  unlocks?: Array<string | null | undefined>
   /** Pictures: the format to start on. Otherwise the user's last pick. The user can change it on the card. */
   format?: ImageFormat
 }
@@ -177,6 +180,7 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
       // Charged only now that the file is ready; the compressor is only billed when it saved space.
       const charge = await chargeDownload(request.kind, compressed, name, Boolean(user))
       saveBlob(blob, name)
+      if (request.unlocks?.length) unlock(request.unlocks)
       setPhase({ step: 'done', before, after: blob.size, compressed, charged: charge.charged, balance: charge.balance, name })
       pending?.resolve(true)
       closeTimer.current = window.setTimeout(() => setPending(null), compressed ? 4200 : 2600)

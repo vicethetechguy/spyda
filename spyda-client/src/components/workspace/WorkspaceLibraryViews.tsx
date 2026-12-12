@@ -171,7 +171,7 @@ function ProjectPreview({ project }: { project: WorkspaceProject }) {
   const source = project.generatedImage || project.referencePreview
   return (
     <div className="relative aspect-[4/3] overflow-hidden bg-[#0a0a0c]">
-      {source ? <SecureImage src={source} alt="" className="h-full w-full object-contain" /> : (
+      {source ? <SecureImage src={source} unlockKey={`project:${project.id}`} alt="" className="h-full w-full object-contain" /> : (
         <div className="flex h-full items-center justify-center"><FileImage className="h-7 w-7 text-muted-foreground/30" /></div>
       )}
       <span className={`absolute left-3 top-3 rounded px-2 py-1 text-[9px] font-semibold uppercase ${project.generatedImage ? 'bg-primary text-primary-foreground' : 'bg-black/70 text-white'}`}>

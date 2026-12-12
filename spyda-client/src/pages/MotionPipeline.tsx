@@ -9,6 +9,7 @@ import {
 import PipelinePlayer from '../components/motion/PipelinePlayer'
 import StepRail from '../components/motion/StepRail'
 import BrandMentionMenu from '../components/brand/BrandMentionMenu'
+import { motionMarkKey } from '../lib/watermark'
 import AmbientField from '../components/AmbientField'
 import SpydaSelect from '../components/ui/SpydaSelect'
 import { WalletNotificationCenter } from '../components/workspace/WalletNotificationCenter'
@@ -371,7 +372,7 @@ function AssetList({ p, update, kinds }: Pick<StageProps, 'p' | 'update'> & { ki
       {items.map(asset => (
         <li key={asset.id} className="group relative overflow-hidden rounded-2xl border border-white/[0.08] bg-black/30">
           <div className="grid aspect-[4/3] place-items-center bg-[repeating-conic-gradient(#ffffff08_0_25%,transparent_0_50%)] bg-[length:14px_14px]">
-            {asset.thumb ? <SecureImage src={asset.thumb} alt="" className="h-full w-full object-contain" />
+            {asset.thumb ? <SecureImage clean src={asset.thumb} alt="" className="h-full w-full object-contain" />
               : asset.kind === 'font' ? <Type className="h-6 w-6 text-primary" />
                 : asset.kind === 'audio' ? <Mic className="h-6 w-6 text-primary" /> : <FileCode2 className="h-6 w-6 text-muted-foreground" />}
           </div>
@@ -893,7 +894,7 @@ function ProductionStage({ p, update, run, busy, onGo }: StageProps & { onGo: (s
         <Panel>
           <div className="mb-3 flex items-center justify-between gap-3"><h2 className="font-heading text-[16px] font-semibold">{p.production.title} <span className="text-[12px] font-normal text-muted-foreground">· version {p.production.version}</span></h2>
             <button type="button" onClick={() => onGo('qc')} className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-primary">Inspect <ChevronRight className="h-3.5 w-3.5" /></button></div>
-          <PipelinePlayer config={config} scenes={specScenes(p)} onError={message => update(current => ({ ...current, production: { ...current.production, error: message } }))} />
+          <PipelinePlayer config={config} markKey={p.production.code ? motionMarkKey(p.production.code) : undefined} scenes={specScenes(p)} onError={message => update(current => ({ ...current, production: { ...current.production, error: message } }))} />
         </Panel>
       ) : p.production.code ? <Panel><Loader2 className="h-5 w-5 animate-spin text-primary" /></Panel> : null}
     </>
@@ -947,7 +948,7 @@ function QcStage({ p, update, run, busy }: StageProps) {
   return (
     <>
       <Panel>
-        <PipelinePlayer config={config} scenes={specScenes(p)} onError={message => update(current => ({ ...current, production: { ...current.production, error: message } }))} />
+        <PipelinePlayer config={config} markKey={p.production.code ? motionMarkKey(p.production.code) : undefined} scenes={specScenes(p)} onError={message => update(current => ({ ...current, production: { ...current.production, error: message } }))} />
         <p className="mt-3 text-[12px] text-muted-foreground">Pick a scene to loop it on its own. Inspection renders frames from every scene and Claude Opus 5.5 reviews them.</p>
         <div className="mt-4 flex flex-wrap gap-2">
           <RunButton onClick={inspect} busy={busy === 'qc'} cost={stageCost(p, 'qc')} model="Claude Opus 5.5">{qc ? 'Inspect again' : 'Render previews and inspect'}</RunButton>
@@ -1065,7 +1066,7 @@ function DeliveryStage({ p, update }: StageProps) {
             {progress ? <Loader2 className="h-4 w-4 animate-spin" /> : <Clapperboard className="h-4 w-4" />} Export {p.delivery.formats.length} version{p.delivery.formats.length === 1 ? '' : 's'}
           </button>
           {progress ? <button type="button" onClick={() => stop.current?.abort()} className="h-11 rounded-full px-4 text-[13px] font-semibold text-muted-foreground hover:text-foreground">Stop</button> : null}
-          <button type="button" onClick={() => { if (assets) void saveFileAs({ name: `${name}.html`, kind: 'file', title: 'Download the motion file', produce: async () => new Blob([motionDocument(playerFor(p, assets), { standalone: true })], { type: 'text/html' }) }) }}
+          <button type="button" onClick={() => { if (assets) void saveFileAs({ name: `${name}.html`, kind: 'file', title: 'Download the motion file', unlocks: [p.production.code ? motionMarkKey(p.production.code) : null], produce: async () => new Blob([motionDocument(playerFor(p, assets), { standalone: true })], { type: 'text/html' }) }) }}
             className="inline-flex h-11 items-center gap-1.5 rounded-full border border-white/15 px-4 text-[13px] font-semibold hover:border-primary/40"><FileCode2 className="h-4 w-4" /> HTML</button>
         </div>
         {progress ? (
@@ -1088,7 +1089,7 @@ function DeliveryStage({ p, update }: StageProps) {
                   <p className="text-[11.5px] text-muted-foreground">{result.checks.join('  ')}</p>
                 </div>
                 {files[result.format] ? (
-                  <button type="button" onClick={() => void saveFileAs({ name: `${name}-${PIPELINE_FORMATS[result.format].label.replace(':', 'x')}.${result.extension}`, kind: 'video', title: 'Download your motion video', produce: async () => files[result.format]! })}
+                  <button type="button" onClick={() => void saveFileAs({ name: `${name}-${PIPELINE_FORMATS[result.format].label.replace(':', 'x')}.${result.extension}`, kind: 'video', title: 'Download your motion video', unlocks: [p.production.code ? motionMarkKey(p.production.code) : null], produce: async () => files[result.format]! })}
                     className="inline-flex h-9 items-center gap-1.5 rounded-full bg-primary px-3.5 text-[12px] font-semibold text-primary-foreground"><Download className="h-3.5 w-3.5" /> Download</button>
                 ) : <span className="text-[11px] text-muted-foreground">Export again to download</span>}
               </li>

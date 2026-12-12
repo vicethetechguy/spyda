@@ -861,6 +861,7 @@ export default function Editor() {
         kind: 'image',
         format: options.format === 'jpeg' ? 'jpg' : 'png',
         title: 'Download your design',
+        unlocks: projectId ? [`project:${projectId}`] : undefined,
         produce: async () => {
           setSelectedId(null)
           // Let the selection handles disappear before the frame is captured.
@@ -1618,6 +1619,7 @@ export default function Editor() {
       name: `${base}.${type.includes('mp4') ? 'mp4' : 'webm'}`,
       kind: 'video',
       title: 'Download your animation',
+      unlocks: projectId ? [`project:${projectId}`] : undefined,
       produce: async report => {
         setSelectedId(null)
         setRecording(true)
