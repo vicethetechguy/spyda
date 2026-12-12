@@ -1,3 +1,4 @@
+import { SecureImage } from '../components/secure/SecureMedia'
 import { spydaAlert } from '../components/SpydaDialog'
 import { useState, useRef, useCallback, useEffect, useMemo, type FormEvent } from 'react'
 import { useAuth } from '../lib/AuthContext'
@@ -552,7 +553,7 @@ function GalleryView({ onNewDesign }: { onNewDesign: () => void }) {
             return (
               <article key={project.id} className="group min-w-0 overflow-hidden rounded-lg border border-white/[0.07] bg-surface transition-colors hover:border-primary/30">
                 <div className="relative aspect-[4/5] overflow-hidden bg-[#101113]">
-                  {preview ? <img src={preview} alt={project.name} className="h-full w-full object-contain" /> : <div className="flex h-full items-center justify-center"><Image className="h-10 w-10 text-muted-foreground/30" /></div>}
+                  {preview ? <SecureImage src={preview} alt={project.name} className="h-full w-full object-contain" /> : <div className="flex h-full items-center justify-center"><Image className="h-10 w-10 text-muted-foreground/30" /></div>}
                   <div className="absolute left-2 top-2 rounded-md border border-white/10 bg-black/65 px-2 py-1 text-[9px] font-semibold uppercase text-white backdrop-blur-sm sm:left-3 sm:top-3 sm:text-[10px]">
                     {project.generatedImage ? 'Generated' : 'Draft'}
                   </div>

@@ -1,3 +1,4 @@
+import { SecureImage } from '../secure/SecureMedia'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { File, Folder, Image, Clapperboard, MusicNote, BookOpen, X } from '../ui/icons'
@@ -119,7 +120,7 @@ export function ItemThumb({ item }: { item: DriveItem }) {
     )
   }
   if (item.studioId) return <StudioThumb studioId={item.studioId} />
-  if (family === 'image' && url) return <img src={url} alt="" className="h-full w-full object-cover" draggable={false} />
+  if (family === 'image' && url) return <SecureImage src={url} alt="" className="h-full w-full object-cover" />
   return <div className="flex h-full items-center justify-center bg-white/[0.03]"><ItemIcon item={item} size={44} /></div>
 }
 

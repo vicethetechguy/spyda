@@ -1,3 +1,4 @@
+import { SecureImage, SecureVideo, type SecureVideoHandle } from '../secure/SecureMedia'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { spydaConfirm } from '../SpydaDialog'
@@ -402,9 +403,10 @@ function Inspector({ item, used, folders, onAdd, onLocate, onRemove, onUpdate }:
   const [name, setName] = useState(item.name)
   const [playing, setPlaying] = useState(false)
   const player = useRef<HTMLVideoElement | HTMLAudioElement | null>(null)
-  useEffect(() => () => player.current?.pause(), [])
+  const secure = useRef<SecureVideoHandle>(null)
+  useEffect(() => () => { player.current?.pause(); secure.current?.video?.pause() }, [])
   const toggle = () => {
-    const element = player.current
+    const element = item.kind === 'video' ? secure.current?.video : player.current
     if (!element) return
     if (element.paused) void element.play().then(() => setPlaying(true)).catch(() => undefined)
     else { element.pause(); setPlaying(false) }
@@ -421,9 +423,9 @@ function Inspector({ item, used, folders, onAdd, onLocate, onRemove, onUpdate }:
     <div className="flex flex-col">
       <div className="relative flex aspect-video items-center justify-center bg-black">
         {item.kind === 'video' ? (
-          <video ref={node => { player.current = node }} src={item.url} className="h-full w-full object-contain" playsInline onEnded={() => setPlaying(false)} onPause={() => setPlaying(false)} onPlay={() => setPlaying(true)} onClick={toggle} />
+          <SecureVideo ref={secure} src={item.url} className="h-full w-full" onEnded={() => setPlaying(false)} onPause={() => setPlaying(false)} onPlay={() => setPlaying(true)} onClick={toggle} />
         ) : item.kind === 'image' ? (
-          <img src={item.url} alt="" className="h-full w-full object-contain" />
+          <SecureImage src={item.url} alt="" className="h-full w-full object-contain" />
         ) : (
           <>
             <audio ref={node => { player.current = node }} src={item.url} onEnded={() => setPlaying(false)} />

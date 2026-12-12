@@ -1,3 +1,4 @@
+import { SecureImage } from './secure/SecureMedia'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -314,7 +315,7 @@ export default function CreateDesignDialog({ open, onClose, current, onContinue,
             onClick={() => { onClose(); onContinue?.() }}
             className="group mt-4 flex w-full items-center gap-4 rounded-[18px] border border-primary/25 bg-[linear-gradient(120deg,rgba(157,250,176,0.10),rgba(18,134,111,0.06)_45%,rgba(255,255,255,0.02))] p-3 text-left transition-colors hover:border-primary/50 sm:gap-5 sm:p-4"
           >
-            <img src={current.image} alt="" className="h-[92px] w-[74px] shrink-0 rounded-[10px] object-cover ring-1 ring-white/10 sm:h-[108px] sm:w-[86px]" />
+            <SecureImage src={current.image} alt="" className="h-[92px] w-[74px] shrink-0 rounded-[10px] object-cover ring-1 ring-white/10 sm:h-[108px] sm:w-[86px]" />
             <span className="min-w-0 flex-1">
               <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-primary">From Spyda AI</span>
               <span className="mt-1 block truncate font-heading text-[17px] font-semibold">{current.title}</span>

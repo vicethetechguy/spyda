@@ -1,3 +1,4 @@
+import { SecureImage } from '../secure/SecureMedia'
 import { useEffect, useState } from 'react'
 import type { DesignDocument } from '../../core/design-document'
 import { TEMPLATE_LIBRARY } from '../../lib/flyer-templates'
@@ -144,7 +145,7 @@ export default function LayoutLibrary({ source, title, onSave, onOpen, onClose }
                     if (!res.ok) throw Error('Could not load the template image.')
                     onOpen(pictureTemplate(n, image.naturalWidth, image.naturalHeight, 'asset:' + await putAsset(await res.blob())), n)
                   })}
-                  preview={<img loading="lazy" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" src={src} alt="" />}
+                  preview={<SecureImage className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" src={src} alt="" />}
                 />
               ))}
             </div>

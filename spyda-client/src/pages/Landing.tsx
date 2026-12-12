@@ -1,3 +1,4 @@
+import { SecureImage } from '../components/secure/SecureMedia'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
@@ -117,7 +118,7 @@ function WorkspaceMockup() {
           <div className="min-h-0 flex-1 space-y-3 overflow-hidden px-3 pt-3 sm:px-6">
             <div className="flex justify-end">
               <div className="flex max-w-[78%] flex-col items-end gap-1.5">
-                <img src="/assets/spyda-sample-04.jpeg" alt="" className="h-20 w-auto rounded-[12px] border border-white/10 object-cover sm:h-24" loading="lazy" />
+                <SecureImage src="/assets/spyda-sample-04.jpeg" alt="" className="h-20 w-auto rounded-[12px] border border-white/10 object-cover sm:h-24" />
                 <p className="rounded-[14px] rounded-br-sm bg-surface-raised px-3 py-1.5 text-[10px] leading-4 text-foreground">Make it mine: “Grand Opening, this Saturday”, and use our logo.</p>
               </div>
             </div>
@@ -128,7 +129,7 @@ function WorkspaceMockup() {
                 <p className="text-[10px] leading-4 text-foreground/85">Here is your version: same layout and lighting, with your headline and logo. Open it in canvas mode to fine-tune any layer, or animate it.</p>
                 <div className="mt-2 flex items-start gap-2">
                   <div className="relative w-28 overflow-hidden rounded-[12px] border border-primary/25 sm:w-32">
-                    <img src="/assets/spyda-sample-04.jpeg" alt="" className="aspect-[4/5] w-full object-cover object-center" loading="lazy" />
+                    <SecureImage src="/assets/spyda-sample-04.jpeg" alt="" className="aspect-[4/5] w-full object-cover object-center" />
                     <span className="absolute left-1.5 top-1.5 rounded-full bg-black/70 px-1.5 py-0.5 text-[7px] font-bold text-primary backdrop-blur-sm">Your version</span>
                   </div>
                   <div className="flex flex-col gap-1.5 pt-0.5">
@@ -245,7 +246,7 @@ function MotionPreview() {
 function RibbonFlyer({ src, label }: { src: string; label?: string }) {
   return (
     <div className="relative h-[176px] w-[140px] overflow-hidden rounded-[18px] border border-white/25 bg-[#0b1412] shadow-[0_24px_50px_rgba(2,25,24,0.45)]">
-      <img src={`/assets/${src}`} alt="" className="h-full w-full object-cover" loading="lazy" />
+      <SecureImage src={`/assets/${src}`} alt="" className="h-full w-full object-cover" />
       {label && (
         <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-black/70 px-2 py-1 text-[9px] font-bold text-primary backdrop-blur-sm">
           <ShieldCheck className="h-2.5 w-2.5" /> {label}
@@ -279,7 +280,7 @@ const ribbon: React.ReactNode[] = [
     <p className="mt-2 rounded-lg bg-black/[0.05] px-2 py-1.5 text-[10px] font-medium leading-4">Grand Opening — This Saturday</p>
   </RibbonCard>,
   <div key="source" className="relative h-[196px] w-[156px] overflow-hidden rounded-[18px] border border-white/25 shadow-[0_24px_50px_rgba(2,25,24,0.45)]">
-    <img src="/assets/spyda-sample-04.jpeg" alt="" className="h-full w-full object-cover object-top" loading="lazy" />
+    <SecureImage src="/assets/spyda-sample-04.jpeg" alt="" className="h-full w-full object-cover object-top" />
     <div className="absolute left-[8%] top-[7%] h-[16%] w-[84%] rounded-sm border border-dashed border-primary bg-primary/10"><span className="rounded-br-sm bg-primary px-1 text-[7px] font-bold text-primary-foreground">Headline</span></div>
     <div className="absolute left-[22%] top-[36%] h-[32%] w-[56%] rounded-sm border border-dashed border-[#8bd3ff] bg-[#8bd3ff]/10"><span className="rounded-br-sm bg-[#8bd3ff] px-1 text-[7px] font-bold text-[#06202e]">Product photo</span></div>
   </div>,
@@ -659,7 +660,7 @@ export default function Landing() {
             <Deck className="mt-14 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
               {/* Photo card with its stat card laid over it */}
               <article className="group relative min-h-[420px] overflow-hidden rounded-[28px] border border-white/10 md:row-span-2">
-                <img src="/assets/spyda-sample-05.jpeg" alt="A detailed flyer reference" className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" loading="lazy" />
+                <SecureImage src="/assets/spyda-sample-05.jpeg" alt="A detailed flyer reference" className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" />
                 <div className="absolute inset-0 bg-gradient-to-b from-black/30 via-transparent to-black/40" />
                 <span className="absolute right-5 top-5 flex h-10 w-10 items-center justify-center rounded-xl bg-white text-[#0b1210]"><Clock className="h-4 w-4" /></span>
                 <div className="absolute inset-x-4 bottom-4 rounded-[20px] bg-[#f4f8f5] p-5 text-[#0b1210]">
@@ -674,7 +675,7 @@ export default function Landing() {
                 <p className="mt-3 font-heading text-5xl font-semibold tracking-[-0.03em]">02</p>
                 <div className="mt-auto flex -space-x-3 pt-10">
                   {['spyda-sample-08.jpeg', 'spyda-sample-09.jpeg', 'spyda-sample-11.jpeg', 'spyda-sample-12.jpeg'].map(src => (
-                    <img key={src} src={`/assets/${src}`} alt="" className="h-11 w-11 rounded-full border-2 border-surface-raised object-cover" loading="lazy" />
+                    <SecureImage key={src} src={`/assets/${src}`} alt="" className="h-11 w-11 rounded-full border-2 border-surface-raised object-cover" />
                   ))}
                 </div>
                 <h3 className="mt-5 font-heading text-lg font-semibold">{problems[1][0]}</h3>
@@ -776,7 +777,7 @@ export default function Landing() {
           <div className="relative overflow-hidden">
             <div className="flex w-max gap-4 animate-marquee">
               {[...samples, ...samples].map((source, index) => (
-                <img key={`${source}-${index}`} src={`/assets/${source}`} alt="Flyer reference example" className="aspect-[4/5] w-[220px] rounded-[22px] border border-white/[0.08] object-cover shadow-[0_18px_45px_rgba(0,0,0,0.3)] sm:w-[260px]" loading="lazy" />
+                <SecureImage key={`${source}-${index}`} src={`/assets/${source}`} alt="Flyer reference example" className="aspect-[4/5] w-[220px] rounded-[22px] border border-white/[0.08] object-cover shadow-[0_18px_45px_rgba(0,0,0,0.3)] sm:w-[260px]" />
               ))}
             </div>
           </div>

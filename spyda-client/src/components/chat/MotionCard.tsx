@@ -1,3 +1,4 @@
+import { SecureImage } from '../secure/SecureMedia'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Clapperboard, Coins, Download, FileCode2, Loader2, RefreshCw, RotateCcw, Wrench } from '../ui/icons'
 import { MOTION_FORMATS, motionDocument, playerConfig, type MotionPlayerMessage } from '../../lib/motion-harness'
@@ -137,7 +138,7 @@ export default function MotionCard({ motion, onRetry, onFix }: MotionCardProps) 
     return (
       <div className="mt-1 w-full max-w-sm overflow-hidden rounded-[22px] border border-primary/20 bg-surface">
         <div className="relative overflow-hidden" style={{ aspectRatio: `${size.width} / ${size.height}` }}>
-          <img src={motion.sourceImage} alt="" className="h-full w-full object-cover opacity-25 blur-[3px]" />
+          <SecureImage src={motion.sourceImage} alt="" className="h-full w-full object-cover opacity-25 blur-[3px]" />
           <div className="absolute inset-0 animate-pulse bg-[linear-gradient(110deg,transparent,rgba(157,250,176,0.12),transparent)]" />
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-6 text-center">
             <Clapperboard className="h-6 w-6 text-primary" />

@@ -1,3 +1,4 @@
+import { SecureImage } from '../secure/SecureMedia'
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
@@ -231,7 +232,7 @@ function Composer({
           <div className="mb-2 flex flex-wrap gap-2 px-1 pt-1">
             {attachments.map((attachment, index) => (
               <div key={`${attachment.name}-${index}`} className="group relative h-16 w-16 overflow-hidden rounded-xl border border-white/10">
-                <img src={attachment.dataUrl} alt={attachment.name} className="h-full w-full object-cover" />
+                <SecureImage src={attachment.dataUrl} alt={attachment.name} className="h-full w-full object-cover" />
                 <button
                   type="button"
                   onClick={() => onRemoveAttachment(index)}
@@ -401,7 +402,7 @@ function EditCard({ edit, cost, imagesOff, canAfford, onGenerate, onDecline, onO
     return (
       <div className="mt-4 w-full max-w-sm overflow-hidden rounded-[22px] border border-primary/20 bg-surface">
         <div className="relative aspect-[4/5] overflow-hidden">
-          <img src={edit.sourceImage} alt="" className="h-full w-full object-cover opacity-30 blur-[2px]" />
+          <SecureImage src={edit.sourceImage} alt="" className="h-full w-full object-cover opacity-30 blur-[2px]" />
           <div className="absolute inset-0 animate-pulse bg-[linear-gradient(110deg,transparent,rgba(157,250,176,0.12),transparent)]" />
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-center">
             <Loader2 className="h-6 w-6 animate-spin text-primary" />
@@ -417,7 +418,7 @@ function EditCard({ edit, cost, imagesOff, canAfford, onGenerate, onDecline, onO
     return (
       <div className="mt-4 w-full max-w-sm">
         <div className="group overflow-hidden rounded-[22px] border border-white/10 bg-surface">
-          <img src={edit.resultImage} alt={edit.summary} className="w-full transition-transform duration-500 group-hover:scale-[1.02]" />
+          <SecureImage src={edit.resultImage} alt={edit.summary} className="w-full transition-transform duration-500 group-hover:scale-[1.02]" />
         </div>
         <div className="mt-2.5 flex flex-wrap items-center gap-2">
           <button
@@ -446,7 +447,7 @@ function EditCard({ edit, cost, imagesOff, canAfford, onGenerate, onDecline, onO
   return (
     <div className="mt-4 w-full max-w-md rounded-[22px] border border-primary/25 bg-[linear-gradient(160deg,rgba(157,250,176,0.08),rgba(255,255,255,0.01))] p-4">
       <div className="flex items-start gap-3">
-        <img src={edit.sourceImage} alt="" className="h-14 w-12 shrink-0 rounded-lg border border-white/10 object-cover" />
+        <SecureImage src={edit.sourceImage} alt="" className="h-14 w-12 shrink-0 rounded-lg border border-white/10 object-cover" />
         <div className="min-w-0">
           <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-primary">Proposed version</p>
           <p className="mt-1 text-sm font-medium leading-5">{edit.summary}</p>
@@ -496,7 +497,7 @@ function MessageRow({ message, live = false, loading = false, children }: { mess
           {message.images?.length ? (
             <div className="flex flex-wrap justify-end gap-2">
               {message.images.map((image, index) => (
-                <img key={index} src={image} alt="Your upload" className="max-h-72 max-w-[240px] rounded-[18px] border border-white/10 object-cover" />
+                <SecureImage key={index} src={image} alt="Your upload" className="max-h-72 max-w-[240px] rounded-[18px] border border-white/10 object-cover" />
               ))}
             </div>
           ) : null}

@@ -1,3 +1,4 @@
+import { SecureImage } from '../secure/SecureMedia'
 import { TEMPLATE_LIBRARY } from '../../lib/flyer-templates'
 import { profiles, defaultProfile, assetKey, createProfile } from '../../lib/brand-kit'
 import { fetchBlob, useDownload } from '../DownloadProvider'
@@ -170,7 +171,7 @@ function ProjectPreview({ project }: { project: WorkspaceProject }) {
   const source = project.generatedImage || project.referencePreview
   return (
     <div className="relative aspect-[4/3] overflow-hidden bg-[#0a0a0c]">
-      {source ? <img src={source} alt="" className="h-full w-full object-contain" /> : (
+      {source ? <SecureImage src={source} alt="" className="h-full w-full object-contain" /> : (
         <div className="flex h-full items-center justify-center"><FileImage className="h-7 w-7 text-muted-foreground/30" /></div>
       )}
       <span className={`absolute left-3 top-3 rounded px-2 py-1 text-[9px] font-semibold uppercase ${project.generatedImage ? 'bg-primary text-primary-foreground' : 'bg-black/70 text-white'}`}>
@@ -505,7 +506,7 @@ export function TemplatesView({ onUseTemplate }: { onUseTemplate: (source: strin
           return (
             <article key={item.key} className="group flex flex-col overflow-hidden rounded-lg border border-white/[0.08] bg-surface">
               <div className="relative aspect-[4/5] overflow-hidden bg-[#0a0a0c]">
-                <img src={item.source} alt={`${item.name} template`} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]" />
+                <SecureImage src={item.source} alt={`${item.name} template`} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]" />
                 {item.template?.editable && (
                   <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded bg-primary/90 px-2 py-1 text-[9px] font-semibold uppercase text-primary-foreground" title={item.section === 'motion' ? 'Opens in the video editor with every clip, title and sound' : 'Opens in the canvas with every layer'}>Editable</span>
                 )}
@@ -732,7 +733,7 @@ function ListTemplateDialog({ initialKind, categories, userId, onClose, onListed
             <label className="text-xs font-semibold text-muted-foreground">{kind === 'motion' ? 'Cover image' : 'Preview image'}</label>
             <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={event => pickImage(event.target.files?.[0])} />
             <button type="button" onClick={() => fileRef.current?.click()} className="mt-2 flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-lg border border-dashed border-white/[0.14] bg-surface text-muted-foreground hover:border-primary/40">
-              {preview ? <img src={preview} alt="Template preview" className="h-full w-full object-contain" /> : <span className="flex flex-col items-center gap-2 text-xs"><ImagePlus className="h-6 w-6 text-primary" /> {kind === 'motion' ? 'Upload a cover frame (a GIF works too)' : 'Upload flyer image'}</span>}
+              {preview ? <SecureImage src={preview} alt="Template preview" className="h-full w-full object-contain" /> : <span className="flex flex-col items-center gap-2 text-xs"><ImagePlus className="h-6 w-6 text-primary" /> {kind === 'motion' ? 'Upload a cover frame (a GIF works too)' : 'Upload flyer image'}</span>}
             </button>
           </div>
 

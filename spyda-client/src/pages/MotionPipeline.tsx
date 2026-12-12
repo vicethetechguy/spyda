@@ -1,3 +1,4 @@
+import { SecureImage } from '../components/secure/SecureMedia'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
@@ -370,7 +371,7 @@ function AssetList({ p, update, kinds }: Pick<StageProps, 'p' | 'update'> & { ki
       {items.map(asset => (
         <li key={asset.id} className="group relative overflow-hidden rounded-2xl border border-white/[0.08] bg-black/30">
           <div className="grid aspect-[4/3] place-items-center bg-[repeating-conic-gradient(#ffffff08_0_25%,transparent_0_50%)] bg-[length:14px_14px]">
-            {asset.thumb ? <img src={asset.thumb} alt="" className="h-full w-full object-contain" />
+            {asset.thumb ? <SecureImage src={asset.thumb} alt="" className="h-full w-full object-contain" />
               : asset.kind === 'font' ? <Type className="h-6 w-6 text-primary" />
                 : asset.kind === 'audio' ? <Mic className="h-6 w-6 text-primary" /> : <FileCode2 className="h-6 w-6 text-muted-foreground" />}
           </div>
@@ -507,7 +508,7 @@ function TemplatePicker({ picked, onClose, onToggle }: { picked: TemplatePick[];
                 <button key={item.id} type="button" onClick={() => onToggle({ id: item.id, name: item.name, description: item.description ?? item.category, image: item.image_url })}
                   aria-pressed={on} className={`overflow-hidden rounded-2xl border text-left transition-colors ${on ? 'border-primary/70 ring-1 ring-primary/40' : 'border-white/[0.08] hover:border-white/20'}`}>
                   <div className="relative aspect-[4/5] bg-black/40">
-                    <img src={item.image_url} alt="" loading="lazy" className="h-full w-full object-cover" />
+                    <SecureImage src={item.image_url} alt="" className="h-full w-full object-cover" />
                     {item.kind === 'motion' ? <span className="absolute left-2 top-2 rounded-full bg-black/70 px-2 py-0.5 text-[10px] font-semibold text-primary">Motion</span> : null}
                     {on ? <span className="absolute right-2 top-2 grid h-6 w-6 place-items-center rounded-full bg-primary text-primary-foreground"><Check className="h-3 w-3" /></span> : null}
                   </div>
@@ -956,7 +957,7 @@ function QcStage({ p, update, run, busy }: StageProps) {
         <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
           {shots.map((shot, index) => (
             <figure key={index} className="overflow-hidden rounded-xl border border-white/[0.08] bg-black/40">
-              <img src={shot.image} alt={`${shot.scene} at ${shot.t.toFixed(1)} seconds`} className="w-full" />
+              <SecureImage src={shot.image} alt={`${shot.scene} at ${shot.t.toFixed(1)} seconds`} className="w-full" />
               <figcaption className="truncate px-2 py-1 text-[10.5px] text-muted-foreground">{shot.t.toFixed(1)}s · {shot.scene}</figcaption>
             </figure>
           ))}

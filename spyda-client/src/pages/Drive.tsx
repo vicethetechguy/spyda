@@ -1,3 +1,4 @@
+import { SecureImage, SecureVideo } from '../components/secure/SecureMedia'
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
@@ -721,8 +722,8 @@ function FilePreview({ item, onClose, onDownload, onOpenAs }: { item: DriveItem;
       </header>
       <div className="flex min-h-0 flex-1 items-center justify-center p-3 sm:p-8" onClick={event => { if (event.target === event.currentTarget) onClose() }}>
         {!url ? <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-          : family === 'image' ? <img src={url} alt={item.name} className="max-h-full max-w-full rounded-xl object-contain shadow-2xl" />
-            : family === 'video' ? <video src={url} controls autoPlay className="max-h-full max-w-full rounded-xl shadow-2xl" />
+          : family === 'image' ? <SecureImage src={url} alt={item.name} className="max-h-full max-w-full rounded-xl object-contain shadow-2xl" />
+            : family === 'video' ? <SecureVideo src={url} controls autoPlay className="max-h-full w-full max-w-5xl overflow-hidden rounded-xl shadow-2xl" />
               : family === 'audio' ? <div className="w-full max-w-md rounded-2xl bg-[#15161a] p-6 text-center"><ItemIcon item={item} size={48} /><p className="mt-3 truncate text-[14px] font-semibold">{item.name}</p><audio src={url} controls autoPlay className="mt-4 w-full" /></div>
                 : family === 'pdf' ? <iframe title={item.name} src={url} className="h-full w-full max-w-5xl rounded-xl bg-white" />
                   : family === 'text' && text != null ? <pre className="h-full w-full max-w-4xl overflow-auto whitespace-pre-wrap rounded-xl bg-[#15161a] p-5 font-mono text-[12px] leading-6 text-foreground/90">{text}</pre>
