@@ -7,6 +7,7 @@ import {
 } from '../components/ui/icons'
 import PipelinePlayer from '../components/motion/PipelinePlayer'
 import StepRail from '../components/motion/StepRail'
+import BrandMentionMenu from '../components/brand/BrandMentionMenu'
 import AmbientField from '../components/AmbientField'
 import SpydaSelect from '../components/ui/SpydaSelect'
 import { WalletNotificationCenter } from '../components/workspace/WalletNotificationCenter'
@@ -56,6 +57,7 @@ function Area({ value, onChange, placeholder, rows = 3, label }: { value: string
       {label ? <Label>{label}</Label> : null}
       <textarea value={value} onChange={event => onChange(event.target.value)} placeholder={placeholder} rows={rows}
         className="w-full resize-y rounded-2xl border border-white/[0.1] bg-black/30 px-4 py-3 text-[13.5px] leading-relaxed outline-none transition-colors placeholder:text-muted-foreground/50 focus:border-primary/50" />
+      <BrandMentionMenu draft={value} setDraft={onChange} className="mt-1.5" />
     </label>
   )
 }

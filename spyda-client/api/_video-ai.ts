@@ -109,7 +109,8 @@ export type CutInput = {
 const round = (value: number) => Math.round(value * 100) / 100;
 
 export function readCutInput(body: any): CutInput {
-  const request = String(body?.request || '').trim().slice(0, 2000);
+  // Room for a brand kit's brief ("@brand/...") after the person's words.
+  const request = String(body?.request || '').trim().slice(0, 6000);
   if (!request) throw new HttpError(400, 'Say what you want Spyda AI to cut.');
   const duration = Number(body?.duration);
   if (!(duration > 0) || duration > 60 * 60 * 3) throw new HttpError(400, 'The edit is empty, or longer than three hours.');

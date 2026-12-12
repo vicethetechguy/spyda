@@ -60,6 +60,7 @@ import {
 import { readProject, saveProject } from '../../lib/project-store'
 import { MOTION_FORMATS, type MotionFormat } from '../../lib/motion-harness'
 import { isMotionMention, partialMotionMention, startPipelineFromChat } from '../../lib/motion-pipeline'
+import BrandMentionMenu from '../brand/BrandMentionMenu'
 import SpydaSelect from '../ui/SpydaSelect'
 import { fetchBlob, useDownload } from '../DownloadProvider'
 
@@ -270,6 +271,7 @@ function Composer({
             <Clapperboard className="h-3.5 w-3.5 shrink-0" /> Send to open Motion studio: your message and pictures start the 10-stage pipeline (2,000 credits for the whole video, charged stage by stage).
           </p>
         ) : null}
+        <BrandMentionMenu draft={draft} setDraft={setDraft} onPicked={() => textareaRef.current?.focus()} />
         <div className="mt-1 flex items-center gap-2">
           <button
             type="button"

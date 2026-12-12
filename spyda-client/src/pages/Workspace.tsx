@@ -9,12 +9,11 @@ import { usePaystackPayment } from 'react-paystack'
 import SidebarNav from '../components/ui/dashboard-sidebar'
 import ChatView, { type ChatSeed } from '../components/chat/ChatView'
 import AmbientField from '../components/AmbientField'
+import BrandStudio from '../components/brand/BrandStudio'
 import {
-  BrandAssetsView,
   HistoryView,
   ProjectsView,
   TemplatesView,
-  type BrandAsset,
   type WorkspaceProject,
 } from '../components/workspace/WorkspaceLibraryViews'
 import { SecurityPanel, SubscriptionView } from '../components/workspace/WorkspaceAccountViews'
@@ -279,7 +278,7 @@ export default function Workspace() {
     'p-active': 'Active Projects',
     'p-archived': 'Archived Projects',
     templates: 'Templates',
-    'brand-assets': 'Brand Assets',
+    'brand-assets': 'Brand assets',
     whitepaper: 'Whitepaper',
     guides: 'Knowledge base',
     wallet: 'Wallet',
@@ -295,13 +294,6 @@ export default function Workspace() {
     const source = project.generatedImage || project.referencePreview
     if (!source) return
     seedChat({ image: source, name: project.name || 'Spyda project', text: 'Keep working on this flyer with me.' })
-  }, [seedChat])
-
-  const handleUseBrandAsset = useCallback((asset: BrandAsset) => {
-    if (asset.kind === 'image') seedChat({ image: asset.value, name: asset.name, text: `Use my ${asset.name} in my flyer.` })
-    if (asset.kind === 'color') seedChat({ text: `Use my brand colour ${asset.value} in my flyer.` })
-    if (asset.kind === 'contact') seedChat({ text: `Add my ${asset.name} to the flyer: ${asset.value}` })
-    if (asset.kind === 'font') seedChat({ text: `Use my brand font ${asset.value} in my flyer.` })
   }, [seedChat])
 
   const handleUseTemplate = useCallback(async (source: string, name: string) => {
@@ -452,7 +444,7 @@ export default function Workspace() {
           {activeId === 'tasks' && <TasksView onClaimChange={handleWelcomeClaimChange} />}
           {['projects', 'p-active', 'p-archived'].includes(activeId) && <ProjectsView initialFilter={activeId === 'p-archived' ? 'archived' : 'active'} onOpenProject={handleOpenProject} onNewDesign={() => setActiveId('canvas')} />}
           {activeId === 'templates' && <TemplatesView onUseTemplate={handleUseTemplate} />}
-          {activeId === 'brand-assets' && <BrandAssetsView onUseAsset={handleUseBrandAsset} />}
+          {activeId === 'brand-assets' && <BrandStudio onUseInChat={text => seedChat({ text })} />}
           {activeId === 'whitepaper' && <WhitepaperView />}
           {activeId === 'guides' && <GuidesView />}
           {activeId === 'wallet' && <WalletView key={walletRefreshKey} onFund={() => setActiveId('fund')} onSend={() => setActiveId('wallet-send')} />}

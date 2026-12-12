@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import BrandMentionMenu from '../brand/BrandMentionMenu'
 import { Check, Loader2, Scissors, Sparkles, X } from '../ui/icons'
 import {
   CUT_AI_CREDITS, clipList, hearEdit, normaliseRanges, requestCutPlan, savedSeconds, stillTimes,
@@ -133,11 +134,12 @@ export default function CutAssistant({ project, media, selected, captureStills, 
 
             <label className="block">
               <span className="sr-only">What should Spyda AI cut?</span>
-              <textarea value={request} disabled={working} onChange={event => setRequest(event.target.value)} rows={4} maxLength={2000}
+              <textarea value={request} disabled={working} onChange={event => setRequest(event.target.value)} rows={4} maxLength={3000}
                 onKeyDown={event => { event.stopPropagation(); if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) void run() }}
-                placeholder="Tell Spyda AI what to cut, e.g. “Remove the pauses and every ‘um’, and cut the part where I repeat the intro.”"
+                placeholder="Tell Spyda AI what to cut (type @brand/ to use a brand kit), e.g. “Remove the pauses and every ‘um’, and cut the part where I repeat the intro.”"
                 className="w-full resize-none rounded-xl border border-white/[0.08] bg-black/30 p-3 text-[12px] leading-5 outline-none placeholder:text-muted-foreground/70 focus:border-primary/50" />
             </label>
+            {working ? null : <BrandMentionMenu draft={request} setDraft={setRequest} className="mt-1.5" />}
 
             {error ? <p role="alert" className="rounded-lg bg-red-500/10 px-3 py-2 text-[11px] leading-5 text-red-300">{error}</p> : null}
 

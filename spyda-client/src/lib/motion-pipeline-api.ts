@@ -1,4 +1,5 @@
 import { spydaRequestHeaders } from './spyda-api'
+import { withBrandContext } from './brands'
 
 /** Calls api/motion.ts for the pipeline; the server charges and refunds credits itself. */
 
@@ -13,7 +14,12 @@ async function post<T>(body: Record<string, unknown>): Promise<T & { billing?: B
   const response = await fetch('/api/motion', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...headers },
-    body: JSON.stringify(body),
+    // "@brand/..." in the notes brings that brand's brief along.
+    body: JSON.stringify({
+      ...body,
+      ...(typeof body.notes === 'string' ? { notes: withBrandContext(body.notes, 3900) } : {}),
+      ...(typeof body.fixes === 'string' ? { fixes: withBrandContext(body.fixes, 5800) } : {}),
+    }),
   })
   const payload = await response.json().catch(() => ({ ok: false, error: `Spyda could not reach the motion service (${response.status}).` }))
   if (!response.ok || !payload?.ok) {

@@ -1,4 +1,5 @@
 import { createStore, del, get, keys, set } from 'idb-keyval'
+import { mentionedBrands, plainBrandText } from './brands'
 
 /**
  * The motion design production pipeline: ten stages from creative discovery to
@@ -339,13 +340,17 @@ export function partialMotionMention(text: string) {
  */
 export async function startPipelineFromChat(input: { text: string; images: Array<{ dataUrl: string; name: string }>; format?: PipelineFormat }) {
   const notes = input.text.replace(new RegExp(MOTION_MENTION.source, 'gi'), ' ').replace(/\s{2,}/g, ' ').trim()
-  const title = notes.replace(/[.!?].*$/s, '').slice(0, 48).trim()
+  const named = plainBrandText(notes).trim()
+  const title = (named === mentionedBrands(notes).map(brand => brand.name).join(' ') && named ? `${named} motion design` : named).replace(/[.!?].*$/s, '').slice(0, 48).trim()
   const pipeline = newPipeline(title ? title[0].toUpperCase() + title.slice(1) : 'New motion design')
   pipeline.discovery.notes = notes
   const seconds = lengthFromText(notes)
   if (seconds) pipeline.duration = seconds
   if (input.format) pipeline.format = input.format
-  for (const [index, image] of input.images.slice(0, 6).entries()) {
+  const brandLogos = mentionedBrands(input.text)
+    .flatMap(brand => brand.assets.filter(asset => asset.kind === 'image').slice(0, 2).map(asset => ({ dataUrl: asset.value, name: `${brand.name} ${asset.name}.png` })))
+  const images = [...input.images, ...brandLogos.filter(logo => !input.images.some(image => image.dataUrl === logo.dataUrl))]
+  for (const [index, image] of images.slice(0, 6).entries()) {
     const blob = await (await fetch(image.dataUrl)).blob()
     const id = `${pipeline.id}-chat-${index}`
     await saveFile(id, blob)

@@ -1,3 +1,4 @@
+import { withBrandContext } from './brands'
 import { createStore, get, set } from 'idb-keyval'
 import type { MotionFormat } from './motion-harness'
 
@@ -210,7 +211,7 @@ function toApiTurns(messages: ChatMessage[]) {
         ? `${message.text}\n[Generated a new version: ${message.edit.summary}]`
         : message.motion?.status === 'done'
           ? `[Made a motion design: ${message.motion.title || 'untitled'}]`
-          : message.text || (message.motion ? '[Motion design]' : ''),
+          : (message.role === 'user' ? withBrandContext(message.text || '', 7600) : message.text) || (message.motion ? '[Motion design]' : ''),
       images: message.role === 'user'
         ? message.images
         : message.edit?.status === 'done' && message.edit.resultImage?.startsWith('data:image/jpeg')
@@ -237,7 +238,7 @@ export async function requestEdit(
   const response = await fetch('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...headers },
-    body: JSON.stringify({ action: 'edit', instruction, image, dimensions }),
+    body: JSON.stringify({ action: 'edit', instruction: withBrandContext(instruction, 3000), image, dimensions }),
   })
   return readJson<{
     ok: true
@@ -261,7 +262,7 @@ export async function requestMotion(
   const response = await fetch('/api/motion', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...headers },
-    body: JSON.stringify(input),
+    body: JSON.stringify({ ...input, brief: withBrandContext(input.brief, 3900) }),
   })
   return readJson<{
     ok: true
@@ -280,7 +281,7 @@ export async function requestCanvasAssist(
   const response = await fetch('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...headers },
-    body: JSON.stringify({ action: 'assist', ...input }),
+    body: JSON.stringify({ action: 'assist', ...input, instruction: withBrandContext(input.instruction, 6000) }),
   })
   return readJson<{ ok: true; reply: string; operations: unknown[] }>(response)
 }

@@ -52,6 +52,7 @@ const spydaNavGroups: NavGroupData[] = [
       { id: 'motion', title: 'Motion studio', icon: Sparkles },
       { id: 'video', title: 'Video editor', icon: Clapperboard },
       { id: 'studio', title: 'Ebooks & slides', icon: BookOpen },
+      { id: 'brand-assets', title: 'Brand assets', icon: Palette },
       { id: 'gallery', title: 'Gallery', icon: Image },
       { id: 'history', title: 'History', icon: Clock },
       { id: 'tasks', title: 'Tasks', icon: Gift },
@@ -70,7 +71,6 @@ const spydaNavGroups: NavGroupData[] = [
         ],
       },
       { id: 'templates', title: 'Templates', icon: Blocks },
-      { id: 'brand-assets', title: 'Brand Assets', icon: Palette },
     ],
   },
   {

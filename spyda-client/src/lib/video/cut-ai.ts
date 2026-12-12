@@ -1,3 +1,4 @@
+import { withBrandContext } from '../brands'
 /**
  * Spyda AI on the Cut page, the browser's half: hear the edit (mix the main
  * track's sound, find the quiet parts, send it to be transcribed), ask
@@ -213,7 +214,7 @@ export async function call<T>(body: Record<string, unknown>): Promise<T> {
   const response = await fetch('/api/video-ai', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-    body: JSON.stringify(body),
+    body: JSON.stringify(typeof body.request === 'string' ? { ...body, request: withBrandContext(body.request, 5800) } : body),
   })
   const json = await response.json().catch(() => null)
   if (!response.ok || !json?.ok) throw new Error(json?.error || `Spyda AI could not be reached (${response.status}).`)

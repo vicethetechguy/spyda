@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import BrandMentionMenu from '../brand/BrandMentionMenu'
 import { Check, Loader2, Sparkles, X } from '../ui/icons'
 import { CUT_AI_CREDITS, hearEdit, stillTimes } from '../../lib/video/cut-ai'
 import { TITLE_STYLE_LABEL, editClipList, requestEditPlan, type EditPlan } from '../../lib/video/edit-ai'
@@ -145,11 +146,12 @@ export default function EditAssistant({ project, media, captureStills, onApply, 
 
             <label className="block">
               <span className="sr-only">What should Spyda AI add?</span>
-              <textarea value={request} disabled={working} onChange={event => setRequest(event.target.value)} rows={4} maxLength={2000}
+              <textarea value={request} disabled={working} onChange={event => setRequest(event.target.value)} rows={4} maxLength={3000}
                 onKeyDown={event => { event.stopPropagation(); if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) void run() }}
-                placeholder="Tell Spyda AI what to add, e.g. “Captions for everything I say, and a title card at the start that says what the video is about.”"
+                placeholder="Tell Spyda AI what to add (type @brand/ to use a brand kit), e.g. “Captions for everything I say, and a title card at the start that says what the video is about.”"
                 className="w-full resize-none rounded-xl border border-white/[0.08] bg-black/30 p-3 text-[12px] leading-5 outline-none placeholder:text-muted-foreground/70 focus:border-primary/50" />
             </label>
+            {working ? null : <BrandMentionMenu draft={request} setDraft={setRequest} className="mt-1.5" />}
 
             {error ? <p role="alert" className="rounded-lg bg-red-500/10 px-3 py-2 text-[11px] leading-5 text-red-300">{error}</p> : null}
 

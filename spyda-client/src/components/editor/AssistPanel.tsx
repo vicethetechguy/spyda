@@ -1,6 +1,7 @@
 import { useEffect, useRef, type KeyboardEvent } from 'react'
 import { ArrowUp, Loader2, Mic, Sparkles, Square } from '../ui/icons'
 import { useSpeechInput } from '../chat/useSpeechInput'
+import BrandMentionMenu from '../brand/BrandMentionMenu'
 
 /**
  * Spyda AI beside the canvas: ask in words, and the design changes as layers
@@ -122,6 +123,7 @@ export default function AssistPanel({ entries, draft, setDraft, onSend, busy, bl
           placeholder={speech.listening ? 'Listening…' : blank ? 'Describe the design you want…' : 'Ask for a change…'}
           className="block w-full resize-none bg-transparent px-2 py-1.5 text-[13px] leading-5 outline-none placeholder:text-muted-foreground/60"
         />
+        <BrandMentionMenu draft={draft} setDraft={setDraft} onPicked={() => inputRef.current?.focus()} />
         <div className="flex items-center justify-end gap-1.5">
           {speech.supported ? (
             <button
