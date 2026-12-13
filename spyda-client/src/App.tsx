@@ -1,6 +1,7 @@
 import { SpydaDialogHost } from './components/SpydaDialog'
 import TooltipLayer from './components/ui/TooltipLayer'
 import { DownloadProvider } from './components/DownloadProvider'
+import { FeedbackHost } from './components/feedback/FeedbackHost'
 import { Suspense, lazy, useEffect, useState } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useParams } from 'react-router-dom'
 import { AuthProvider, useAuth } from './lib/AuthContext'
@@ -40,6 +41,7 @@ const Workspace = lazyRoute(() => import('./pages/Workspace'))
 const Auth = lazyRoute(() => import('./pages/Auth'))
 const Beta = lazyRoute(() => import('./pages/Beta'))
 const Admin = lazyRoute(() => import('./pages/Admin'))
+const Notifications = lazyRoute(() => import('./pages/Notifications'))
 const Editor = lazyRoute(() => import('./pages/Editor'))
 const NewCanvas = lazyRoute(() => import('./pages/NewCanvas'))
 const CanvasHome = lazyRoute(() => import('./pages/CanvasHome'))
@@ -145,6 +147,7 @@ function App() {
         <DownloadProvider>
         <TooltipLayer />
         <SpydaDialogHost />
+        <FeedbackHost />
         <Suspense fallback={<SpydaSplash message="Loading" />}>
         <Routes>
           <Route path="/" element={<Landing />} />
@@ -156,6 +159,13 @@ function App() {
               <WorkspaceErrorBoundary>
                 <Workspace />
               </WorkspaceErrorBoundary>
+            </ProtectedRoute>
+          } />
+          <Route path="/notifications" element={
+            <ProtectedRoute>
+              <Suspense fallback={<SpydaSplash message="Opening notifications" />}>
+                <Notifications />
+              </Suspense>
             </ProtectedRoute>
           } />
           <Route path="/motion" element={

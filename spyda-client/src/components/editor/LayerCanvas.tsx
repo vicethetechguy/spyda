@@ -31,7 +31,8 @@ const TOUCH_SCREEN = typeof window !== 'undefined' && window.matchMedia?.('(poin
  * separate overlay Layer so its handles are never clipped by a layer's own bounds.
  */
 
-const MIN_DISPLAY_SIZE = 160
+/** The artboard's shorter side never draws smaller than this; both sides shrink together. */
+const MIN_DISPLAY_SIZE = 96
 
 export type LayerCanvasProps = {
   document: DesignDocument
@@ -70,7 +71,7 @@ export type LayerCanvasProps = {
   /** The path being drawn, in canvas percent. */
   penPoints?: [number, number][]
   onPenPoint?: (point: [number, number]) => void
-  /** View zoom: 1 fits the artboard to the viewport; above 1 the viewport scrolls. */
+  /** Zoom relative to the scale set when the design opens or Fit is used. */
   zoom?: number
   /** Alt/Ctrl/Cmd + wheel or a pinch asks for a new zoom. */
   onZoomChange?: (zoom: number) => void
@@ -114,6 +115,8 @@ const ARTBOARD_GAP = 56
 
 /** Room around the artboard: the padding on each side and the label above it. */
 const FRAME_PADDING = 28
+/** Panning stops when this much of the artboards is still in view. */
+const PAN_KEEP_VISIBLE = 96
 const LABEL_HEIGHT = 18
 
 function parseAspectRatio(value: string) {
@@ -367,35 +370,67 @@ export default function LayerCanvas({
     return () => observer.disconnect()
   }, [])
 
-  // Fit the document inside the viewport without ever letterboxing unevenly.
-  const display = useMemo(() => {
+  // Keep the editor's scale when the window, panels or artboard are resized.
+  // The Smart Resize preview continues to fit its preview panel automatically.
+  const baseWidth = document.canvas.width || backgroundImage?.naturalWidth || fallbackImage?.naturalWidth || 1000
+  const fittedScale = useMemo(() => {
     // A container that has not been given a height yet still has a width, and
     // falling back to the ratio keeps the Stage mounted instead of leaving an
     // empty panel that never recovers.
     const roomX = Math.max(0, viewport.width - FRAME_PADDING * 2)
     const roomY = Math.max(0, viewport.height - FRAME_PADDING * 2 - (artboardLabel ? LABEL_HEIGHT : 0))
     const available = roomY || (roomX ? roomX / aspect : 0)
-    if (!roomX || !available) return { width: 0, height: 0, scale: 1 }
-    const byWidth = { width: roomX, height: roomX / aspect }
-    const fitted = byWidth.height <= available
-      ? byWidth
-      : { width: available * aspect, height: available }
-    const width = Math.max(MIN_DISPLAY_SIZE, Math.floor(fitted.width * zoom))
-    const height = Math.max(MIN_DISPLAY_SIZE, Math.floor(fitted.height * zoom))
-    const baseWidth = document.canvas.width || backgroundImage?.naturalWidth || width
-    return { width, height, scale: width / baseWidth }
-  }, [artboardLabel, aspect, backgroundImage, document.canvas.width, viewport.height, viewport.width, zoom])
+    return Math.min(roomX, available * aspect) / baseWidth
+  }, [artboardLabel, aspect, baseWidth, viewport.height, viewport.width])
+
+  const [fit, setFit] = useState<{ id: string; key: number; scale: number } | null>(null)
+  const currentFit = fit?.id === document.id && fit.key === recenterKey ? fit : null
+  useLayoutEffect(() => {
+    if (onZoomChange && !currentFit && fittedScale > 0) {
+      setFit({ id: document.id, key: recenterKey, scale: fittedScale })
+    }
+  }, [onZoomChange, currentFit, fittedScale, document.id, recenterKey])
+
+  const scale = (onZoomChange ? currentFit?.scale ?? fittedScale : fittedScale) * zoom
+  // Clamping width and height separately squashed a zoomed-out page into a
+  // square and cropped its content; one floor for the scale keeps its shape.
+  const shownScale = scale > 0 ? Math.max(scale, MIN_DISPLAY_SIZE / Math.min(baseWidth, baseWidth / aspect)) : 0
+  const display = shownScale > 0 ? {
+    width: Math.floor(baseWidth * shownScale),
+    height: Math.floor(baseWidth * shownScale / aspect),
+    scale: shownScale,
+  } : { width: 0, height: 0, scale: 1 }
 
   useEffect(() => {
     if (display.width) onDisplayScale?.(display.scale)
   }, [display.scale, display.width, onDisplayScale])
 
-  const fits = display.width + FRAME_PADDING * 2 <= viewport.width + 1 && display.height + FRAME_PADDING * 2 + (artboardLabel ? LABEL_HEIGHT : 0) <= viewport.height + 1
-
   // Measure relative to the active artboard, independent of padding and neighbouring pages.
   const artboardRef = useRef<HTMLDivElement | null>(null)
   const wheelAnchor = useRef<{ x: number; y: number; clientX: number; clientY: number } | null>(null)
   const centre = useRef({ x: 0.5, y: 0.5 })
+  // Only scrolling the person does moves the remembered centre. When the
+  // panels settle and the view resizes, the browser clamps the scroll on its
+  // own; taking that as a pan is what opened designs off-centre.
+  const lastInput = useRef(0)
+  useEffect(() => {
+    const element = containerRef.current
+    if (!element) return
+    const mark = () => { lastInput.current = performance.now() }
+    const markDrag = (event: PointerEvent) => { if (event.buttons) mark() }
+    element.addEventListener('wheel', mark, { passive: true })
+    element.addEventListener('pointerdown', mark)
+    element.addEventListener('pointermove', markDrag)
+    element.addEventListener('touchmove', mark, { passive: true })
+    window.addEventListener('keydown', mark)
+    return () => {
+      element.removeEventListener('wheel', mark)
+      element.removeEventListener('pointerdown', mark)
+      element.removeEventListener('pointermove', markDrag)
+      element.removeEventListener('touchmove', mark)
+      window.removeEventListener('keydown', mark)
+    }
+  }, [containerRef])
   const rememberCentre = useCallback(() => {
     const element = containerRef.current, box = artboardRef.current?.getBoundingClientRect()
     if (!element || !box?.width || !box.height) return
@@ -409,13 +444,13 @@ export default function LayerCanvas({
     const element = containerRef.current, box = artboardRef.current?.getBoundingClientRect()
     if (!element || !box) return
     const view = element.getBoundingClientRect()
-    const anchor = fits ? null : wheelAnchor.current
+    const anchor = wheelAnchor.current
     wheelAnchor.current = null
-    const point = fits ? { x: 0.5, y: 0.5 } : anchor ?? centre.current
+    const point = anchor ?? centre.current
     element.scrollLeft += box.left + point.x * box.width - (anchor?.clientX ?? view.left + element.clientWidth / 2)
     element.scrollTop += box.top + point.y * box.height - (anchor?.clientY ?? view.top + element.clientHeight / 2)
     rememberCentre()
-  }, [display.width, display.height, zoom, fits, rememberCentre, containerRef])
+  }, [display.width, display.height, zoom, viewport.width, viewport.height, rememberCentre, containerRef])
 
   // Opening a page, or Fit, puts this artboard in the middle of the view.
   useLayoutEffect(() => {
@@ -428,7 +463,7 @@ export default function LayerCanvas({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recenterKey, document.id, Boolean(display.width), otherArtboards?.before.length])
 
-  // The middle mouse button moves a zoomed-in view; a plain drag always moves layers.
+  // The middle mouse button pans the view without moving layers.
   const [panning, setPanning] = useState(false)
   const startPan = useCallback((event: React.PointerEvent) => {
     const element = containerRef.current
@@ -495,17 +530,16 @@ export default function LayerCanvas({
   zoomRef.current = zoom
   useEffect(() => {
     const element = containerRef.current
-    if (!element) return
+    if (!element || !onZoomChange) return
     const onWheel = (event: WheelEvent) => {
       if (event.defaultPrevented) return
       const action = canvasWheel(event, zoomRef.current, element.clientWidth)
       if (!action) return
       if (action.kind === 'pan') {
         event.preventDefault()
-        if (!fits) element.scrollLeft += action.left
+        element.scrollLeft += action.left
         return
       }
-      if (!onZoomChange) return
       event.preventDefault()
       if (action.zoom === zoomRef.current) return
       const box = artboardRef.current?.getBoundingClientRect()
@@ -521,7 +555,7 @@ export default function LayerCanvas({
     }
     element.addEventListener('wheel', onWheel, { passive: false })
     return () => element.removeEventListener('wheel', onWheel)
-  }, [onZoomChange, containerRef, fits])
+  }, [onZoomChange, containerRef])
 
   const toPercent = useCallback((pixels: number, total: number) => {
     if (!total) return 0
@@ -746,7 +780,7 @@ export default function LayerCanvas({
   return (
     <div
       ref={containerRef}
-      onScroll={rememberCentre}
+      onScroll={() => { if (panning || performance.now() - lastInput.current < 1000) rememberCentre() }}
       onPointerDownCapture={event => {
         if (event.button === 1) startPan(event)
       }}
@@ -758,13 +792,14 @@ export default function LayerCanvas({
         if (target.tagName !== 'CANVAS' && target.tagName !== 'TEXTAREA') { setEditingId(null); onSelect(null) }
       }}
       onContextMenu={event => event.preventDefault()}
-      className={`${fits ? 'overflow-hidden' : 'overflow-auto'} overscroll-contain [scrollbar-gutter:stable] [scrollbar-width:thin] ${panning ? 'cursor-grabbing [&_*]:!cursor-grabbing' : ''} ${className ?? ''}`}
+      className={`${onZoomChange ? 'overflow-auto [scrollbar-gutter:stable] [scrollbar-width:thin] [overflow-anchor:none]' : 'overflow-hidden'} overscroll-contain ${panning ? 'cursor-grabbing [&_*]:!cursor-grabbing' : ''} ${className ?? ''}`}
     >
-      {/* w-max + m-auto: the artboard stays centred while it fits, scrollable once zoomed past the view. */}
-      {/* Leave space to bring even the extreme corners of a magnified design into view. */}
+      {/* Give the editor room to pan even when the entire artboard fits. Half a view
+          of padding left only the artboard's own width to scroll, so a zoomed-out
+          flyer could barely move; this lets it travel until PAN_KEEP_VISIBLE is left. */}
       <div className="flex h-max min-h-full w-max min-w-full" style={{
-        paddingInline: !fits || otherArtboards ? Math.max(FRAME_PADDING, viewport.width / 2) : FRAME_PADDING,
-        paddingBlock: !fits ? Math.max(FRAME_PADDING, viewport.height / 2) : FRAME_PADDING,
+        paddingInline: onZoomChange ? Math.max(FRAME_PADDING, viewport.width - PAN_KEEP_VISIBLE) : FRAME_PADDING,
+        paddingBlock: onZoomChange ? Math.max(FRAME_PADDING, viewport.height - PAN_KEEP_VISIBLE) : FRAME_PADDING,
       }}>
       <div className="m-auto flex items-start" style={{ gap: ARTBOARD_GAP }}>
       {otherArtboards?.before.map(board => <SideArtboardTile key={board.id} board={board} scale={display.scale} />)}

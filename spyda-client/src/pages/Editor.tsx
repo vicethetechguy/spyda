@@ -1214,7 +1214,7 @@ export default function Editor() {
       const pan = canvasKeyPan(event)
       if (pan && canvasViewport.current && !target?.isContentEditable && !showShortcuts) {
         event.preventDefault()
-        if (zoom > 1) canvasViewport.current.scrollBy(pan)
+        canvasViewport.current.scrollBy(pan)
         return
       }
       // While drawing, the pen owns Enter, Escape and Backspace.

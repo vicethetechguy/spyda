@@ -387,8 +387,10 @@ function PillRail({ currentId, onSelect, taskBadge, expanded, onToggle, classNam
   return (
     <nav
       aria-label="Workspace"
-      className={`relative flex h-full flex-col overflow-hidden rounded-[26px] border border-white/[0.12] bg-[linear-gradient(180deg,#0f7a59_0%,#0b5a42_32%,#08291f_70%,#050c0a_100%)] py-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_18px_40px_rgba(0,0,0,0.45)] w-full ${className}`}
+      className={`relative flex h-full flex-col overflow-hidden rounded-[26px] border border-transparent bg-[linear-gradient(180deg,#0f7a59_0%,#0b5a42_32%,#08291f_70%,#050c0a_100%)] py-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_18px_40px_rgba(0,0,0,0.45)] w-full ${className}`}
     >
+      {/* The rim fades out toward the foot, so the bottom has no bright edge the top does not. */}
+      <span aria-hidden="true" className="pointer-events-none absolute -inset-px rounded-[26px] border border-white/[0.12] [mask-image:linear-gradient(180deg,#000_0%,#000_45%,transparent_92%)]" />
       {/* Soft stars in the glass, as on the editor's rail. */}
       <span aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-60 [background-image:radial-gradient(1px_1px_at_20%_12%,rgba(255,255,255,0.7),transparent),radial-gradient(1px_1px_at_70%_30%,rgba(255,255,255,0.5),transparent),radial-gradient(1px_1px_at_40%_55%,rgba(255,255,255,0.35),transparent)]" />
       <div className={`relative mb-2 flex shrink-0 items-center border-b border-white/10 pb-3 ${expanded ? 'mx-2 gap-2.5 px-1' : 'mx-2 justify-center'}`}>

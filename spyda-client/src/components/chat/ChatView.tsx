@@ -1,5 +1,5 @@
 import { SecureImage } from '../secure/SecureMedia'
-import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -541,6 +541,19 @@ function ThinkingRow() {
 
 /* ── The view ── */
 
+/** Where the reader was in each conversation, so a reload lands on the same spot. */
+const SCROLL_KEY = 'spyda.chatScroll'
+type ScrollMemory = { id: string; top: number; gap: number }
+
+function readScrollMemory(): ScrollMemory | null {
+  try {
+    const value = JSON.parse(window.localStorage.getItem(SCROLL_KEY) || 'null') as ScrollMemory | null
+    return value && typeof value.id === 'string' && Number.isFinite(value.top) && Number.isFinite(value.gap) ? value : null
+  } catch {
+    return null
+  }
+}
+
 export default function ChatView({ modelProvider, headerSlot, seed, onOpenWallet }: ChatViewProps) {
   const { user } = useAuth()
   const navigate = useNavigate()
@@ -562,6 +575,10 @@ export default function ChatView({ modelProvider, headerSlot, seed, onOpenWallet
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const loaded = useRef(false)
+  // Until the last conversation is back, show nothing rather than the welcome screen.
+  const [restoring, setRestoring] = useState(true)
+  const restoredFor = useRef<string | null>(null)
+  const skipSmoothScroll = useRef(false)
 
   const byok = Boolean(keys.openai)
   const cost = generationCreditCost(modelProvider, byok)
@@ -596,7 +613,7 @@ export default function ChatView({ modelProvider, headerSlot, seed, onOpenWallet
       const latest = list[0] ? await loadConversation(list[0].id) : null
       if (active && latest && !loaded.current) setConversation(latest)
       loaded.current = true
-    })
+    }).catch(() => { loaded.current = true }).finally(() => { if (active) setRestoring(false) })
     return () => { active = false }
   }, [])
 
@@ -609,9 +626,61 @@ export default function ChatView({ modelProvider, headerSlot, seed, onOpenWallet
     return () => window.clearTimeout(timer)
   }, [conversation])
 
+  // Opening a conversation (on reload, or from history) puts the reader back
+  // where they were, instantly and before paint, instead of scrolling from the
+  // top. Images that load afterwards grow the page, so the spot is held until
+  // the reader scrolls themselves.
+  useLayoutEffect(() => {
+    const element = scrollRef.current
+    if (restoring || !element || !messages.length || restoredFor.current === conversation.id) return
+    restoredFor.current = conversation.id
+    skipSmoothScroll.current = true
+    const memory = readScrollMemory()
+    const target = memory?.id === conversation.id && memory.gap > 48 ? memory.top : null
+    const place = () => { element.scrollTop = target ?? element.scrollHeight }
+    place()
+    const content = element.firstElementChild
+    if (!content || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(place)
+    observer.observe(content)
+    const release = () => observer.disconnect()
+    const timer = window.setTimeout(release, 4000)
+    const events = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
+    events.forEach(name => element.addEventListener(name, release, { once: true, passive: true }))
+    return () => {
+      release()
+      window.clearTimeout(timer)
+      events.forEach(name => element.removeEventListener(name, release))
+    }
+  }, [conversation.id, messages.length, restoring])
+
   useEffect(() => {
+    if (skipSmoothScroll.current) { skipSmoothScroll.current = false; return }
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })
   }, [messages.length, thinking])
+
+  const rememberScroll = useCallback(() => {
+    const element = scrollRef.current
+    if (!element || restoredFor.current !== conversation.id) return
+    try {
+      window.localStorage.setItem(SCROLL_KEY, JSON.stringify({
+        id: conversation.id,
+        top: Math.round(element.scrollTop),
+        gap: Math.round(element.scrollHeight - element.scrollTop - element.clientHeight),
+      } satisfies ScrollMemory))
+    } catch { /* storage full or blocked */ }
+  }, [conversation.id])
+  // A reload or tab close keeps the very last position, even mid-scroll.
+  useEffect(() => {
+    const save = () => rememberScroll()
+    const onVisibility = () => { if (document.visibilityState === 'hidden') save() }
+    window.addEventListener('pagehide', save)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      window.removeEventListener('pagehide', save)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [rememberScroll])
 
   const attach = useCallback(async (files: File[]) => {
     const images = files.filter(file => file.type.startsWith('image/'))
@@ -993,7 +1062,9 @@ export default function ChatView({ modelProvider, headerSlot, seed, onOpenWallet
         </div>
       ) : null}
 
-      {empty ? (
+      {restoring ? (
+        <div className="min-h-0 flex-1" aria-busy="true" />
+      ) : empty ? (
         // Auto margins centre the welcome when it fits and start it at the top
         // when it does not; justify-center would push the orb out of reach.
         <div className="relative flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-4 pb-8 pt-8 [scrollbar-width:none] sm:pt-10 [&::-webkit-scrollbar]:hidden">
@@ -1025,7 +1096,7 @@ export default function ChatView({ modelProvider, headerSlot, seed, onOpenWallet
         </div>
       ) : (
         <>
-          <div ref={scrollRef} className="relative min-h-0 flex-1 overflow-y-auto px-4 pt-6">
+          <div ref={scrollRef} onScroll={rememberScroll} className="relative min-h-0 flex-1 overflow-y-auto px-4 pt-6">
             <div className="mx-auto flex max-w-3xl flex-col gap-7 pb-6">
               {messages.map((message, index) => (
                 <MessageRow key={message.id} message={message} live={!thinking && index === lastReplyIndex} loading={message.edit?.status === 'generating' || message.motion?.status === 'generating'}>

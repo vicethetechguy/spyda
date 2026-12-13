@@ -26,6 +26,7 @@ import {
   AtSign,
   Bell,
   CheckCheck,
+  MessageSquareText,
 } from '../components/ui/icons'
 import { useAuth } from '../lib/AuthContext'
 import { supabase } from '../lib/supabase'
@@ -54,15 +55,18 @@ import {
 } from '../lib/rewards'
 import { formatSpydaWalletId } from '../lib/code-format'
 import { AdminCommunityTasks } from '../components/admin/AdminCommunityTasks'
+import { AdminFeedback } from '../components/admin/AdminFeedback'
+import { devPreviewEnabled } from '../lib/dev-preview'
 
 const fmt = (n: number) => n.toLocaleString()
-type TabId = 'overview' | 'coupons' | 'users' | 'task-reviews' | 'tasks'
+type TabId = 'overview' | 'coupons' | 'users' | 'task-reviews' | 'tasks' | 'feedback'
 
 function notificationTarget(eventType: string): TabId {
   if (eventType === 'task_submitted') return 'task-reviews'
   if (eventType === 'community_task_submitted') return 'tasks'
   if (eventType === 'coupon_redeemed') return 'coupons'
   if (eventType === 'user_joined') return 'users'
+  if (eventType === 'beta_feedback') return 'feedback'
   return 'overview'
 }
 
@@ -806,7 +810,9 @@ export default function Admin() {
     )
   }
 
-  if (!user || !isAdminEmail(user.email)) {
+  // The local dev preview shows the Feedback tab with sample notes, never live data.
+  const preview = !user && devPreviewEnabled()
+  if (!preview && (!user || !isAdminEmail(user.email))) {
     // A signed-in non-admin is shown the login gate with a clear message.
     return <AdminLogin />
   }
@@ -817,6 +823,7 @@ export default function Admin() {
     { id: 'users', label: 'Users', icon: UsersIcon },
     { id: 'task-reviews', label: 'Task Reviews', icon: Gift },
     { id: 'tasks', label: 'Tasks', icon: Gift },
+    { id: 'feedback', label: 'Feedback', icon: MessageSquareText },
   ]
 
   return (
@@ -827,7 +834,7 @@ export default function Admin() {
             <SpydaMark className="h-9 w-9 text-sm" />
             <div>
               <p className="font-heading text-sm font-semibold leading-none">Spyda Admin</p>
-              <p className="mt-1 text-xs text-muted-foreground">{user.email}</p>
+              <p className="mt-1 text-xs text-muted-foreground">{user?.email ?? 'Local preview'}</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -863,6 +870,7 @@ export default function Admin() {
         {tab === 'users' && <UsersTab />}
         {tab === 'task-reviews' && <TaskReviewsTab />}
         {tab === 'tasks' && <AdminCommunityTasks />}
+        {tab === 'feedback' && <AdminFeedback preview={preview} />}
       </div>
     </div>
   )
