@@ -78,6 +78,7 @@ const MAP = {
   Loader2: 'refresh',
   Lock: 'lock',
   LockKeyhole: 'lock-keyhole',
+  LockOpen: 'lock-unlocked',
   LogOut: 'logout-2',
   Mail: 'letter',
   Maximize2: 'maximize',

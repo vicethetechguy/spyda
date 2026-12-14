@@ -19,9 +19,11 @@ export function prepareForEditing(document: DesignDocument): DesignDocument {
   const next = structuredClone(document)
   for (const object of next.objects) {
     if (object.protection.locked) continue
-    object.constraints.lockPosition = false
-    object.constraints.lockSize = false
-    object.constraints.lockRotation = false
+    // Layers the person locked in place stay locked.
+    const pinned = object.legacy.pinned === true
+    object.constraints.lockPosition = pinned
+    object.constraints.lockSize = pinned
+    object.constraints.lockRotation = pinned
     object.constraints.preserveLayerOrder = false
     // Opacity is presentation, not identity, so it is available on every kind -
     // the analysis only lists it for shapes because shapes are all it expects a

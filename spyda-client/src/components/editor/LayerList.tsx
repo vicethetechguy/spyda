@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import {
-  ArrowDown, ArrowUp, BadgeCheck, ChevronRight, Copy, Eye, EyeOff, Image as ImageIcon, Layers, Lock,
+  ArrowDown, ArrowUp, BadgeCheck, ChevronRight, Copy, Eye, EyeOff, Image as ImageIcon, Layers, Lock, LockOpen,
   MousePointerClick, QrCode, Shapes, Sparkles, Square, Trash2, Type,
   type LucideIcon,
 } from '../ui/icons'
@@ -23,6 +23,8 @@ export type LayerListProps = {
   onSelect: (objectId: string, mode?: 'replace' | 'toggle') => void
   onReorder: (objectId: string, direction: 'up' | 'down') => void
   onToggleVisibility: (object: DesignObject) => void
+  /** Pin a layer in place, or free it again. Left out, the list shows no lock button. */
+  onToggleLock?: (object: DesignObject) => void
   onDuplicate: (objectId: string) => void
   onRemove: (objectId: string) => void
   /** The picture a layer shows, for its thumbnail. */
@@ -65,6 +67,7 @@ export default function LayerList({
   onSelect,
   onReorder,
   onToggleVisibility,
+  onToggleLock,
   onDuplicate,
   onRemove,
   thumbnail,
@@ -126,6 +129,9 @@ export default function LayerList({
         const object = row.object
         const selected = selectedIds ? selectedIds.includes(object.id) : object.id === selectedId
         const movable = !object.constraints.preserveLayerOrder && !object.protection.locked
+        // Pinned by the person: stays where it is until unlocked. (Protected layers have no lock to undo.)
+        const pinned = object.constraints.lockPosition && !object.protection.locked
+        const lockable = Boolean(onToggleLock) && !object.protection.locked && object.kind !== 'background'
         const hidden = !object.status.visible
 
         return (
@@ -153,7 +159,7 @@ export default function LayerList({
                     {layerTitle(object)}
                   </span>
                   <span className="flex items-center gap-1 text-[10px] uppercase tracking-[0.1em] text-muted-foreground">
-                    {object.protection.locked ? <Lock className="h-2.5 w-2.5" aria-hidden /> : null}
+                    {object.protection.locked || pinned ? <Lock className="h-2.5 w-2.5" aria-hidden /> : null}
                     {kindLabel(object)}
                     {object.relationships.groupId && !row.nested ? <span className="rounded bg-primary/15 px-1 normal-case tracking-normal text-primary">group</span> : null}
                     {hidden ? <span className="normal-case tracking-normal">· hidden</span> : null}
@@ -182,6 +188,18 @@ export default function LayerList({
                 >
                   <ArrowDown className="h-3.5 w-3.5" aria-hidden />
                 </button>
+                {lockable ? (
+                  <button
+                    type="button"
+                    onClick={() => onToggleLock?.(object)}
+                    aria-pressed={pinned}
+                    title={pinned ? 'Unlock layer' : 'Lock layer in place'}
+                    aria-label={pinned ? `Unlock ${object.name}` : `Lock ${object.name}`}
+                    className={`rounded p-1 hover:bg-white/10 ${pinned ? 'text-primary' : 'text-muted-foreground hover:text-foreground'}`}
+                  >
+                    {pinned ? <Lock className="h-3.5 w-3.5" aria-hidden /> : <LockOpen className="h-3.5 w-3.5" aria-hidden />}
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   onClick={() => onToggleVisibility(object)}

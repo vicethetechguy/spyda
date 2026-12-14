@@ -41,6 +41,8 @@ export type DesignEditIntent = {
     | 'zIndex' | 'duplicate' | 'create'
     | 'borderRadius' | 'strokeWidth' | 'letterSpacing' | 'lineHeight'
     | 'flipX' | 'flipY' | 'lockAspectRatio'
+    /** The person's own lock: the layer keeps its place, size and angle until unlocked. */
+    | 'layerLocked'
     | 'fx' | 'groupId' | 'typography'
     /** The artboard itself: `{ width, height, left?, top? }` in pixels; objectId is ignored. */
     | 'canvasSize'
@@ -53,6 +55,8 @@ const STRUCTURAL_PROPERTIES: ReadonlyArray<DesignEditIntent['property']> = [
   'removed', 'visible', 'bounds', 'rotation', 'zIndex', 'duplicate', 'create',
   // Orientation and the proportion lock are transform settings, like rotation.
   'flipX', 'flipY', 'lockAspectRatio',
+  // Locking pins the layer where it is; it changes nothing it draws.
+  'layerLocked',
   // Effects and motion sit on top of a layer's content, so every unlocked layer takes them.
   'fx',
   // Grouping only ties layers together for selection; it changes nothing they draw.
@@ -231,6 +235,12 @@ export function applyDesignEdits(referenceInput: DesignDocument, intents: Design
       violations.push({ code: 'geometry-not-explicit', severity: 'error', objectId: object.id, message: `${object.name} geometry can change only through an explicit geometry edit.` })
       continue
     }
+    // A layer the person locked in place keeps its box and angle until they unlock it.
+    // (Measured locks from an analysis still allow an explicit move; see the note above.)
+    if (object.legacy.pinned === true && (intent.property === 'bounds' || intent.property === 'rotation')) {
+      violations.push({ code: 'bounds-changed', severity: 'error', objectId: object.id, message: `${object.name} is locked in place. Unlock it to move it.` })
+      continue
+    }
     if (!object.protection.editableProperties.includes(intent.property) && !STRUCTURAL_PROPERTIES.includes(intent.property)) {
       violations.push({ code: 'property-protected', severity: 'error', objectId: object.id, message: `${intent.property} is not editable on ${object.name}.` })
       continue
@@ -268,6 +278,15 @@ export function applyDesignEdits(referenceInput: DesignDocument, intents: Design
     if (intent.property === 'flipX') object.transform.flipX = Boolean(intent.value)
     if (intent.property === 'flipY') object.transform.flipY = Boolean(intent.value)
     if (intent.property === 'lockAspectRatio') object.constraints.lockAspectRatio = Boolean(intent.value)
+    if (intent.property === 'layerLocked') {
+      const on = Boolean(intent.value)
+      // Saved with the layer, so the lock is still there when the design is opened again.
+      if (on) object.legacy.pinned = true
+      else delete object.legacy.pinned
+      object.constraints.lockPosition = on
+      object.constraints.lockSize = on
+      object.constraints.lockRotation = on
+    }
     if (intent.property === 'groupId') object.relationships.groupId = typeof intent.value === 'string' && intent.value ? intent.value : null
     if (intent.property === 'fx') {
       // A partial patch: keys set to undefined are dropped, null switches an effect off.
@@ -306,6 +325,11 @@ export function applyDesignEdits(referenceInput: DesignDocument, intents: Design
       copy.zIndex = spec.zIndex ?? object.zIndex + 1
       copy.status.removed = false
       copy.status.consumed = false
+      // A copy is made to be placed somewhere new, so it never starts locked.
+      if (copy.legacy.pinned) {
+        delete copy.legacy.pinned
+        copy.constraints.lockPosition = copy.constraints.lockSize = copy.constraints.lockRotation = false
+      }
       candidate.objects.push(copy)
       const section = candidate.sections.find(item => item.id === copy.sectionId)
       if (section && !section.objectIds.includes(copy.id)) section.objectIds.push(copy.id)

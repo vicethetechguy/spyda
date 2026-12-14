@@ -3,7 +3,7 @@ import { ColorSwatch } from '../ui/ColorPicker'
 import type { DesignEditIntent } from '../../core/constraint-engine'
 import type { DesignObject, PercentBox } from '../../core/design-document'
 import { BUNDLED_FAMILIES, loadFontPreviews, previewFamily } from '../../lib/fonts'
-import { ArrowDown, ArrowUp, Copy, ImagePlus, Loader2, Lock, Shapes, Sparkles, Trash2, Wand2, WandSparkles } from '../ui/icons'
+import { ArrowDown, ArrowUp, Copy, ImagePlus, Loader2, Lock, LockOpen, Shapes, Sparkles, Trash2, Wand2, WandSparkles } from '../ui/icons'
 import EffectsPanel from './EffectsPanel'
 import GlowPanel from './GlowPanel'
 import { FONT_ACCEPT, addCustomFont, customFontsReady, listCustomFonts, onCustomFontsChange, removeCustomFont } from '../../lib/custom-fonts'
@@ -262,6 +262,8 @@ export default function PropertiesPanel({
   const isBackground = object.kind === 'background'
   const rounded = !isText && object.geometry?.type !== 'ellipse' && object.geometry?.type !== 'line' && object.geometry?.type !== 'path'
   const movable = !locked && !object.constraints.lockPosition && !isBackground
+  /** Pinned by the person with the Lock button (protected layers say so separately). */
+  const pinned = !locked && object.constraints.lockPosition && !isBackground
 
   const setBounds = (next: Partial<PercentBox>) => {
     if (!movable) return
@@ -298,7 +300,24 @@ export default function PropertiesPanel({
           <p className="truncate text-[12px] font-semibold">{object.name}</p>
           <p className="text-[9px] uppercase tracking-[0.12em] text-muted-foreground">{object.geometry?.type === 'path' ? 'vector' : object.geometry?.type ?? object.kind}</p>
         </div>
+        {!locked && !isBackground ? (
+          <button
+            type="button"
+            onClick={() => onIntent({ objectId: object.id, property: 'layerLocked', value: !pinned })}
+            aria-pressed={pinned}
+            title={pinned ? 'Unlock: let this layer move again' : 'Lock in place: this layer will not move while you edit others'}
+            className={`ml-auto inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-[11px] font-semibold ring-1 ring-inset transition-colors ${pinned ? 'bg-primary/15 text-primary ring-primary/40 hover:bg-primary/25' : 'text-muted-foreground ring-white/[0.1] hover:bg-white/[0.06] hover:text-foreground'}`}
+          >
+            {pinned ? <Lock className="h-3.5 w-3.5" /> : <LockOpen className="h-3.5 w-3.5" />}
+            {pinned ? 'Locked' : 'Lock'}
+          </button>
+        ) : null}
       </div>
+      {pinned ? (
+        <p className="mb-2 flex items-center gap-1.5 rounded-md bg-primary/[0.08] px-2 py-1.5 text-[10px] text-muted-foreground">
+          <Lock className="h-3 w-3 text-primary" /> Locked in place. You can still change its look; tap Locked to move it again.
+        </p>
+      ) : null}
       {locked ? (
         <p className="mb-2 flex items-center gap-1.5 rounded-md bg-white/[0.04] px-2 py-1.5 text-[10px] text-muted-foreground">
           <Lock className="h-3 w-3" /> This layer is protected and cannot be edited.

@@ -669,6 +669,12 @@ export default function Editor() {
     applyIntent({ objectId: object.id, property: 'visible', value: !object.status.visible })
   }, [applyIntent])
 
+  /** Pin a layer where it is, so editing everything around it never moves it; one step to undo. */
+  const handleToggleLock = useCallback((object: DesignObject) => {
+    const locking = !object.constraints.lockPosition
+    applyStep([{ objectId: object.id, property: 'layerLocked', value: locking }], locking ? 'Lock layer' : 'Unlock layer')
+  }, [applyStep])
+
   /** A new layer from the toolbar or a shortcut, selected and ready to edit. */
   const addLayer = useCallback((kind: NewLayerKind, options: Parameters<typeof makeLayer>[2] = {}) => {
     if (!design) return
@@ -1535,6 +1541,9 @@ export default function Editor() {
       copy.zIndex = ++z
       copy.status = { visible: true, removed: false, consumed: false }
       copy.protection = { ...copy.protection, locked: false }
+      // A pasted copy goes somewhere new, so it never arrives locked in place.
+      delete copy.legacy.pinned
+      copy.constraints = { ...copy.constraints, lockPosition: false, lockSize: false, lockRotation: false }
       const group = source.relationships.groupId
       if (group) {
         if (!groups.has(group)) groups.set(group, `group-${newObjectId().slice(6)}`)
@@ -2261,6 +2270,7 @@ export default function Editor() {
         { label: 'Flip horizontal', onSelect: () => flipSelected('flipX'), disabled: noSelection, checked: selectedObject ? Boolean(selectedObject.transform.flipX) : undefined },
         { label: 'Flip vertical', onSelect: () => flipSelected('flipY'), disabled: noSelection, checked: selectedObject ? Boolean(selectedObject.transform.flipY) : undefined },
         { label: 'Hide / show', onSelect: () => selectedObject && handleToggleVisibility(selectedObject), disabled: noSelection },
+        { label: selectedObject?.constraints.lockPosition ? 'Unlock layer' : 'Lock layer', onSelect: () => selectedObject && handleToggleLock(selectedObject), disabled: noSelection || !selectedObject || selectedObject.protection.locked || selectedObject.kind === 'background' },
         { separator: true },
         { label: 'Remove background', onSelect: () => selectedObject && handleRemoveBackground(selectedObject), disabled: !selectedPicture || Boolean(pictureBusy) },
         { label: 'Enhance picture', onSelect: () => selectedObject && handleEnhance(selectedObject), disabled: !selectedPicture || Boolean(pictureBusy) },
@@ -2761,6 +2771,7 @@ export default function Editor() {
                         onSelect={selectLayer}
                         onReorder={handleReorder}
                         onToggleVisibility={handleToggleVisibility}
+                        onToggleLock={handleToggleLock}
                         onDuplicate={handleDuplicate}
                         onRemove={objectId => applyIntent({ objectId, property: 'removed', value: true })}
                         thumbnail={object => (object.content.assetRef ? images[object.content.assetRef]?.src : undefined)}
@@ -2841,6 +2852,7 @@ export default function Editor() {
           ['Paste', 'Ctrl+V', pasteClipboard, !clipboard.current],
           ['Duplicate', 'Ctrl+D', duplicateSelection],
           ['Delete', 'Del', deleteSelection],
+          ...(target.protection.locked || target.kind === 'background' ? [] : [[target.constraints.lockPosition ? 'Unlock' : 'Lock in place', '', () => handleToggleLock(target)]] as Array<[string, string, () => void]>),
           ...(multi || target.relationships.groupId ? [null, ['Group', 'Ctrl+G', groupSelection, editableSelection.length < 2], ['Ungroup', 'Ctrl+Shift+G', ungroupSelection, !editableSelection.some(object => object.relationships.groupId)]] as Array<[string, string, () => void, boolean?] | null> : []),
           null,
           ['Bring to front', 'Ctrl+Shift+]', () => moveToEdge(target.id, 'front')],

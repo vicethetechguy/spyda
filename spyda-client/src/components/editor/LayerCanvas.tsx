@@ -296,6 +296,11 @@ function isLocked(object: DesignObject) {
   return object.protection.locked
 }
 
+/** Protected, or pinned in place by the person (the lock in the layer list). */
+function isPinned(object: DesignObject) {
+  return object.protection.locked || object.constraints.lockPosition
+}
+
 export default function LayerCanvas({
   document,
   images,
@@ -577,7 +582,7 @@ export default function LayerCanvas({
     if (!transformer) return
     const nodes = selectedIds
       .map(id => document.objects.find(object => object.id === id && isVisible(object)))
-      .filter((object): object is DesignObject => Boolean(object) && !isLocked(object!) && object!.kind !== 'background')
+      .filter((object): object is DesignObject => Boolean(object) && !isPinned(object!) && object!.kind !== 'background')
       .map(object => nodeRefs.current.get(object.id))
       .filter((node): node is Konva.Group => Boolean(node))
     transformer.nodes(nodes)
@@ -628,7 +633,7 @@ export default function LayerCanvas({
       const object = document.objects.find(item => item.id === id)
       const node = nodeRefs.current.get(id)
       const bounds = object?.transform.bounds
-      if (!object || !node || !bounds || isLocked(object) || object.kind === 'background') continue
+      if (!object || !node || !bounds || isPinned(object) || object.kind === 'background') continue
       const scaleX = node.scaleX(), scaleY = node.scaleY()
       node.scaleX(1); node.scaleY(1)
       changes.push({
@@ -868,7 +873,7 @@ export default function LayerCanvas({
           if (box.x1 - box.x0 < 4 && box.y1 - box.y0 < 4) { if (!marquee.additive) onSelect(null); return }
           const hit = document.objects.filter(object => {
             const b = object.transform.bounds
-            if (!b || !isVisible(object) || object.kind === 'background' || isLocked(object)) return false
+            if (!b || !isVisible(object) || object.kind === 'background' || isPinned(object)) return false
             const x = (b.x / 100) * display.width, y = (b.y / 100) * display.height
             const w = (b.width / 100) * display.width, h = (b.height / 100) * display.height
             return x < box.x1 && x + w > box.x0 && y < box.y1 && y + h > box.y0

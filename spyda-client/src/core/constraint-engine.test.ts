@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { adaptBreakdownToDesignDocument } from './design-document'
 import { applyDesignEdits, enforceDesignConstraints } from './constraint-engine'
 import { planRenderStrategy } from './render-strategy'
+import { prepareForEditing } from '../lib/editor-document'
 
 function referenceDocument() {
   return adaptBreakdownToDesignDocument({
@@ -27,6 +28,31 @@ describe('Constraint Engine and render planning', () => {
     expect(enforced.document.canvas.width).toBe(1080)
     expect(enforced.document.objects[0].transform.bounds).toEqual(reference.objects[0].transform.bounds)
     expect(enforced.violations.map(item => item.code)).toEqual(expect.arrayContaining(['canvas-size-changed', 'bounds-changed']))
+  })
+
+  it('keeps a layer you locked in place, and lets it move once unlocked', () => {
+    const editable = prepareForEditing(referenceDocument())
+    const locked = applyDesignEdits(editable, [{ objectId: 'logo', property: 'layerLocked', value: true }])
+    expect(locked.violations).toEqual([])
+    expect(locked.document.objects[0].constraints).toMatchObject({ lockPosition: true, lockSize: true, lockRotation: true })
+
+    // Opening the design again keeps the lock.
+    expect(prepareForEditing(locked.document).objects[0].constraints).toMatchObject({ lockPosition: true, lockSize: true, lockRotation: true })
+
+    const before = locked.document.objects[0].transform.bounds
+    const moved = applyDesignEdits(locked.document, [{ objectId: 'logo', property: 'bounds', value: { x: 40, y: 40, width: 12, height: 6 }, explicitGeometryChange: true }])
+    expect(moved.violations.map(item => item.code)).toContain('bounds-changed')
+    expect(moved.document.objects[0].transform.bounds).toEqual(before)
+
+    // Its look can still change: the lock is about where it sits.
+    const recoloured = applyDesignEdits(locked.document, [{ objectId: 'logo', property: 'opacity', value: 0.5 }])
+    expect(recoloured.violations).toEqual([])
+    expect(recoloured.document.objects[0].transform.opacity).toBe(0.5)
+
+    const unlocked = applyDesignEdits(locked.document, [{ objectId: 'logo', property: 'layerLocked', value: false }])
+    const free = applyDesignEdits(unlocked.document, [{ objectId: 'logo', property: 'bounds', value: { x: 40, y: 40, width: 12, height: 6 }, explicitGeometryChange: true }])
+    expect(free.violations).toEqual([])
+    expect(free.document.objects[0].transform.bounds).toMatchObject({ x: 40, y: 40 })
   })
 
   it('hides and shows a layer without removing it', () => {
