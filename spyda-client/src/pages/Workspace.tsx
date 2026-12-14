@@ -72,7 +72,6 @@ import {
   SPYDA_BYOK_ROUND_CREDITS,
   SPYDA_GROQ_GPT_IMAGE_ROUND_CREDITS,
 } from '../lib/spyda-api'
-import HistoryNav from '../components/HistoryNav'
 
 /* ═══════════════════════════════════════════════
    AI Model Definitions
@@ -368,8 +367,7 @@ export default function Workspace() {
             >
               {sidebarOpen ? <PanelLeftClose className="w-[18px] h-[18px]" strokeWidth={1.5} /> : <PanelLeftOpen className="w-[18px] h-[18px]" strokeWidth={1.5} />}
             </button>
-            <HistoryNav />
-            <div className="hidden min-w-0 items-center gap-2 text-sm min-[400px]:flex">
+            <div className="flex min-w-0 items-center gap-2 text-sm">
               <span className="hidden text-muted-foreground sm:inline">My Workspace</span>
               <span className="hidden text-muted-foreground/30 sm:inline">/</span>
               <span className="truncate font-semibold text-foreground">{activeTitle}</span>

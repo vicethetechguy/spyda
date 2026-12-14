@@ -10,7 +10,7 @@ import CreateDesignDialog from '../components/CreateDesignDialog'
 import {
   ArrowLeft, ChevronDown, Link as LinkIcon, Shapes, Clapperboard, Clock, Copy, Download, Eye, Image as ImageIcon, Layers, Loader2, LogOut, Maximize2, Move, Palette, Play, Plus,
   Redo2, Sparkles, Square, Trash2, Type, Undo2, Wand2, X, type LucideIcon,
-  DesignTools, Motion, Store, LayoutTemplate,
+  DesignTools, Motion, Store, LayoutTemplate, SlidersHorizontal,
 } from '../components/ui/icons'
 import type Konva from 'konva'
 import {
@@ -74,7 +74,6 @@ import { ColorSourcesProvider, ColorSwatch, usePhotoPalettes } from '../componen
 import { hasMotion, magicAnimation, playLength } from '../lib/canvas-fx'
 import { glowBehind, glowLayer } from '../lib/color-glow'
 import { listMyElements, placeMyElement, removeMyElement, saveMyElement, unionBox, type MyElement } from '../lib/my-elements'
-import HistoryNav from '../components/HistoryNav'
 
 /**
  * The layer editor.
@@ -417,6 +416,17 @@ export default function Editor() {
   // Fit: zoom back to the window and bring this artboard to the middle of the view.
   const [fitKey, setFitKey] = useState(0)
   const fitView = useCallback(() => { setZoom(1); setFitKey(key => key + 1) }, [])
+  /** Phones: the panels live in a side bar over the right of the screen; the canvas fits into the rest. */
+  const [phonePanel, setPhonePanel] = useState(false)
+  const phonePanelMoved = useRef(false)
+  useEffect(() => {
+    if (!phonePanelMoved.current) { phonePanelMoved.current = true; return }
+    if (window.matchMedia?.('(min-width: 1024px)').matches) return
+    // The canvas takes its new width at once; two frames later it has measured it.
+    let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(fitView) })
+    return () => cancelAnimationFrame(frame)
+  }, [phonePanel, fitView])
+  const openPhonePanel = useCallback(() => { if (!window.matchMedia?.('(min-width: 1024px)').matches) setPhonePanel(true) }, [])
 
   const zoomBy = useCallback((factor: number) => setZoom(current => Math.min(8, Math.max(0.25, current * factor))), [])
   /** 100%: one design pixel per screen pixel. */
@@ -2367,7 +2377,7 @@ export default function Editor() {
 
   return (
     <ColorSourcesProvider value={colorSources}>
-    <main className="figma-editor mac-ui flex min-h-[100dvh] flex-col bg-[#0b0c0e] text-foreground lg:h-[100dvh] lg:overflow-hidden">
+    <main className="figma-editor mac-ui flex h-[100dvh] flex-col overflow-hidden bg-[#0b0c0e] text-foreground">
       {sellOpen ? <SellDesignDialog kind="flyer" defaultName={project.name} makePreview={() => makeCover()} makePackage={makePackage} onClose={() => setSellOpen(false)} /> : null}
       <CreateDesignDialog open={createOpen} onClose={() => setCreateOpen(false)} current={null} onChat={() => { setCreateOpen(false); exitCanvas() }} />
       {/* Menu bar */}
@@ -2382,7 +2392,6 @@ export default function Editor() {
         >
           <img src="/assets/spyda-logo.png" alt="" className="h-5 w-5 object-contain" />
         </button>
-        <HistoryNav />
         <button
           type="button"
           onClick={openCreate}
@@ -2395,6 +2404,10 @@ export default function Editor() {
         <div className="hidden lg:block"><EditorMenuBar menus={menus} /></div>
         <div className="min-w-0 flex-1 px-2 lg:hidden">
           <h1 className="truncate text-[12px] font-semibold">{project.name}</h1>
+        </div>
+        <div className="flex shrink-0 items-center lg:hidden">
+          <button type="button" onClick={() => setHistory(current => (current ? undo(current) : current))} disabled={!history || !canUndo(history)} title={(history && nextUndoLabel(history)) || 'Nothing to undo'} aria-label="Undo" className="flex h-8 w-8 items-center justify-center rounded-md text-foreground transition-colors hover:bg-white/[0.08] disabled:opacity-30"><Undo2 className="h-4 w-4" aria-hidden /></button>
+          <button type="button" onClick={() => setHistory(current => (current ? redo(current) : current))} disabled={!history || !canRedo(history)} title={(history && nextRedoLabel(history)) || 'Nothing to redo'} aria-label="Redo" className="flex h-8 w-8 items-center justify-center rounded-md text-foreground transition-colors hover:bg-white/[0.08] disabled:opacity-30"><Redo2 className="h-4 w-4" aria-hidden /></button>
         </div>
         <div role="tablist" aria-label="Editor" className="mx-auto hidden shrink-0 items-center gap-0.5 rounded-lg bg-black/30 p-0.5 sm:flex">
           <button type="button" role="tab" aria-selected="true" className="inline-flex h-6 items-center gap-1.5 rounded-md bg-white/[0.1] px-2.5 text-[11px] font-semibold text-foreground">
@@ -2432,7 +2445,7 @@ export default function Editor() {
               type="button"
               role="tab"
               aria-selected={page === item.id}
-              onClick={() => setPage(item.id)}
+              onClick={() => { setPage(item.id); openPhonePanel() }}
               title={`${item.label} (Shift+${index + 1})`}
               className={`group flex h-7 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-[11px] transition-colors ${
                 page === item.id
@@ -2464,10 +2477,10 @@ export default function Editor() {
           ) : <span className="text-muted-foreground">No selection</span>}
         </p>
         <div className="ml-auto flex shrink-0 items-center gap-0.5">
-          <button type="button" onClick={() => setHistory(current => (current ? undo(current) : current))} disabled={!history || !canUndo(history)} title={(history && nextUndoLabel(history)) || 'Nothing to undo'} aria-label="Undo" className={iconButton}>
+          <button type="button" onClick={() => setHistory(current => (current ? undo(current) : current))} disabled={!history || !canUndo(history)} title={(history && nextUndoLabel(history)) || 'Nothing to undo'} aria-label="Undo" className={`${iconButton} hidden lg:flex`}>
             <Undo2 className="h-3.5 w-3.5" aria-hidden />
           </button>
-          <button type="button" onClick={() => setHistory(current => (current ? redo(current) : current))} disabled={!history || !canRedo(history)} title={(history && nextRedoLabel(history)) || 'Nothing to redo'} aria-label="Redo" className={iconButton}>
+          <button type="button" onClick={() => setHistory(current => (current ? redo(current) : current))} disabled={!history || !canRedo(history)} title={(history && nextRedoLabel(history)) || 'Nothing to redo'} aria-label="Redo" className={`${iconButton} hidden lg:flex`}>
             <Redo2 className="h-3.5 w-3.5" aria-hidden />
           </button>
           <button
@@ -2488,7 +2501,7 @@ export default function Editor() {
         </div>
       </div>
 
-      <div className="mac-workspace flex min-h-0 flex-1 flex-col lg:flex-row">
+      <div className="mac-workspace relative flex min-h-0 flex-1 flex-col lg:flex-row">
         {/* Tool column */}
         <nav aria-label="Tools" className={`hidden shrink-0 flex-col py-2 pl-2.5 pr-1 transition-[width] duration-200 lg:flex ${railOpen ? 'w-[158px]' : 'w-[64px]'}`}>
           <CanvasToolbar
@@ -2508,7 +2521,7 @@ export default function Editor() {
         </nav>
 
         {/* Document */}
-        <section className="mac-window flex min-h-[72vh] min-w-0 flex-1 flex-col lg:min-h-0">
+        <section className={`mac-window relative flex min-h-0 min-w-0 flex-1 flex-col lg:mr-0 ${phonePanel ? 'mr-[min(62vw,300px)]' : ''}`}>
           <div className="mac-tabs flex h-7 shrink-0 items-end gap-1 border-b border-white/[0.06] bg-[#0d0e10] px-2">
             {designTabs.map(page => {
               const active = page.id === projectId
@@ -2639,14 +2652,25 @@ export default function Editor() {
                 Tap to add points · tap the first point to close
               </p>
             ) : null}
+            <button
+              type="button"
+              onClick={() => setPhonePanel(open => !open)}
+              aria-expanded={phonePanel}
+              aria-label={phonePanel ? 'Hide the panels' : 'Show the panels'}
+              title={phonePanel ? 'Hide the panels' : 'Show the panels'}
+              className={`absolute right-2 top-2 z-20 flex h-9 items-center gap-1.5 rounded-full border px-3 text-[11px] font-semibold shadow-[0_8px_24px_rgba(0,0,0,0.45)] backdrop-blur transition-colors lg:hidden ${phonePanel ? 'border-primary/50 bg-primary text-primary-foreground' : 'border-white/[0.12] bg-[#121316]/95 text-foreground'}`}
+            >
+              {phonePanel ? <X className="h-3.5 w-3.5" aria-hidden /> : <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden />}
+              {phonePanel ? 'Close' : 'Edit'}
+            </button>
             {/* Phones keep the floating tool pill; desktop has the tool column. */}
-            <div className="absolute inset-x-0 bottom-3 z-10 flex justify-center px-2 lg:hidden">
+            <div className={`absolute inset-x-0 bottom-3 z-10 justify-center px-2 lg:hidden ${phonePanel ? 'hidden' : 'flex'}`}>
               <CanvasToolbar
                 onSelectTool={() => { setSelectedId(null); setPenPoints(null) }}
                 onAdd={kind => addLayer(kind)}
                 onPen={choosePen}
                 penActive={penPoints !== null}
-                onAssist={() => setPage('ai')}
+                onAssist={() => { setPage('ai'); openPhonePanel() }}
                 assistActive={page === 'ai'}
                 onShapes={() => setShapesOpen(open => !open)}
                 shapesActive={shapesOpen}
@@ -2656,7 +2680,7 @@ export default function Editor() {
         </section>
 
         {/* Dock: the studio page, layers, navigator and history */}
-        <aside className="mac-sidebar flex w-full shrink-0 flex-col border-t border-white/[0.06] bg-[#111214] lg:h-full lg:w-[288px] lg:border-l lg:border-t-0">
+        <aside aria-label="Panels" className={`mac-sidebar absolute inset-y-0 right-0 z-30 flex w-[min(62vw,300px)] flex-col overflow-y-auto border-l border-white/[0.06] bg-[#111214] shadow-[-18px_0_40px_rgba(0,0,0,0.45)] transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] lg:static lg:z-auto lg:h-full lg:w-[288px] lg:translate-x-0 lg:overflow-visible lg:shadow-none ${phonePanel ? 'translate-x-0' : 'pointer-events-none translate-x-full lg:pointer-events-auto'}`}>
           {/* Quick tools: templates, resizing and the brand kit, one tap each. */}
           <div className="grid shrink-0 grid-cols-3 gap-1.5 border-b border-white/[0.06] p-2">
             {([

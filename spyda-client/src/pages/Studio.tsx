@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import { ColorSourcesProvider, ColorSwatch, usePhotoPalettesFromUrls } from '../components/ui/ColorPicker'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
-  ArrowDown, ArrowUp, BookOpen, Clapperboard, Copy, Download, ImagePlus, Loader2, LogOut, Mic, Monitor, Play, Plus, Redo2, Shapes, Sparkles, Trash2, Type, Undo2, Upload, X,
+  ArrowDown, ArrowLeft, ArrowUp, BookOpen, Clapperboard, Copy, Download, ImagePlus, Loader2, LogOut, Mic, Monitor, Play, Plus, Redo2, Shapes, Sparkles, Trash2, Type, Undo2, Upload, X,
 } from '../components/ui/icons'
 import SpydaSelect from '../components/ui/SpydaSelect'
 import ZoomViewport from '../components/ui/ZoomViewport'
@@ -24,7 +24,6 @@ import AssistPanel, { type AssistCopy, type AssistEntry } from '../components/ed
 import { applyStudioOperations, picturesUsed, describeStudio } from '../lib/studio/assist'
 import { requestToolAssist } from '../lib/chat'
 import { spydaRequestHeaders } from '../lib/spyda-api'
-import HistoryNav from '../components/HistoryNav'
 
 /**
  * Spyda Studio: an ebook maker and a presentation maker in one. Pages hold
@@ -327,8 +326,7 @@ function StudioHome() {
   return (
     <main className="min-h-[100dvh] bg-[#0b0c0e] text-foreground">
       <header className="flex h-14 items-center gap-3 border-b border-white/[0.06] px-4">
-        <button type="button" onClick={() => navigate('/workspace')} aria-label="Back to Spyda" title="Back to Spyda" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg hover:bg-white/[0.08]"><img src="/assets/spyda-logo.png" alt="" className="h-6 w-6 object-contain" /></button>
-        <HistoryNav className="-ml-2" />
+        <button type="button" onClick={() => navigate('/workspace')} aria-label="Back to Spyda" className="flex h-9 w-9 items-center justify-center rounded-lg hover:bg-white/[0.08]"><ArrowLeft className="h-4 w-4" /></button>
         <h1 className="font-heading text-[15px] font-semibold">Ebooks &amp; presentations</h1>
       </header>
       <div className="mx-auto max-w-6xl px-5 py-8">
@@ -810,7 +808,6 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
       {/* Top bar */}
       <header className="flex h-12 shrink-0 items-center gap-1 border-b border-white/[0.06] bg-[#111214] px-2 sm:gap-2">
         <button type="button" onClick={() => { saveDoc(docRef.current); navigate(fromDrive ? '/drive' : '/studio') }} aria-label={fromDrive ? 'Back to Drive' : 'All ebooks and presentations'} title={fromDrive ? 'Back to Drive' : 'All ebooks and presentations'} className="flex h-8 w-8 items-center justify-center rounded-md hover:bg-white/[0.08]"><img src="/assets/spyda-logo.png" alt="" className="h-5 w-5 object-contain" /></button>
-        <HistoryNav />
         <span className="hidden h-6 shrink-0 items-center gap-1 rounded-md bg-primary/15 px-2 text-[10px] font-semibold uppercase tracking-wide text-primary sm:inline-flex">{doc.kind === 'ebook' ? <BookOpen className="h-3 w-3" /> : <Monitor className="h-3 w-3" />}{doc.kind === 'ebook' ? 'Ebook' : 'Presentation'}</span>
         <input value={doc.title} onChange={event => change(current => ({ ...current, title: event.target.value }), 'title')} aria-label="Title" className="h-8 min-w-0 flex-1 rounded-md sm:w-56 sm:flex-none bg-transparent px-2 text-[13px] font-semibold outline-none hover:bg-white/[0.05] focus:bg-white/[0.06]" />
         <div className="flex shrink-0 items-center sm:ml-1 sm:gap-0.5">
@@ -834,7 +831,7 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
             menuWidth={290}
             className="h-8 rounded-md bg-primary px-2 text-[11px] font-semibold text-primary-foreground hover:bg-primary/90 sm:px-3 [&_span]:text-primary-foreground"
           />
-          <button type="button" onClick={() => { saveDoc(docRef.current); navigate(fromDrive ? '/drive' : '/workspace') }} aria-label="Done" title="Save and go back" className="hidden h-8 items-center sm:inline-flex gap-1.5 rounded-md border border-white/[0.1] px-2.5 text-[11px] font-semibold hover:bg-white/[0.08] sm:px-3"><LogOut className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Done</span></button>
+          <button type="button" onClick={() => { saveDoc(docRef.current); navigate(fromDrive ? '/drive' : '/workspace') }} aria-label="Done" title="Save and go back" className="inline-flex h-8 items-center gap-1.5 rounded-md border border-white/[0.1] px-2.5 text-[11px] font-semibold hover:bg-white/[0.08] sm:px-3"><LogOut className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Done</span></button>
         </div>
       </header>
 

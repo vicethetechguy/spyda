@@ -30,7 +30,6 @@ import {
 } from '../lib/motion-pipeline'
 import { SOUND_EFFECTS, renderSoundEffect } from '../lib/video/sound-effects'
 import { fetchMarketplaceTemplates, type MarketplaceTemplate } from '../lib/marketplace'
-import HistoryNav from '../components/HistoryNav'
 
 /**
  * /motion: the motion design production pipeline. Ten stages, each on the
@@ -221,7 +220,6 @@ export default function MotionPipeline() {
               className="relative shrink-0 rounded-lg p-2 text-muted-foreground transition-colors hover:bg-white/[0.05] hover:text-foreground lg:grid lg:h-10 lg:w-10 lg:place-items-center lg:rounded-full lg:bg-white/[0.08] lg:p-0 lg:text-white/80 lg:ring-1 lg:ring-white/15 lg:hover:bg-white/[0.14] lg:hover:text-white">
               {railOpen ? <PanelLeftClose className="h-[18px] w-[18px]" strokeWidth={1.5} /> : <PanelLeftOpen className="h-[18px] w-[18px]" strokeWidth={1.5} />}
             </button>
-            <HistoryNav />
             <div className="flex min-w-0 flex-1 items-center gap-2 text-sm">
               <Link to="/workspace" className="hidden shrink-0 text-muted-foreground hover:text-foreground md:inline">My Workspace</Link>
               <span className="hidden text-muted-foreground/30 md:inline">/</span>

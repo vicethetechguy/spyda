@@ -6,7 +6,6 @@ import { useAuth } from '../lib/AuthContext'
 import { createBlankCanvasProject } from '../lib/canvas-launch'
 import { PROJECTS_UPDATED_EVENT, deleteProject, readProjects, saveProject, type StoredProject } from '../lib/project-store'
 import { ArrowLeft, BookOpen, FolderOpen, Layers3, LayoutTemplate, MoreHorizontal, Plus, Search, Shapes, Sparkles, Star, Trash2, Type, WandSparkles, X, Clapperboard, ImagePlus } from '../components/ui/icons'
-import HistoryNav from '../components/HistoryNav'
 
 /**
  * Canvas mode's start page: a welcome screen with your recent designs, short
@@ -266,7 +265,6 @@ export default function CanvasHome() {
         <button type="button" onClick={() => navigate('/workspace')} aria-label="Back to Spyda AI" title="Back to Spyda AI" className="grid h-11 w-11 shrink-0 place-items-center rounded-xl transition-colors hover:bg-white/[0.06]">
           <img src="/assets/spyda-logo.png" alt="Spyda" className="h-9 w-9 object-contain" />
         </button>
-        <HistoryNav />
         <div className="min-w-0 flex-1">
           <p className="text-[17px] font-semibold leading-6">Welcome</p>
           <p className="truncate text-[12px] text-muted-foreground">{name}</p>
