@@ -74,6 +74,7 @@ import { ColorSourcesProvider, ColorSwatch, usePhotoPalettes } from '../componen
 import { hasMotion, magicAnimation, playLength } from '../lib/canvas-fx'
 import { glowBehind, glowLayer } from '../lib/color-glow'
 import { listMyElements, placeMyElement, removeMyElement, saveMyElement, unionBox, type MyElement } from '../lib/my-elements'
+import HistoryNav from '../components/HistoryNav'
 
 /**
  * The layer editor.
@@ -2381,6 +2382,7 @@ export default function Editor() {
         >
           <img src="/assets/spyda-logo.png" alt="" className="h-5 w-5 object-contain" />
         </button>
+        <HistoryNav />
         <button
           type="button"
           onClick={openCreate}

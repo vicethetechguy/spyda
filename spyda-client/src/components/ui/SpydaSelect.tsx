@@ -30,7 +30,7 @@ type Props<T extends string | number> = {
   className?: string
   /** Width of the open card; defaults to the button's width (at least 160px). */
   menuWidth?: number
-  placeholder?: string
+  placeholder?: ReactNode
   id?: string
   /** Called as the menu opens (e.g. to load the fonts it previews). */
   onOpen?: () => void

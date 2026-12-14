@@ -44,6 +44,7 @@ import {
 } from '../lib/video/video-projects'
 import { decodePackage, encodePackage, type PackageFile } from '../lib/design-package'
 import { deleteAsset, getAssetBlob } from '../lib/asset-store'
+import HistoryNav from '../components/HistoryNav'
 
 /** What a video project package carries besides the media files. */
 type VideoPackageData = {
@@ -1970,6 +1971,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
         <button type="button" onClick={() => navigate('/workspace')} aria-label="Back to Spyda AI" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md hover:bg-white/[0.08]">
           <img src="/assets/spyda-logo.png" alt="" className="h-5 w-5 object-contain" />
         </button>
+        <HistoryNav />
         <div className="flex min-w-0 items-center gap-2">
           <Clapperboard className="hidden h-4 w-4 shrink-0 text-primary sm:block" />
           <input
@@ -2011,7 +2013,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
           <button type="button" onClick={() => setSellOpen(true)} disabled={!placed.length} title="Sell this project, editable, on the marketplace" aria-label="Sell" className="inline-flex h-8 items-center gap-1.5 rounded-md border border-primary/30 bg-primary/[0.08] px-2.5 sm:px-3 text-[11px] font-semibold text-primary hover:bg-primary/[0.15] disabled:opacity-40">
             <Store className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Sell</span>
           </button>
-          <button type="button" onClick={() => navigate('/workspace')} aria-label="Done" title="Save and go back" className="inline-flex h-8 items-center gap-1.5 rounded-md border border-white/[0.1] px-2.5 text-[11px] font-semibold hover:bg-white/[0.08] sm:px-3">
+          <button type="button" onClick={() => navigate('/workspace')} aria-label="Done" title="Save and go back" className="hidden h-8 items-center sm:inline-flex gap-1.5 rounded-md border border-white/[0.1] px-2.5 text-[11px] font-semibold hover:bg-white/[0.08] sm:px-3">
             <LogOut className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Done</span>
           </button>
           <button type="button" onClick={() => goToPage('export')} disabled={exporting != null} title="Open the Export page" aria-label="Export video" className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md bg-primary px-2.5 sm:px-3 text-[11px] font-semibold text-primary-foreground disabled:opacity-50">

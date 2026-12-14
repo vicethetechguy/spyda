@@ -2,7 +2,7 @@ import { SecureImage, SecureVideo } from '../components/secure/SecureMedia'
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
-  ArrowLeft, Check, ChevronRight, Clock, Copy, Download, FileUp, Folder, FolderMove, FolderOpen, FolderPlus, Grid2X2, HardDrive, Info, Loader2,
+  ArrowLeft, Check, LayoutDashboard, ChevronRight, Clock, Copy, Download, FileUp, Folder, FolderMove, FolderOpen, FolderPlus, Grid2X2, HardDrive, Info, Loader2,
   MoreHorizontal, Pen, Plus, RotateCcw, Search, SortVertical, Star, Trash2, Upload, X, ExternalLink,
 } from '../components/ui/icons'
 import SpydaSelect from '../components/ui/SpydaSelect'
@@ -18,6 +18,7 @@ import { makeWorkbook, parseCSV, sheetFromRows } from '../lib/drive/sheet-engine
 import { markdownToHtml, textToHtml } from '../lib/drive/sanitize'
 import { makeDoc, saveDoc as saveStudioDoc, SIZES } from '../lib/studio/model'
 import { STUDIO_CSS } from '../lib/studio/style'
+import HistoryNav from '../components/HistoryNav'
 
 /**
  * Spyda Drive: every Doc, Sheet, Slides deck, ebook and uploaded file in one
@@ -513,7 +514,8 @@ export default function Drive() {
 
       {/* Top bar */}
       <header className="mac-menubar sticky top-0 z-40 flex h-14 shrink-0 items-center gap-2 border-b border-white/[0.06] px-2 sm:gap-3 sm:px-4">
-        <button type="button" onClick={() => navigate('/workspace')} aria-label="Back to Spyda" title="Back to Spyda" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg hover:bg-white/[0.08]"><ArrowLeft className="h-4 w-4" /></button>
+        <button type="button" onClick={() => navigate('/workspace')} aria-label="Back to Spyda" title="Back to Spyda" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg hover:bg-white/[0.08]"><LayoutDashboard className="h-4 w-4" /></button>
+        <HistoryNav />
         <button type="button" onClick={() => goSection('home')} className="flex shrink-0 items-center gap-2 rounded-lg pr-1">
           <img src="/assets/spyda-logo.png" alt="" className="h-7 w-7 object-contain" />
           <span className="hidden font-heading text-[16px] font-semibold sm:inline">Spyda <span className="text-primary">Drive</span></span>

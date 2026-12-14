@@ -17,6 +17,7 @@ import type { AssistCopy } from '../components/editor/AssistPanel'
 import { readDocEdits, restorePictures, placeReferencePictures, tokenizePictures } from '../lib/drive/doc-assist'
 import { requestToolAssist } from '../lib/chat'
 import { spydaRequestHeaders } from '../lib/spyda-api'
+import HistoryNav from '../components/HistoryNav'
 
 const ASSIST_COPY: AssistCopy = {
   title: 'Write with Spyda AI',
@@ -629,6 +630,7 @@ function DocsWorkspace({ item }: { item: DriveItem }) {
       {/* Top bar */}
       <header className="mac-menubar flex h-14 shrink-0 items-center gap-1.5 border-b border-white/[0.06] px-2 sm:gap-2 sm:px-3">
         <button type="button" onClick={done} aria-label="Back to Drive" title="Back to Drive" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg hover:bg-white/[0.08]"><AppMark kind="doc" size={26} /></button>
+        <HistoryNav />
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex min-w-0 items-center gap-1">
             <input value={name} onChange={event => setName(event.target.value)} onBlur={commitName} onKeyDown={event => { if (event.key === 'Enter') (event.target as HTMLInputElement).blur() }} aria-label="Document name" className="h-7 min-w-0 max-w-[420px] flex-1 truncate rounded-md bg-transparent px-1.5 text-[15px] font-medium outline-none hover:bg-white/[0.05] focus:bg-white/[0.07]" />
