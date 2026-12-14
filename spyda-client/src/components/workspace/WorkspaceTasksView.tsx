@@ -17,6 +17,8 @@ import {
 } from '../ui/icons'
 import {
   WELCOME_REWARD_CREDITS,
+  fetchWelcomeRewardCredits,
+  fetchWelcomeTasks,
   WELCOME_TASKS,
   completedWelcomeTaskCount,
   getWelcomeRewardClaim,
@@ -50,6 +52,28 @@ function taskErrorMessage(error: unknown, fallback: string): string {
   return fallback
 }
 
+/** The welcome reward as the admin last set it; the default until it has loaded. */
+function useWelcomeRewardCredits() {
+  const [credits, setCredits] = useState(WELCOME_REWARD_CREDITS)
+  useEffect(() => {
+    let active = true
+    void fetchWelcomeRewardCredits().then(value => { if (active) setCredits(value) })
+    return () => { active = false }
+  }, [])
+  return credits
+}
+
+/** The welcome tasks as the admin last edited them; the built-in wording until they load. */
+function useWelcomeTasks() {
+  const [tasks, setTasks] = useState(WELCOME_TASKS)
+  useEffect(() => {
+    let active = true
+    void fetchWelcomeTasks().then(value => { if (active) setTasks(value) })
+    return () => { active = false }
+  }, [])
+  return tasks
+}
+
 export function WelcomeRewardPrompt({
   onOpenTasks,
   onDismiss,
@@ -57,6 +81,8 @@ export function WelcomeRewardPrompt({
   onOpenTasks: () => void
   onDismiss: () => void
 }) {
+  const rewardCredits = useWelcomeRewardCredits()
+  const welcomeTasks = useWelcomeTasks()
   return (
     <div className="fixed inset-0 z-[100] flex items-end justify-center bg-black/65 p-3 backdrop-blur-sm sm:items-center sm:p-6">
       <div role="dialog" aria-modal="true" aria-labelledby="welcome-reward-title" className="relative w-full max-w-[520px] overflow-hidden rounded-xl border border-primary/25 bg-[#080b09] shadow-[0_30px_100px_rgba(0,0,0,.65)]">
@@ -78,14 +104,14 @@ export function WelcomeRewardPrompt({
           </div>
 
           <h2 id="welcome-reward-title" className="mt-7 max-w-[420px] font-heading text-3xl font-semibold leading-tight sm:text-[38px]">
-            Get <span className="text-gradient-green">60 free Spyda Credits.</span>
+            Get <span className="text-gradient-green">{rewardCredits.toLocaleString()} free Spyda Credits.</span>
           </h2>
           <p className="mt-3 max-w-[440px] text-sm leading-6 text-muted-foreground">
             Complete three quick community tasks, submit your X handle, and Spyda Admin will verify your reward.
           </p>
 
           <div className="mt-6 grid grid-cols-3 gap-2">
-            {WELCOME_TASKS.map((task, index) => (
+            {welcomeTasks.map((task, index) => (
               <div key={task.id} className="rounded-lg border border-white/[0.07] bg-surface p-3">
                 <span className="text-[10px] font-semibold text-primary">0{index + 1}</span>
                 <p className="mt-2 text-xs font-medium leading-5">{task.title}</p>
@@ -115,6 +141,8 @@ export function TasksView({
   const [xHandle, setXHandle] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const onClaimChangeRef = useRef(onClaimChange)
+  const rewardCredits = useWelcomeRewardCredits()
+  const welcomeTasks = useWelcomeTasks()
 
   useEffect(() => {
     onClaimChangeRef.current = onClaimChange
@@ -186,7 +214,7 @@ export function TasksView({
       return {
         icon: CircleCheck,
         title: 'Reward approved',
-        detail: `${WELCOME_REWARD_CREDITS} Spyda Credits have been added to your wallet.`,
+        detail: `${(claim.credits_awarded || rewardCredits).toLocaleString()} Spyda Credits have been added to your wallet.`,
         className: 'border-primary/25 bg-primary/[0.055] text-primary',
       }
     }
@@ -207,7 +235,7 @@ export function TasksView({
       }
     }
     return null
-  }, [claim])
+  }, [claim, rewardCredits])
 
   if (loading) {
     return <div className="flex min-h-[60vh] items-center justify-center"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>
@@ -220,7 +248,7 @@ export function TasksView({
           <div className="absolute right-0 top-0 h-56 w-56 bg-primary/[0.07] blur-[90px]" />
           <div className="relative grid gap-7 lg:grid-cols-[minmax(0,1fr)_260px] lg:items-end">
             <div>
-              <h2 className="mt-4 max-w-[620px] font-heading text-3xl font-semibold leading-tight sm:text-[42px]">Complete three tasks. Earn <span className="text-gradient-green">60 Spyda Credits.</span></h2>
+              <h2 className="mt-4 max-w-[620px] font-heading text-3xl font-semibold leading-tight sm:text-[42px]">Complete three tasks. Earn <span className="text-gradient-green">{rewardCredits.toLocaleString()} Spyda Credits.</span></h2>
               <p className="mt-3 max-w-[620px] text-sm leading-6 text-muted-foreground">Support Spyda on X, submit your handle once, and receive credits after a quick admin verification.</p>
             </div>
             <div className="rounded-lg border border-white/[0.08] bg-black/20 p-4">
@@ -241,7 +269,7 @@ export function TasksView({
           {error && <p role="alert" className="mb-6 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p>}
 
           <div className="grid gap-3">
-            {WELCOME_TASKS.map((task, index) => {
+            {welcomeTasks.map((task, index) => {
               const completed = Boolean(claim?.[task.id])
               const TaskIcon = taskIcons[task.id]
               return (

@@ -49,6 +49,12 @@ import {
   SPYDA_PINNED_POST_URL,
   WELCOME_REWARD_CREDITS,
   adminListWelcomeRewardClaims,
+  adminSetWelcomeRewardCredits,
+  adminUpdateWelcomeTask,
+  fetchWelcomeRewardCredits,
+  fetchWelcomeTasks,
+  WELCOME_TASKS,
+  type WelcomeTask,
   adminReviewWelcomeRewardClaim,
   type AdminWelcomeRewardClaim,
   type WelcomeRewardStatus,
@@ -656,7 +662,109 @@ function UsersTab() {
 }
 
 // ── Shell ─────────────────────────────────────────────────────────────────────
+/**
+ * The three welcome tasks new users complete: each one's title, description,
+ * account label and link, saved one task at a time.
+ */
+function WelcomeTasksEditor({ tasks, onSaved }: { tasks: WelcomeTask[]; onSaved: (task: WelcomeTask) => void }) {
+  const [drafts, setDrafts] = useState<WelcomeTask[]>(tasks)
+  const [savingId, setSavingId] = useState<string | null>(null)
+  const [message, setMessage] = useState<{ id: string; ok: boolean; text: string } | null>(null)
+
+  const change = (id: string, patch: Partial<WelcomeTask>) =>
+    setDrafts(current => current.map(task => (task.id === id ? { ...task, ...patch } : task)))
+
+  const save = async (task: WelcomeTask) => {
+    if (task.title.trim().length < 3 || task.description.trim().length < 3 || !task.account.trim()) {
+      setMessage({ id: task.id, ok: false, text: 'Give the task a title, a description and an account label.' })
+      return
+    }
+    if (!/^https:\/\/\S+$/.test(task.url.trim())) {
+      setMessage({ id: task.id, ok: false, text: 'The link must be a full address starting with https://' })
+      return
+    }
+    setSavingId(task.id); setMessage(null)
+    try {
+      const saved = {
+        ...task,
+        title: task.title.trim(),
+        description: task.description.trim(),
+        account: task.account.trim(),
+        url: task.url.trim(),
+      }
+      await adminUpdateWelcomeTask(saved)
+      onSaved(saved)
+      setDrafts(current => current.map(item => item === task ? saved : item))
+      setMessage({ id: task.id, ok: true, text: 'Saved. Users see the new wording now.' })
+    } catch (error) {
+      const code = error && typeof error === 'object' ? (error as { code?: unknown }).code : null
+      setMessage({ id: task.id, ok: false, text: code === 'PGRST202'
+        ? 'Editing the welcome tasks needs the latest Spyda Supabase migration (20261220000000_editable_welcome_tasks.sql).'
+        : error instanceof Error ? error.message : 'Could not save this task.' })
+    } finally { setSavingId(null) }
+  }
+
+  const field = 'h-10 w-full rounded-lg border border-white/[0.1] bg-background/60 px-3 text-sm outline-none focus:border-primary/50'
+  const label = 'mb-1.5 block text-[10px] font-semibold uppercase tracking-wide text-muted-foreground'
+  return (
+    <div className="grid gap-3 lg:grid-cols-3">
+      {drafts.map((task, index) => {
+        const original = tasks.find(item => item.id === task.id)
+        const changed = JSON.stringify(original) !== JSON.stringify(task)
+        return (
+          <form key={task.id} onSubmit={event => { event.preventDefault(); void save(task) }} className="rounded-xl border border-white/[0.09] bg-surface p-4">
+            <p className="text-[10px] font-semibold text-primary">Task 0{index + 1}</p>
+            <label className="mt-2 block"><span className={label}>Title</span><input value={task.title} maxLength={80} onChange={event => change(task.id, { title: event.target.value })} className={field} /></label>
+            <label className="mt-3 block"><span className={label}>Description</span><textarea value={task.description} maxLength={240} rows={3} onChange={event => change(task.id, { description: event.target.value })} className="w-full resize-y rounded-lg border border-white/[0.1] bg-background/60 p-3 text-sm outline-none focus:border-primary/50" /></label>
+            <label className="mt-3 block"><span className={label}>Account label</span><input value={task.account} maxLength={40} placeholder="@spydadesign" onChange={event => change(task.id, { account: event.target.value })} className={field} /></label>
+            <label className="mt-3 block"><span className={label}>Link</span><input value={task.url} placeholder="https://x.com/..." onChange={event => change(task.id, { url: event.target.value })} className={`${field} font-mono text-xs`} /></label>
+            <button type="submit" disabled={savingId !== null || !changed} className="mt-4 inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:opacity-50">{savingId === task.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Save task</button>
+            {message?.id === task.id ? <p role={message.ok ? 'status' : 'alert'} className={`mt-2 text-xs ${message.ok ? 'text-primary' : 'text-destructive'}`}>{message.text}</p> : null}
+          </form>
+        )
+      })}
+    </div>
+  )
+}
+
+function useWelcomeTasks() {
+  const [welcomeTasks, setWelcomeTasks] = useState<WelcomeTask[] | null>(null)
+
+  useEffect(() => {
+    let active = true
+    void fetchWelcomeTasks()
+      .catch(() => WELCOME_TASKS)
+      .then(tasks => { if (active) setWelcomeTasks(tasks) })
+    return () => { active = false }
+  }, [])
+
+  return [welcomeTasks, setWelcomeTasks] as const
+}
+
+function TasksTab() {
+  const [welcomeTasks, setWelcomeTasks] = useWelcomeTasks()
+
+  return (
+    <>
+      <section aria-labelledby="welcome-tasks-heading" className="mb-8">
+        <h2 id="welcome-tasks-heading" className="font-heading text-xl font-semibold">Welcome tasks</h2>
+        <p className="mb-4 mt-1 text-sm text-muted-foreground">Edit the three tasks new users complete to claim their welcome reward.</p>
+        {welcomeTasks ? (
+          <WelcomeTasksEditor tasks={welcomeTasks} onSaved={task =>
+            setWelcomeTasks(current => current?.map(item => item.id === task.id ? task : item) ?? null)
+          } />
+        ) : (
+          <p role="status" className="text-sm text-muted-foreground">Loading welcome tasks...</p>
+        )}
+      </section>
+      <AdminCommunityTasks />
+    </>
+  )
+}
+
 function TaskReviewsTab() {
+  const [loadedTasks] = useWelcomeTasks()
+  const welcomeTasks = loadedTasks ?? WELCOME_TASKS
   const [claims, setClaims] = useState<AdminWelcomeRewardClaim[]>([])
   const [filter, setFilter] = useState<'pending' | 'all'>('pending')
   const [notes, setNotes] = useState<Record<string, string>>({})
@@ -664,6 +772,35 @@ function TaskReviewsTab() {
   const [reviewingId, setReviewingId] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  /** What the welcome tasks pay, and the admin's unsaved edit of it. */
+  const [rewardCredits, setRewardCredits] = useState(WELCOME_REWARD_CREDITS)
+  const [rewardDraft, setRewardDraft] = useState(String(WELCOME_REWARD_CREDITS))
+  const [savingReward, setSavingReward] = useState(false)
+  useEffect(() => {
+    let active = true
+    void fetchWelcomeRewardCredits().then(value => { if (active) { setRewardCredits(value); setRewardDraft(String(value)) } })
+    return () => { active = false }
+  }, [])
+
+  const saveReward = async (event: FormEvent) => {
+    event.preventDefault()
+    const value = Number(rewardDraft)
+    if (!Number.isInteger(value) || value < 1 || value > 1_000_000) {
+      setError('The reward must be a whole number of credits, from 1 to 1,000,000.')
+      return
+    }
+    setSavingReward(true); setError(''); setNotice('')
+    try {
+      const saved = await adminSetWelcomeRewardCredits(value)
+      setRewardCredits(saved); setRewardDraft(String(saved))
+      setNotice(`New users now earn ${fmt(saved)} credits for the welcome tasks. Claims already paid keep what they got.`)
+    } catch (saveError) {
+      const code = saveError && typeof saveError === 'object' ? (saveError as { code?: unknown }).code : null
+      setError(code === 'PGRST202'
+        ? 'The reward setting is not in the database yet. Apply the latest Spyda Supabase migration (20261217000000_editable_task_rewards.sql), then try again.'
+        : saveError instanceof Error ? saveError.message : 'Could not save the reward.')
+    } finally { setSavingReward(false) }
+  }
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -692,7 +829,7 @@ function TaskReviewsTab() {
               ...item,
               status: result.status,
               admin_note: notes[claim.user_id]?.trim() || null,
-              credits_awarded: approved ? WELCOME_REWARD_CREDITS : 0,
+              credits_awarded: approved ? rewardCredits : 0,
               reviewed_at: new Date().toISOString(),
               wallet_balance: result.user_balance,
               payout_id: result.payout_id,
@@ -700,7 +837,7 @@ function TaskReviewsTab() {
           : item)
         .filter(item => filter !== 'pending' || item.status === 'pending'))
       setNotice(approved
-        ? `${WELCOME_REWARD_CREDITS} credits awarded to ${result.recipient_email || claim.email} (${result.spyda_id || claim.spyda_id}). Wallet balance: ${fmt(result.user_balance)}. Verified X: @${result.x_handle || claim.x_handle}.`
+        ? `${fmt(rewardCredits)} credits awarded to ${result.recipient_email || claim.email} (${result.spyda_id || claim.spyda_id}). Wallet balance: ${fmt(result.user_balance)}. Verified X: @${result.x_handle || claim.x_handle}.`
         : `@${claim.x_handle}'s claim was returned for correction.`)
     } catch (reviewError) {
       setError(reviewError instanceof Error ? reviewError.message : 'Could not complete this review.')
@@ -715,7 +852,7 @@ function TaskReviewsTab() {
         <div>
           <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-primary"><Gift className="h-3.5 w-3.5" /> Welcome reward</div>
           <h2 className="mt-2 font-heading text-xl font-semibold">Task Reviews</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Verify X activity before releasing {WELCOME_REWARD_CREDITS} Spyda Credits.</p>
+          <p className="mt-1 text-sm text-muted-foreground">Verify X activity before releasing {fmt(rewardCredits)} Spyda Credits.</p>
         </div>
         <div className="flex items-center gap-2">
           <div className="flex rounded-lg border border-white/[0.09] bg-surface p-1">
@@ -726,6 +863,20 @@ function TaskReviewsTab() {
           <button type="button" onClick={() => void load()} className="inline-flex h-10 items-center gap-2 rounded-lg border border-white/[0.1] bg-surface-raised px-3 text-sm text-muted-foreground hover:text-foreground"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Refresh</button>
         </div>
       </div>
+
+      <form onSubmit={saveReward} className="mb-5 flex flex-col gap-3 rounded-xl border border-white/[0.09] bg-surface p-4 sm:flex-row sm:items-end">
+        <label className="flex-1">
+          <span className="mb-1.5 block text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Reward for new users</span>
+          <span className="block text-xs leading-5 text-muted-foreground">What each person earns for completing the three welcome tasks. Changing it affects claims you approve from now on.</span>
+        </label>
+        <div className="flex items-center gap-2">
+          <div className="relative">
+            <Coins className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-primary" aria-hidden />
+            <input type="number" min={1} max={1000000} step={1} value={rewardDraft} onChange={event => setRewardDraft(event.target.value)} aria-label="Welcome reward in credits" className="h-10 w-36 rounded-lg border border-white/[0.1] bg-background/60 pl-9 pr-3 text-sm outline-none focus:border-primary/50" />
+          </div>
+          <button type="submit" disabled={savingReward || Number(rewardDraft) === rewardCredits} className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:opacity-50">{savingReward ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Save</button>
+        </div>
+      </form>
 
       {notice && <p role="status" className="mb-4 flex items-center gap-2 rounded-lg border border-primary/25 bg-primary/[0.06] px-4 py-3 text-sm text-primary"><CircleCheck className="h-4 w-4" />{notice}</p>}
       {error && <p role="alert" className="mb-4 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p>}
@@ -757,16 +908,16 @@ function TaskReviewsTab() {
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <a href={`https://x.com/${claim.x_handle}`} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-2 rounded-lg border border-white/[0.1] px-3 text-xs font-semibold hover:bg-white/[0.05]"><AtSign className="h-3.5 w-3.5" /> Open profile <ExternalLink className="h-3 w-3" /></a>
-                    <a href={SPYDA_PINNED_POST_URL} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-2 rounded-lg border border-white/[0.1] px-3 text-xs font-semibold hover:bg-white/[0.05]"><Repeat2 className="h-3.5 w-3.5" /> Open post <ExternalLink className="h-3 w-3" /></a>
+                    <a href={welcomeTasks.find(task => task.id === 'repost_pinned')?.url || SPYDA_PINNED_POST_URL} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-2 rounded-lg border border-white/[0.1] px-3 text-xs font-semibold hover:bg-white/[0.05]"><Repeat2 className="h-3.5 w-3.5" /> Open post <ExternalLink className="h-3 w-3" /></a>
                   </div>
                 </div>
 
                 <div className="p-5">
                   <div className="grid gap-2 sm:grid-cols-3">
                     {[
-                      ['Follow @spydadesign', claim.follow_spyda],
-                      ['Repost pinned post', claim.repost_pinned],
-                      ['Follow @viceonchain', claim.follow_vice],
+                      [welcomeTasks[0].title, claim.follow_spyda],
+                      [welcomeTasks[1].title, claim.repost_pinned],
+                      [welcomeTasks[2].title, claim.follow_vice],
                     ].map(([label, complete]) => (
                       <div key={String(label)} className="flex items-center gap-2 rounded-lg border border-white/[0.07] bg-black/15 px-3 py-3 text-xs">{complete ? <Check className="h-4 w-4 text-primary" /> : <XCircle className="h-4 w-4 text-destructive" />}{String(label)}</div>
                     ))}
@@ -869,7 +1020,7 @@ export default function Admin() {
         {tab === 'coupons' && <CouponsTab />}
         {tab === 'users' && <UsersTab />}
         {tab === 'task-reviews' && <TaskReviewsTab />}
-        {tab === 'tasks' && <AdminCommunityTasks />}
+        {tab === 'tasks' && <TasksTab />}
         {tab === 'feedback' && <AdminFeedback preview={preview} />}
       </div>
     </div>

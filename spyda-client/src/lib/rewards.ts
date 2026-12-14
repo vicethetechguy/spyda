@@ -1,5 +1,6 @@
 import { supabase } from './supabase'
 
+/** The welcome reward before the admin has set one (and if the setting cannot be read). */
 export const WELCOME_REWARD_CREDITS = 60
 export const SPYDA_PINNED_POST_URL = 'https://x.com/i/status/2078473548688216257'
 
@@ -68,6 +69,39 @@ export const WELCOME_TASKS: Array<{
   },
 ]
 
+export type WelcomeTask = (typeof WELCOME_TASKS)[number]
+
+/**
+ * The welcome tasks as the admin last edited them (20261220000000_editable_welcome_tasks.sql),
+ * in their fixed order. Falls back to the built-in wording if they cannot be read.
+ */
+export async function fetchWelcomeTasks(): Promise<WelcomeTask[]> {
+  const { data, error } = await supabase.rpc('list_welcome_tasks')
+  if (error || !Array.isArray(data)) return WELCOME_TASKS
+  const rows = new Map((data as Array<Record<string, unknown>>).map(row => [String(row.id), row]))
+  return WELCOME_TASKS.map(task => {
+    const row = rows.get(task.id)
+    return row ? {
+      id: task.id,
+      title: String(row.title || task.title),
+      description: String(row.description || task.description),
+      account: String(row.account || task.account),
+      url: String(row.url || task.url),
+    } : task
+  })
+}
+
+export async function adminUpdateWelcomeTask(task: WelcomeTask): Promise<void> {
+  const { error } = await supabase.rpc('admin_update_welcome_task', {
+    p_id: task.id,
+    p_title: task.title.trim(),
+    p_description: task.description.trim(),
+    p_account: task.account.trim(),
+    p_url: task.url.trim(),
+  })
+  if (error) throw error
+}
+
 export function normalizeXHandle(value: string): string {
   return value.trim().replace(/^@+/, '')
 }
@@ -99,6 +133,19 @@ function parseClaim(value: unknown): WelcomeRewardClaim | null {
     created_at: String(claim.created_at || ''),
     updated_at: String(claim.updated_at || ''),
   }
+}
+
+/** What the welcome tasks pay now: the admin sets it (see 20261217000000_editable_task_rewards.sql). */
+export async function fetchWelcomeRewardCredits(): Promise<number> {
+  const { data, error } = await supabase.rpc('welcome_reward_credits')
+  const credits = Number(data)
+  return error || !Number.isFinite(credits) || credits < 1 ? WELCOME_REWARD_CREDITS : credits
+}
+
+export async function adminSetWelcomeRewardCredits(credits: number): Promise<number> {
+  const { data, error } = await supabase.rpc('admin_set_welcome_reward_credits', { p_credits: credits })
+  if (error) throw error
+  return Number(data) || credits
 }
 
 export async function getWelcomeRewardClaim(): Promise<WelcomeRewardClaim | null> {

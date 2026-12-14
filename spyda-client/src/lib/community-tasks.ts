@@ -81,6 +81,11 @@ export async function adminCreateCommunityTask(input: { title: string; descripti
   if (error) throw error
 }
 
+export async function adminUpdateCommunityTask(taskId: string, input: { title: string; description: string; actionUrl: string; actionLabel: string; verificationHint: string; rewardCredits: number }): Promise<void> {
+  const { error } = await supabase.rpc('admin_update_community_task', { p_task_id: taskId, p_title: input.title.trim(), p_description: input.description.trim(), p_action_url: input.actionUrl.trim(), p_action_label: input.actionLabel.trim(), p_verification_hint: input.verificationHint.trim(), p_reward_credits: input.rewardCredits })
+  if (error) throw error
+}
+
 export async function adminSetCommunityTaskActive(taskId: string, active: boolean): Promise<void> {
   const { error } = await supabase.rpc('admin_set_community_task_active', { p_task_id: taskId, p_is_active: active })
   if (error) throw error
