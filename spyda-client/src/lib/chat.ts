@@ -1,5 +1,5 @@
 import { withBrandContext } from './brands'
-import { referencesIn } from './references'
+import { referencesIn, type Reference } from './references'
 import { createStore, get, set } from 'idb-keyval'
 import type { MotionFormat } from './motion-harness'
 
@@ -45,6 +45,8 @@ export type ChatMessage = {
   role: 'user' | 'assistant'
   text: string
   images?: string[]
+  /** Documents attached from the device: their name and the text Spyda AI reads. */
+  documents?: Reference[]
   edit?: ChatEdit
   motion?: ChatMotion
   createdAt: string
@@ -221,6 +223,23 @@ function toApiTurns(messages: ChatMessage[]) {
     }))
 }
 
+/**
+ * Documents attached anywhere in the conversation, newest first and each name
+ * once, so follow-ups ("now shorten chapter 2") still have them.
+ */
+export function attachedDocuments(messages: ChatMessage[]) {
+  const seen = new Set<string>()
+  const out: Reference[] = []
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    for (const document of messages[index].documents || []) {
+      if (seen.has(document.name)) continue
+      seen.add(document.name)
+      out.push(document)
+    }
+  }
+  return out
+}
+
 export async function requestReply(messages: ChatMessage[], headers: Record<string, string>) {
   const response = await fetch('/api/chat', {
     method: 'POST',
@@ -228,7 +247,7 @@ export async function requestReply(messages: ChatMessage[], headers: Record<stri
     body: JSON.stringify({
       action: 'reply',
       messages: toApiTurns(messages),
-      references: await referencesIn([...messages].reverse().find(message => message.role === 'user')?.text || ''),
+      references: await referencesIn([...messages].reverse().find(message => message.role === 'user')?.text || '', attachedDocuments(messages)),
     }),
   })
   return readJson<{ ok: true; reply: string; edit: { instruction: string; summary: string } | null }>(response)

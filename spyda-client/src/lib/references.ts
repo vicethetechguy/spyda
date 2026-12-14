@@ -25,7 +25,8 @@ export const MAX_ALL_REFERENCES = 150000
 
 const TEXT_EXTENSIONS = new Set(['txt', 'md', 'markdown', 'csv', 'tsv', 'json', 'html', 'htm', 'xml', 'rtf'])
 
-function fileKind(name: string, mime = ''): ReferenceKind | null {
+/** What kind of document a file is, or null when Spyda AI cannot read it. */
+export function fileKind(name: string, mime = ''): ReferenceKind | null {
   const ext = extension(name)
   if (ext === 'pdf' || mime === 'application/pdf') return 'pdf'
   if (ext === 'docx') return 'word'
@@ -151,18 +152,47 @@ async function pdfText(blob: Blob) {
   return pages.join('\n\n')
 }
 
-async function fileText(item: ReferenceItem) {
-  const blob = item.driveId ? await readFileBlob(item.driveId) : null
-  if (!blob) throw new Error('The file could not be opened.')
-  if (item.kind === 'pdf') return pdfText(blob)
-  if (item.kind === 'text') return blob.text()
+async function blobText(blob: Blob, kind: ReferenceKind, name: string) {
+  if (kind === 'pdf') return pdfText(blob)
+  if (kind === 'text') return blob.text()
   const office = await import('./drive/office')
   const { htmlToMarkdown } = await import('./drive/sanitize')
   const buffer = await blob.arrayBuffer()
-  if (item.kind === 'word') return htmlToMarkdown(await office.docxToHtml(buffer))
-  if (item.kind === 'excel') return workbookText(office.xlsxToWorkbook(buffer))
-  if (item.kind === 'powerpoint') return studioText(await office.pptxToStudio(buffer, item.name))
+  if (kind === 'word') return htmlToMarkdown(await office.docxToHtml(buffer))
+  if (kind === 'excel') return workbookText(office.xlsxToWorkbook(buffer))
+  if (kind === 'powerpoint') return studioText(await office.pptxToStudio(buffer, name))
   throw new Error('Spyda AI cannot read this kind of file yet.')
+}
+
+async function fileText(item: ReferenceItem) {
+  const blob = item.driveId ? await readFileBlob(item.driveId) : null
+  if (!blob) throw new Error('The file could not be opened.')
+  return blobText(blob, item.kind, item.name)
+}
+
+function finish(name: string, kind: ReferenceKind, raw: string): Reference {
+  const text = raw.replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
+  if (!text) return { name, kind, text: '', error: 'It is empty.' }
+  const truncated = text.length > MAX_PER_REFERENCE
+  return { name, kind, text: truncated ? text.slice(0, MAX_PER_REFERENCE) : text, ...(truncated ? { truncated } : {}) }
+}
+
+/** Files from the device larger than this are not read. */
+export const MAX_DEVICE_FILE_BYTES = 30 * 1024 * 1024
+/** What the device file picker offers besides pictures. */
+export const DOCUMENT_ACCEPT = '.pdf,.docx,.pptx,.xlsx,.txt,.md,.markdown,.csv,.tsv,.json,.html,.htm,.xml,application/pdf,text/plain,text/markdown,text/csv'
+
+/** The text of a file picked from the device, ready for Spyda AI. */
+export async function readDeviceFile(file: File): Promise<Reference> {
+  const kind = fileKind(file.name, file.type)
+  const name = file.name
+  if (!kind) return { name, kind: 'text', text: '', error: 'Spyda AI can read PDF, Word (.docx), PowerPoint (.pptx), Excel (.xlsx) and text files.' }
+  if (file.size > MAX_DEVICE_FILE_BYTES) return { name, kind, text: '', error: 'It is larger than 30 MB.' }
+  try {
+    return finish(name, kind, await blobText(file, kind, name))
+  } catch (error) {
+    return { name, kind, text: '', error: error instanceof Error ? error.message : 'It could not be read.' }
+  }
 }
 
 /** The text of one item, ready for Spyda AI. */
@@ -182,23 +212,19 @@ export async function readReference(item: ReferenceItem): Promise<Reference> {
     } else {
       text = await fileText(item)
     }
-    text = text.replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
-    if (!text) return { name: item.name, kind: item.kind, text: '', error: 'It is empty.' }
-    const truncated = text.length > MAX_PER_REFERENCE
-    return { name: item.name, kind: item.kind, text: truncated ? text.slice(0, MAX_PER_REFERENCE) : text, ...(truncated ? { truncated } : {}) }
+    return finish(item.name, item.kind, text)
   } catch (error) {
     return { name: item.name, kind: item.kind, text: '', error: error instanceof Error ? error.message : 'It could not be read.' }
   }
 }
 
 /** Reads everything the text mentions, keeping the total within what one request can carry. */
-export async function referencesIn(text: string): Promise<Reference[]> {
-  if (!text.includes('@')) return []
-  const mentioned = findMentions(text, listReferenceItems())
-  if (!mentioned.length) return []
-  const read = await Promise.all(mentioned.map(readReference))
+export async function referencesIn(text: string, attached: Reference[] = []): Promise<Reference[]> {
+  const mentioned = text.includes('@') ? findMentions(text, listReferenceItems()) : []
+  const read = [...(await Promise.all(mentioned.map(readReference))), ...attached]
+  if (!read.length) return []
   let room = MAX_ALL_REFERENCES
-  return read.map(reference => {
+  return read.slice(0, 8).map(reference => {
     if (reference.text.length <= room) { room -= reference.text.length; return reference }
     const cut = { ...reference, text: reference.text.slice(0, Math.max(0, room)), truncated: true }
     room = 0

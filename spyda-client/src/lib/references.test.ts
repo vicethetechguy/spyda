@@ -34,3 +34,15 @@ describe('@ project mentions', () => {
     expect(matchItems(items, 'br').map(item => item.key)).toEqual(['3'])
   })
 })
+
+describe('documents from the device', () => {
+  it('reads a text file and refuses what it cannot read', async () => {
+    const { readDeviceFile } = await import('./references')
+    const notes = await readDeviceFile(new File(['# Notes\r\n\r\n\r\n\r\nLine'], 'notes.md', { type: 'text/markdown' }))
+    expect(notes).toEqual({ name: 'notes.md', kind: 'text', text: '# Notes\n\nLine' })
+    const zip = await readDeviceFile(new File(['x'], 'archive.zip', { type: 'application/zip' }))
+    expect(zip.error).toMatch(/PDF, Word/)
+    const empty = await readDeviceFile(new File([''], 'empty.txt', { type: 'text/plain' }))
+    expect(empty.error).toBe('It is empty.')
+  })
+})

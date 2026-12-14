@@ -62,7 +62,8 @@ import { readProject, saveProject } from '../../lib/project-store'
 import { MOTION_FORMATS, type MotionFormat } from '../../lib/motion-harness'
 import { isMotionMention, partialMotionMention, startPipelineFromChat } from '../../lib/motion-pipeline'
 import BrandMentionMenu from '../brand/BrandMentionMenu'
-import ReferenceMentionMenu from '../assist/ReferenceMentionMenu'
+import ReferenceMentionMenu, { ReferenceKindMark } from '../assist/ReferenceMentionMenu'
+import { DOCUMENT_ACCEPT, fileKind, readDeviceFile, type Reference } from '../../lib/references'
 import SpydaSelect from '../ui/SpydaSelect'
 import { fetchBlob, useDownload } from '../DownloadProvider'
 
@@ -95,6 +96,10 @@ type ChatViewProps = {
 }
 
 const MAX_ATTACHMENTS = 3
+const MAX_DOCUMENTS = 5
+
+/** A document from the device: being read, or read (with its text or why it could not be). */
+type AttachedDocument = { id: string; name: string; reading: boolean; reference?: Reference }
 
 const SUGGESTIONS: { icon: typeof WandSparkles; title: string; copy: string; prompt: string; mode: ComposerMode }[] = [
   {
@@ -170,8 +175,10 @@ type ComposerProps = {
   draft: string
   setDraft: (value: string) => void
   attachments: PreparedImage[]
+  documents: AttachedDocument[]
   onAttach: (files: File[]) => void
   onRemoveAttachment: (index: number) => void
+  onRemoveDocument: (id: string) => void
   onSend: () => void
   busy: boolean
   standing: RewardStanding | null
@@ -185,10 +192,11 @@ type ComposerProps = {
 }
 
 function Composer({
-  draft, setDraft, attachments, onAttach, onRemoveAttachment, onSend, busy, standing, onOpenWallet,
+  draft, setDraft, attachments, documents, onAttach, onRemoveAttachment, onRemoveDocument, onSend, busy, standing, onOpenWallet,
   textareaRef, fileInputRef, mode, onModeChange, format, onFormatChange,
 }: ComposerProps) {
-  const canSend = !busy && (draft.trim().length > 0 || attachments.length > 0)
+  const reading = documents.some(document => document.reading)
+  const canSend = !busy && !reading && (draft.trim().length > 0 || attachments.length > 0 || documents.some(document => document.reference?.text))
   const motionMention = isMotionMention(draft)
   const partialMention = partialMotionMention(draft)
   // Speech replaces only what was said since the mic opened, after any typed text.
@@ -218,7 +226,7 @@ function Composer({
   }
 
   const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
-    const files = [...event.clipboardData.files].filter(file => file.type.startsWith('image/'))
+    const files = [...event.clipboardData.files].filter(file => file.type.startsWith('image/') || fileKind(file.name, file.type))
     if (files.length) {
       event.preventDefault()
       onAttach(files)
@@ -244,6 +252,29 @@ function Composer({
                 </button>
               </div>
             ))}
+          </div>
+        ) : null}
+        {documents.length ? (
+          <div className="mb-1.5 flex flex-wrap gap-1.5 px-1 pt-1" aria-label="Attached documents">
+            {documents.map(document => {
+              const problem = document.reference?.error
+              return (
+                <div key={document.id} title={problem ? `${document.name}: ${problem}` : document.reference?.truncated ? `${document.name}: only the first part fits` : document.name}
+                  className={`flex max-w-[260px] items-center gap-2 rounded-2xl border py-1.5 pl-2 pr-1.5 ${problem ? 'border-red-400/30 bg-red-500/[0.06]' : 'border-white/10 bg-white/[0.04]'}`}>
+                  {document.reading ? <Loader2 className="h-5 w-5 shrink-0 animate-spin text-muted-foreground" /> : <ReferenceKindMark kind={document.reference?.kind || 'text'} size={22} />}
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[12.5px] font-medium text-foreground">{document.name}</span>
+                    <span className={`block truncate text-[10.5px] ${problem ? 'text-red-300' : 'text-muted-foreground'}`}>
+                      {document.reading ? 'Reading…' : problem ? problem : document.reference?.truncated ? 'Too long: the first part will be used' : (document.reference?.text.length || 0) < 1000 ? 'Ready' : `${Math.round((document.reference?.text.length || 0) / 1000)}k characters`}
+                    </span>
+                  </span>
+                  <button type="button" onClick={() => onRemoveDocument(document.id)} aria-label={`Remove ${document.name}`}
+                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-white/10 hover:text-foreground">
+                    <X className="h-3 w-3" />
+                  </button>
+                </div>
+              )
+            })}
           </div>
         ) : null}
         <label htmlFor="spyda-chat-input" className="sr-only">Message Spyda</label>
@@ -279,9 +310,9 @@ function Composer({
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            disabled={attachments.length >= MAX_ATTACHMENTS}
+            disabled={attachments.length >= MAX_ATTACHMENTS && documents.length >= MAX_DOCUMENTS}
             aria-label="Import file"
-            title="Import file"
+            title="Import a picture, or a PDF, Word, PowerPoint, Excel or text file"
             className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full border border-white/[0.09] bg-surface-raised px-3 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/30 hover:text-foreground disabled:opacity-40 sm:px-3.5"
           >
             <Paperclip className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Import file</span>
@@ -289,7 +320,7 @@ function Composer({
           <input
             ref={fileInputRef}
             type="file"
-            accept="image/png,image/jpeg,image/webp"
+            accept={`image/png,image/jpeg,image/webp,${DOCUMENT_ACCEPT}`}
             multiple
             className="hidden"
             onChange={event => {
@@ -503,6 +534,16 @@ function MessageRow({ message, live = false, loading = false, children }: { mess
               ))}
             </div>
           ) : null}
+          {message.documents?.length ? (
+            <div className="flex flex-wrap justify-end gap-1.5">
+              {message.documents.map((document, index) => (
+                <span key={`${document.name}-${index}`} title={document.name} className="inline-flex max-w-[240px] items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.04] py-1.5 pl-2 pr-3">
+                  <ReferenceKindMark kind={document.kind} size={22} />
+                  <span className="truncate text-[12.5px] font-medium">{document.name}</span>
+                </span>
+              ))}
+            </div>
+          ) : null}
           {message.text ? (
             <div className="whitespace-pre-wrap rounded-[22px] rounded-br-md bg-surface-raised px-4 py-2.5 text-[14px] leading-6 text-foreground">{message.text}</div>
           ) : null}
@@ -564,6 +605,7 @@ export default function ChatView({ modelProvider, headerSlot, seed, onOpenWallet
   const [historyOpen, setHistoryOpen] = useState(false)
   const [draft, setDraft] = useState('')
   const [attachments, setAttachments] = useState<PreparedImage[]>([])
+  const [documents, setDocuments] = useState<AttachedDocument[]>([])
   const [thinking, setThinking] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [dragging, setDragging] = useState(false)
@@ -686,10 +728,22 @@ export default function ChatView({ modelProvider, headerSlot, seed, onOpenWallet
 
   const attach = useCallback(async (files: File[]) => {
     const images = files.filter(file => file.type.startsWith('image/'))
-    if (!images.length) {
-      setNotice('Import an image file (PNG, JPG or WEBP).')
-      return
+    const others = files.filter(file => !file.type.startsWith('image/'))
+    if (others.length) {
+      // Documents are read here, on the device, into text Spyda AI can use.
+      const room = Math.max(0, MAX_DOCUMENTS - documents.length)
+      const added = others.slice(0, room).map(file => ({ id: newId(), name: file.name, reading: true, file }))
+      if (others.length > room) setNotice(`Attach up to ${MAX_DOCUMENTS} documents at a time.`)
+      else setNotice(null)
+      setDocuments(previous => [...previous, ...added.map(({ file: _file, ...rest }) => rest)])
+      for (const item of added) {
+        readDeviceFile(item.file).then(reference => {
+          setDocuments(previous => previous.map(document => (document.id === item.id ? { ...document, reading: false, reference } : document)))
+        })
+      }
+      textareaRef.current?.focus()
     }
+    if (!images.length) return
     try {
       const prepared = await Promise.all(images.slice(0, MAX_ATTACHMENTS).map(file => prepareImage(file)))
       setAttachments(previous => [...previous, ...prepared].slice(0, MAX_ATTACHMENTS))
@@ -698,7 +752,7 @@ export default function ChatView({ modelProvider, headerSlot, seed, onOpenWallet
     } catch (error) {
       setNotice(error instanceof Error ? error.message : 'That image could not be opened.')
     }
-  }, [])
+  }, [documents.length])
 
   // A project, template or brand asset sent here from another view.
   useEffect(() => {
@@ -707,6 +761,7 @@ export default function ChatView({ modelProvider, headerSlot, seed, onOpenWallet
     setConversation(createConversation())
     setDraft(seed.text || '')
     setAttachments([])
+    setDocuments([])
     if (seed.image) {
       toJpegDataUrl(seed.image)
         .then(async dataUrl => {
@@ -755,7 +810,12 @@ export default function ChatView({ modelProvider, headerSlot, seed, onOpenWallet
 
   const send = useCallback(async () => {
     const text = draft.trim()
-    if (thinking || (!text && !attachments.length)) return
+    const readDocuments = documents.flatMap(document => (document.reference?.text ? [document.reference] : []))
+    if (thinking || documents.some(document => document.reading) || (!text && !attachments.length && !readDocuments.length)) return
+    if (documents.length && (isMotionMention(text) || mode === 'motion')) {
+      setNotice('Documents work in Flyer chat. Switch to Flyer, or remove the documents to make a motion design.')
+      return
+    }
 
     // "@motion design" hands the message to the ten-stage pipeline in Motion studio.
     if (isMotionMention(text)) {
@@ -763,6 +823,7 @@ export default function ChatView({ modelProvider, headerSlot, seed, onOpenWallet
         const id = await startPipelineFromChat({ text, images: attachments.map(item => ({ dataUrl: item.dataUrl, name: item.name })), format })
         setDraft('')
         setAttachments([])
+        setDocuments([])
         navigate(`/motion?open=${encodeURIComponent(id)}`)
       } catch (error) {
         setNotice(error instanceof Error ? error.message : 'Motion studio could not open.')
@@ -802,6 +863,7 @@ export default function ChatView({ modelProvider, headerSlot, seed, onOpenWallet
       }))
       setDraft('')
       setAttachments([])
+      setDocuments([])
       setNotice(null)
       await runMotion(reply.id, motion, previous?.code ? { code: previous.code } : undefined)
       return
@@ -812,18 +874,20 @@ export default function ChatView({ modelProvider, headerSlot, seed, onOpenWallet
       role: 'user',
       text,
       images: attachments.map(item => item.dataUrl),
+      ...(readDocuments.length ? { documents: readDocuments } : {}),
       createdAt: new Date().toISOString(),
     }
     const history = [...conversation.messages, userMessage]
     setConversation(current => ({
       ...current,
-      title: current.messages.length ? current.title : titleFrom(text, attachments.length > 0),
+      title: current.messages.length ? current.title : titleFrom(text || readDocuments[0]?.name.replace(/\.[a-z0-9]+$/i, '') || '', attachments.length > 0),
       flyerName: current.flyerName || (attachments[0] ? attachments[0].name.replace(/\.[a-z0-9]+$/i, '') : undefined),
       updatedAt: new Date().toISOString(),
       messages: [...current.messages, userMessage],
     }))
     setDraft('')
     setAttachments([])
+    setDocuments([])
     setNotice(null)
     setThinking(true)
 
@@ -851,7 +915,7 @@ export default function ChatView({ modelProvider, headerSlot, seed, onOpenWallet
     }
     setConversation(current => ({ ...current, updatedAt: new Date().toISOString(), messages: [...current.messages, reply] }))
     setThinking(false)
-  }, [attachments, conversation.messages, cost, draft, format, keys, mode, modelProvider, navigate, runMotion, standing, thinking])
+  }, [attachments, documents, conversation.messages, cost, draft, format, keys, mode, modelProvider, navigate, runMotion, standing, thinking])
 
   const retryLast = useCallback(() => {
     const lastUser = [...messages].reverse().find(message => message.role === 'user')
@@ -862,6 +926,7 @@ export default function ChatView({ modelProvider, headerSlot, seed, onOpenWallet
     }))
     setDraft(lastUser.text)
     setAttachments((lastUser.images || []).map((dataUrl, index) => ({ dataUrl, width: 0, height: 0, name: `flyer-${index + 1}.jpg` })))
+    setDocuments((lastUser.documents || []).map(reference => ({ id: newId(), name: reference.name, reading: false, reference })))
   }, [messages])
 
   const generate = useCallback(async (message: ChatMessage) => {
@@ -944,6 +1009,7 @@ export default function ChatView({ modelProvider, headerSlot, seed, onOpenWallet
     setConversation(createConversation())
     setDraft('')
     setAttachments([])
+    setDocuments([])
     setNotice(null)
     setHistoryOpen(false)
     textareaRef.current?.focus()
@@ -1030,8 +1096,10 @@ export default function ChatView({ modelProvider, headerSlot, seed, onOpenWallet
       draft={draft}
       setDraft={setDraft}
       attachments={attachments}
+      documents={documents}
       onAttach={attach}
       onRemoveAttachment={index => setAttachments(previous => previous.filter((_, itemIndex) => itemIndex !== index))}
+      onRemoveDocument={id => setDocuments(previous => previous.filter(document => document.id !== id))}
       onSend={send}
       busy={thinking}
       standing={standing}
