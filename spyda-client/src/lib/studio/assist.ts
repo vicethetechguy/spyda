@@ -120,7 +120,18 @@ function applyPageSettings(page: StudioPage, op: Operation): StudioPage {
   return next
 }
 
-function createElement(spec: Operation): StudioElement | null {
+/**
+ * A new text, shape or picture element. Pictures come from the person's
+ * uploads: `pictures[N - 1]` is the stored source of "picture": N.
+ */
+function createElement(spec: Operation, pictures: string[] = []): StudioElement | null {
+  if (spec.kind === 'image') {
+    const number = typeof spec.picture === 'number' ? spec.picture : Number(spec.picture)
+    const src = Number.isInteger(number) ? pictures[number - 1] : undefined
+    if (!src) return null
+    const name = typeof spec.name === 'string' && spec.name.trim() ? spec.name.trim().slice(0, 60) : 'Picture'
+    return applySet(makeElement('image', { name, src }), spec.set)
+  }
   const kind = spec.kind === 'shape' ? 'shape' : spec.kind === 'text' ? 'text' : null
   if (!kind) return null
   const name = typeof spec.name === 'string' && spec.name.trim() ? spec.name.trim().slice(0, 60) : kind === 'text' ? 'Text' : 'Shape'
@@ -128,8 +139,23 @@ function createElement(spec: Operation): StudioElement | null {
   return applySet(fresh, spec.set)
 }
 
+/** The picture numbers Spyda AI's operations place, so only those get stored. */
+export function picturesUsed(operations: unknown[]) {
+  const used = new Set<number>()
+  const visit = (spec: unknown) => {
+    if (!isObject(spec) || spec.kind !== 'image') return
+    const number = Number(spec.picture)
+    if (Number.isInteger(number) && number > 0) used.add(number)
+  }
+  for (const op of operations) {
+    visit(op)
+    if (isObject(op) && Array.isArray(op.elements)) op.elements.forEach(visit)
+  }
+  return [...used].sort((a, b) => a - b)
+}
+
 /** Validates and applies Spyda AI's operations; the input document is never changed. */
-export function applyStudioOperations(doc: StudioDoc, operations: unknown[]) {
+export function applyStudioOperations(doc: StudioDoc, operations: unknown[], pictures: string[] = []) {
   let pages = doc.pages.slice()
   const refs = new Map<string, string>()
   let applied = 0
@@ -154,7 +180,7 @@ export function applyStudioOperations(doc: StudioDoc, operations: unknown[]) {
       }
       case 'create': {
         const index = indexOf(op.page)
-        const element = createElement(op)
+        const element = createElement(op, pictures)
         if (index === -1 || !element) { skipped++; break }
         pages[index] = { ...pages[index], elements: [...pages[index].elements, element] }
         applied++
@@ -179,7 +205,7 @@ export function applyStudioOperations(doc: StudioDoc, operations: unknown[]) {
       }
       case 'addPage': {
         if (pages.length >= 300) { skipped++; break }
-        const elements = Array.isArray(op.elements) ? op.elements.filter(isObject).map(createElement).filter((item): item is StudioElement => Boolean(item)) : []
+        const elements = Array.isArray(op.elements) ? op.elements.filter(isObject).map(spec => createElement(spec, pictures)).filter((item): item is StudioElement => Boolean(item)) : []
         const page = applyPageSettings(makePage(doc.kind, { elements }), op)
         const after = op.after === undefined || op.after === null ? -2 : indexOf(op.after)
         const at = after === -2 || after === -1 ? pages.length : after + 1

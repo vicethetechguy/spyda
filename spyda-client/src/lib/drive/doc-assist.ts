@@ -30,6 +30,21 @@ export function restorePictures(html: string, pictures: string[]) {
   })
 }
 
+/**
+ * Turns "spyda-ref:N" (the person's picture N, which Spyda AI placed) into a
+ * picture token, adding its source to `pictures`. Unknown numbers are left to
+ * be dropped by restorePictures.
+ */
+export function placeReferencePictures(html: string, references: string[], pictures: string[]) {
+  return html.replace(/spyda-ref:(\d+)/g, (whole, number: string) => {
+    const source = references[Number(number) - 1]
+    if (!source) return 'spyda-ref:missing'
+    let index = pictures.indexOf(source)
+    if (index === -1) { pictures.push(source); index = pictures.length - 1 }
+    return `spyda-img:${index}`
+  })
+}
+
 /** The usable edits in Spyda AI's operations, in order. */
 export function readDocEdits(operations: unknown[], hasSelection: boolean) {
   const edits: DocEdit[] = []

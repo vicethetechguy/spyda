@@ -34,7 +34,7 @@ export function useAttachedDocuments(limit = MAX_DEVICE_DOCUMENTS) {
   const remove = useCallback((id: string) => setDocuments(previous => previous.filter(item => item.id !== id)), [])
   const clear = useCallback(() => setDocuments([]), [])
   const reading = documents.some(item => item.reading)
-  const ready = documents.flatMap(item => (item.reference?.text ? [item.reference] : []))
+  const ready = documents.flatMap(item => (item.reference?.text || item.reference?.image ? [item.reference] : []))
 
   return { documents, add, remove, clear, reading, ready }
 }
@@ -52,11 +52,13 @@ export function AttachedDocumentChips({ documents, onRemove, compact = false, cl
       {documents.map(document => {
         const problem = document.reference?.error
         const size = document.reference?.text.length || 0
-        const status = document.reading ? 'Reading…' : problem || (document.reference?.truncated ? 'Too long: the first part will be used' : size < 1000 ? 'Ready' : `${Math.round(size / 1000)}k characters`)
+        const status = document.reading ? 'Reading…' : problem || (document.reference?.image ? 'Picture' : document.reference?.truncated ? 'Too long: the first part will be used' : size < 1000 ? 'Ready' : `${Math.round(size / 1000)}k characters`)
         return (
           <div key={document.id} title={`${document.name}: ${status}`}
             className={`flex min-w-0 items-center gap-2 rounded-2xl border py-1 pl-1.5 pr-1 ${compact ? 'max-w-full' : 'max-w-[260px]'} ${problem ? 'border-red-400/30 bg-red-500/[0.06]' : 'border-white/10 bg-white/[0.04]'}`}>
-            {document.reading ? <Loader2 className="h-5 w-5 shrink-0 animate-spin text-muted-foreground" /> : <ReferenceKindMark kind={document.reference?.kind || 'text'} size={20} />}
+            {document.reading ? <Loader2 className="h-5 w-5 shrink-0 animate-spin text-muted-foreground" />
+              : document.reference?.image ? <img src={document.reference.image} alt="" className="h-7 w-7 shrink-0 rounded-md object-cover" />
+              : <ReferenceKindMark kind={document.reference?.kind || 'text'} size={20} />}
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[12px] font-medium text-foreground">{document.name}</span>
               <span className={`block truncate text-[10.5px] ${problem ? 'text-red-300' : 'text-muted-foreground'}`}>{status}</span>

@@ -14,7 +14,7 @@ import { htmlToDocx } from '../lib/drive/office'
 import { loadFontPreviews, previewFamily } from '../lib/fonts'
 import { ToolAssistButton, ToolAssistPanel, skippedNote, useToolAssist } from '../components/assist/ToolAssist'
 import type { AssistCopy } from '../components/editor/AssistPanel'
-import { readDocEdits, restorePictures, tokenizePictures } from '../lib/drive/doc-assist'
+import { readDocEdits, restorePictures, placeReferencePictures, tokenizePictures } from '../lib/drive/doc-assist'
 import { requestToolAssist } from '../lib/chat'
 import { spydaRequestHeaders } from '../lib/spyda-api'
 
@@ -604,7 +604,7 @@ function DocsWorkspace({ item }: { item: DriveItem }) {
     const { edits, skipped } = readDocEdits(result.operations, Boolean(selectionHtml))
     let applied = 0
     for (const edit of edits) {
-      const html = sanitizeHtml(restorePictures(edit.html, pictures))
+      const html = sanitizeHtml(restorePictures(placeReferencePictures(edit.html, result.pictures, pictures), pictures))
       if (!html) continue
       root.focus()
       const selection = window.getSelection()

@@ -303,12 +303,15 @@ export async function requestToolAssist(
   input: { instruction: string; document: unknown; attached?: Reference[] },
   headers: Record<string, string>,
 ) {
+  const references = await referencesIn(input.instruction, input.attached)
   const response = await fetch('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...headers },
-    body: JSON.stringify({ action: 'assist', surface, ...input, attached: undefined, instruction: withBrandContext(input.instruction, 7600), references: await referencesIn(input.instruction, input.attached) }),
+    body: JSON.stringify({ action: 'assist', surface, ...input, attached: undefined, instruction: withBrandContext(input.instruction, 7600), references }),
   })
-  return readJson<{ ok: true; reply: string; operations: unknown[] }>(response)
+  const result = await readJson<{ ok: true; reply: string; operations: unknown[] }>(response)
+  // Spyda AI numbers the pictures it was shown 1, 2, ...: `pictures[N - 1]` is picture N.
+  return { ...result, pictures: references.flatMap(reference => (reference.image ? [reference.image] : [])).slice(0, 4) }
 }
 
 /** Spyda AI in canvas mode: layer operations for the editor to validate and apply. */

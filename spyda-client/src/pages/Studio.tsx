@@ -21,7 +21,7 @@ import { videoStill } from '../lib/studio/render'
 import { STUDIO_TEMPLATES } from '../lib/studio/templates'
 import SliderValue from '../components/ui/SliderValue'
 import AssistPanel, { type AssistCopy, type AssistEntry } from '../components/editor/AssistPanel'
-import { applyStudioOperations, describeStudio } from '../lib/studio/assist'
+import { applyStudioOperations, picturesUsed, describeStudio } from '../lib/studio/assist'
 import { requestToolAssist } from '../lib/chat'
 import { spydaRequestHeaders } from '../lib/spyda-api'
 
@@ -518,7 +518,13 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
         await spydaRequestHeaders({ openai: '', groq: '' }, 'groq'),
       )
       // Apply to the document as it is now: edits made while Spyda worked are kept.
-      const applied = applyStudioOperations(docRef.current, result.operations)
+      // The person's pictures that Spyda placed are stored like any upload.
+      const stored: string[] = []
+      for (const number of picturesUsed(result.operations)) {
+        const source = result.pictures[number - 1]
+        if (source) stored[number - 1] = assetIdToRef(await putAsset(await (await fetch(source)).blob()))
+      }
+      const applied = applyStudioOperations(docRef.current, result.operations, stored)
       if (applied.applied) {
         change(() => applied.doc)
         const firstNew = applied.addedPageIds[0]

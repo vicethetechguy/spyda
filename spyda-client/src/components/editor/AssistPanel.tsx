@@ -172,8 +172,8 @@ export default function AssistPanel({ entries, draft, setDraft, onSend, busy, bl
           <button
             type="button"
             onClick={() => fileRef.current?.click()}
-            aria-label="Upload a file from your device"
-            title="Upload a PDF, Word, PowerPoint, Excel or text file"
+            aria-label="Upload a picture or file from your device"
+            title="Upload a picture, or a PDF, Word, PowerPoint, Excel or text file"
             className="mr-auto flex h-8 w-8 items-center justify-center rounded-full border border-white/[0.09] text-muted-foreground transition-colors hover:text-foreground"
           >
             <Paperclip className="h-3.5 w-3.5" />

@@ -1,7 +1,8 @@
 import { HttpError } from './_billing.js';
 import type { ChatKeys, ChatProvider } from './_chat.js';
 import { DEFAULT_OPENAI_TEXT_MODEL, samplingFor } from './_models.js';
-import { readReferences, referencesBlock, type Reference } from './_references.js';
+import { readReferences, referencePictures, referencesBlock, type Reference } from './_references.js';
+import { groqChatModel } from './_chat.js';
 
 declare const process: {
   env: Record<string, string | undefined>;
@@ -163,21 +164,43 @@ export function readAssistInput(body: any): AssistInput {
   return { surface: 'canvas', instruction, canvas: { width, height }, layers, references };
 }
 
+/** How each surface puts one of the person's pictures into the work. */
+const PLACING: Record<AssistInput['surface'], string> = {
+  studio: 'To put picture N on a page, create { "op": "create", "page": "<page id>", "kind": "image", "picture": N, "name": "...", "set": { "x", "y", "w", "h" } } (also allowed in addPage elements); size it to the picture\'s shape.',
+  doc: 'To put picture N in the document, write <img src="spyda-ref:N" alt="short description"> where it belongs.',
+  sheet: 'You cannot place pictures in a sheet; read them (tables, receipts, figures) and use what they show.',
+  canvas: 'You cannot place these pictures on the canvas; use them as visual reference for layout, colour and wording.',
+};
+
+/** The request, with the person's pictures attached for a model that can see. */
+function userContent(text: string, references: Reference[]) {
+  const pictures = referencePictures(references);
+  if (!pictures.length) return text;
+  return [{ type: 'text', text }, ...pictures.map(url => ({ type: 'image_url', image_url: { url, detail: 'high' } }))];
+}
+
 export function buildAssistMessages(input: AssistInput) {
+  const references = referencesBlock(input.references, PLACING[input.surface]);
   if (input.surface !== 'canvas') {
     const system = input.surface === 'studio' ? STUDIO_SYSTEM_PROMPT : input.surface === 'doc' ? DOC_SYSTEM_PROMPT : SHEET_SYSTEM_PROMPT;
     return [
       { role: 'system', content: system },
-      { role: 'user', content: `Document:\n${JSON.stringify(input.document)}\n\nRequest: ${input.instruction}${referencesBlock(input.references)}` },
+      { role: 'user', content: userContent(`Document:\n${JSON.stringify(input.document)}\n\nRequest: ${input.instruction}${references}`, input.references) },
     ];
   }
   return [
     { role: 'system', content: ASSIST_SYSTEM_PROMPT },
     {
       role: 'user',
-      content: `Canvas: ${input.canvas.width} x ${input.canvas.height} px.\nLayers:\n${JSON.stringify(input.layers)}\n\nRequest: ${input.instruction}${referencesBlock(input.references)}`,
+      content: userContent(`Canvas: ${input.canvas.width} x ${input.canvas.height} px.\nLayers:\n${JSON.stringify(input.layers)}\n\nRequest: ${input.instruction}${references}`, input.references),
     },
   ];
+}
+
+/** Groq's text model cannot see; requests with pictures go to its vision model. */
+export function assistModelFor(provider: ChatProvider, input: AssistInput) {
+  if (provider === 'groq' && referencePictures(input.references).length) return process.env.GROQ_ASSIST_VISION_MODEL || groqChatModel();
+  return assistModels[provider]();
 }
 
 /** The model's JSON, tolerating code fences or stray text around it. */
@@ -198,8 +221,8 @@ async function requestFrom(provider: ChatProvider, key: string, input: AssistInp
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      model: assistModels[provider](),
-      ...samplingFor(assistModels[provider](), 0.4, input.surface === 'canvas' ? 'low' : 'medium'),
+      model: assistModelFor(provider, input),
+      ...samplingFor(assistModelFor(provider, input), 0.4, input.surface === 'canvas' ? 'low' : 'medium'),
       response_format: { type: 'json_object' },
       messages: buildAssistMessages(input),
     }),

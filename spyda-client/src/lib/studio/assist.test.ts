@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { makeDoc, makeElement } from './model'
-import { applyStudioOperations, describeStudio } from './assist'
+import { applyStudioOperations, describeStudio, picturesUsed } from './assist'
 
 const doc = () => {
   const base = makeDoc('presentation')
@@ -69,5 +69,24 @@ describe('studio assist', () => {
     expect(result.skipped).toBe(5)
     expect(result.doc.pages).toHaveLength(1)
     expect(result.doc.pages[0].elements.find(item => item.id === 'pic')?.src).toBe('asset:secret')
+  })
+})
+
+describe('studio assist pictures', () => {
+  it('places the person\'s pictures and skips unknown ones', () => {
+    const doc = makeDoc('ebook')
+    const page = doc.pages[0].id
+    const ops = [
+      { op: 'create', page, kind: 'image', picture: 1, name: 'Cover photo', set: { x: 10, y: 10, w: 80, h: 50 } },
+      { op: 'create', page, kind: 'image', picture: 3 },
+      { op: 'addPage', ref: 'new-1', elements: [{ kind: 'image', picture: 2 }] },
+    ]
+    expect(picturesUsed(ops)).toEqual([1, 2, 3])
+    const result = applyStudioOperations(doc, ops, ['asset:one', 'asset:two'])
+    expect(result.applied).toBe(2)
+    expect(result.skipped).toBe(1)
+    const placed = result.doc.pages[0].elements.at(-1)!
+    expect(placed).toMatchObject({ type: 'image', src: 'asset:one', name: 'Cover photo', w: 80 })
+    expect(result.doc.pages.at(-1)!.elements[0]).toMatchObject({ type: 'image', src: 'asset:two' })
   })
 })

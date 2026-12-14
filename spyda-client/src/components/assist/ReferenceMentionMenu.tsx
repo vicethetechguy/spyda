@@ -3,11 +3,11 @@ import { AppMark } from '../drive/DriveUI'
 import { AtSign } from '../ui/icons'
 import { REFERENCES_EVENT, REFERENCE_KIND_LABEL, completeMention, findMentions, listReferenceItems, matchItems, partialMention, type ReferenceItem, type ReferenceKind } from '../../lib/references'
 
-const FILE_COLORS: Partial<Record<ReferenceKind, string>> = { pdf: '#F87171', word: '#60A5FA', powerpoint: '#FB923C', excel: '#4ADE80', text: '#A1A1AA' }
+const FILE_COLORS: Partial<Record<ReferenceKind, string>> = { pdf: '#F87171', word: '#60A5FA', powerpoint: '#FB923C', excel: '#4ADE80', text: '#A1A1AA', image: '#C084FC' }
 
 function KindMark({ kind, size = 28 }: { kind: ReferenceKind; size?: number }) {
   if (kind === 'doc' || kind === 'sheet' || kind === 'slides' || kind === 'ebook') return <AppMark kind={kind} size={size} />
-  const label = kind === 'pdf' ? 'PDF' : kind === 'word' ? 'DOC' : kind === 'powerpoint' ? 'PPT' : kind === 'excel' ? 'XLS' : 'TXT'
+  const label = kind === 'pdf' ? 'PDF' : kind === 'word' ? 'DOC' : kind === 'powerpoint' ? 'PPT' : kind === 'excel' ? 'XLS' : kind === 'image' ? 'IMG' : 'TXT'
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
       <path d="M6 2.5h8.2L19.5 7.8V20a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 20V4A1.5 1.5 0 0 1 6 2.5Z" fill={FILE_COLORS[kind]} />

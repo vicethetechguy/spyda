@@ -11,23 +11,29 @@
 import { DRIVE_UPDATED_EVENT, extension, readDocHtml, readDrive, readFileBlob, readSheetData, type DriveItem } from './drive/store'
 import { readDoc as readStudioDoc, readDocs as readStudioDocs, type StudioDoc } from './studio/model'
 
-export type ReferenceKind = 'doc' | 'sheet' | 'slides' | 'ebook' | 'pdf' | 'word' | 'powerpoint' | 'excel' | 'text'
+export type ReferenceKind = 'doc' | 'sheet' | 'slides' | 'ebook' | 'pdf' | 'word' | 'powerpoint' | 'excel' | 'text' | 'image'
 export type ReferenceItem = { key: string; name: string; kind: ReferenceKind; updatedAt: string; driveId?: string; studioId?: string; fileName?: string }
-export type Reference = { name: string; kind: ReferenceKind; text: string; truncated?: boolean; error?: string }
+/** `image`: a picture as a JPEG data URL, for a model that can see. */
+export type Reference = { name: string; kind: ReferenceKind; text: string; image?: string; truncated?: boolean; error?: string }
 
 export const REFERENCE_KIND_LABEL: Record<ReferenceKind, string> = {
-  doc: 'Doc', sheet: 'Sheet', slides: 'Slides', ebook: 'Ebook', pdf: 'PDF', word: 'Word', powerpoint: 'PowerPoint', excel: 'Excel', text: 'Text',
+  doc: 'Doc', sheet: 'Sheet', slides: 'Slides', ebook: 'Ebook', pdf: 'PDF', word: 'Word', powerpoint: 'PowerPoint', excel: 'Excel', text: 'Text', image: 'Picture',
 }
 
 /** Characters of one item's text sent to Spyda AI, and of all of them together. */
 export const MAX_PER_REFERENCE = 60000
 export const MAX_ALL_REFERENCES = 150000
 
+const PICTURE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'webp', 'gif'])
+/** Pictures are sent at most this many pixels on the long edge. */
+const PICTURE_EDGE = 1280
+
 const TEXT_EXTENSIONS = new Set(['txt', 'md', 'markdown', 'csv', 'tsv', 'json', 'html', 'htm', 'xml', 'rtf'])
 
 /** What kind of document a file is, or null when Spyda AI cannot read it. */
 export function fileKind(name: string, mime = ''): ReferenceKind | null {
   const ext = extension(name)
+  if (PICTURE_EXTENSIONS.has(ext) || /^image\/(png|jpe?g|webp|gif)$/.test(mime)) return 'image'
   if (ext === 'pdf' || mime === 'application/pdf') return 'pdf'
   if (ext === 'docx') return 'word'
   if (ext === 'pptx') return 'powerpoint'
@@ -170,6 +176,12 @@ async function fileText(item: ReferenceItem) {
   return blobText(blob, item.kind, item.name)
 }
 
+async function pictureReference(blob: Blob, name: string): Promise<Reference> {
+  const { prepareImage } = await import('./chat')
+  const prepared = await prepareImage(new File([blob], name, { type: blob.type || 'image/png' }), PICTURE_EDGE, 0.85)
+  return { name, kind: 'image', text: '', image: prepared.dataUrl }
+}
+
 function finish(name: string, kind: ReferenceKind, raw: string): Reference {
   const text = raw.replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
   if (!text) return { name, kind, text: '', error: 'It is empty.' }
@@ -180,15 +192,16 @@ function finish(name: string, kind: ReferenceKind, raw: string): Reference {
 /** Files from the device larger than this are not read. */
 export const MAX_DEVICE_FILE_BYTES = 30 * 1024 * 1024
 /** What the device file picker offers besides pictures. */
-export const DOCUMENT_ACCEPT = '.pdf,.docx,.pptx,.xlsx,.txt,.md,.markdown,.csv,.tsv,.json,.html,.htm,.xml,application/pdf,text/plain,text/markdown,text/csv'
+export const DOCUMENT_ACCEPT = 'image/png,image/jpeg,image/webp,image/gif,.pdf,.docx,.pptx,.xlsx,.txt,.md,.markdown,.csv,.tsv,.json,.html,.htm,.xml,application/pdf,text/plain,text/markdown,text/csv'
 
 /** The text of a file picked from the device, ready for Spyda AI. */
 export async function readDeviceFile(file: File): Promise<Reference> {
   const kind = fileKind(file.name, file.type)
   const name = file.name
-  if (!kind) return { name, kind: 'text', text: '', error: 'Spyda AI can read PDF, Word (.docx), PowerPoint (.pptx), Excel (.xlsx) and text files.' }
+  if (!kind) return { name, kind: 'text', text: '', error: 'Spyda AI can use pictures and PDF, Word (.docx), PowerPoint (.pptx), Excel (.xlsx) and text files.' }
   if (file.size > MAX_DEVICE_FILE_BYTES) return { name, kind, text: '', error: 'It is larger than 30 MB.' }
   try {
+    if (kind === 'image') return await pictureReference(file, name)
     return finish(name, kind, await blobText(file, kind, name))
   } catch (error) {
     return { name, kind, text: '', error: error instanceof Error ? error.message : 'It could not be read.' }
@@ -209,6 +222,10 @@ export async function readReference(item: ReferenceItem): Promise<Reference> {
       const doc = item.studioId ? readStudioDoc(item.studioId) : null
       if (!doc) throw new Error('The ebook or slides could not be found.')
       text = studioText(doc)
+    } else if (item.kind === 'image') {
+      const blob = item.driveId ? await readFileBlob(item.driveId) : null
+      if (!blob) throw new Error('The picture could not be opened.')
+      return await pictureReference(blob, item.name)
     } else {
       text = await fileText(item)
     }

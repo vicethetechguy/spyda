@@ -24,3 +24,12 @@ describe('doc assist', () => {
     expect(skipped).toBe(2)
   })
 })
+
+describe('placing the person\'s pictures', () => {
+  it('turns spyda-ref:N into a picture and drops unknown ones', async () => {
+    const { placeReferencePictures, restorePictures } = await import('./doc-assist')
+    const pictures = ['data:image/png;base64,AAA']
+    const html = placeReferencePictures('<img src="spyda-ref:1" alt="cover"><img src="spyda-ref:7">', ['data:image/jpeg;base64,BBB'], pictures)
+    expect(restorePictures(html, pictures)).toBe('<img src="data:image/jpeg;base64,BBB" alt="cover">')
+  })
+})
