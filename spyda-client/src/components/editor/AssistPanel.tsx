@@ -1,7 +1,8 @@
 import { useEffect, useRef, type KeyboardEvent } from 'react'
-import { ArrowUp, Loader2, Mic, Sparkles, Square } from '../ui/icons'
+import { ArrowUp, AtSign, Loader2, Mic, Sparkles, Square } from '../ui/icons'
 import { useSpeechInput } from '../chat/useSpeechInput'
 import BrandMentionMenu from '../brand/BrandMentionMenu'
+import ReferenceMentionMenu from '../assist/ReferenceMentionMenu'
 
 /**
  * Spyda AI beside the canvas: ask in words, and the design changes as layers
@@ -116,8 +117,8 @@ export default function AssistPanel({ entries, draft, setDraft, onSend, busy, bl
             key={idea}
             type="button"
             onClick={() => {
-              // Ideas that end in a space are openers to finish in your own words.
-              if (idea.endsWith(' ')) {
+              // Ideas that end in a space or "@" are openers to finish in your own words.
+              if (idea.endsWith(' ') || idea.endsWith('@')) {
                 setDraft(idea)
                 inputRef.current?.focus()
               } else onSend(idea)
@@ -125,7 +126,7 @@ export default function AssistPanel({ entries, draft, setDraft, onSend, busy, bl
             disabled={busy}
             className="rounded-full bg-white/[0.05] px-3 py-1.5 text-left text-[11px] text-muted-foreground transition-colors hover:bg-white/[0.09] hover:text-foreground disabled:opacity-50"
           >
-            {idea.endsWith(' ') ? `${idea.trimEnd().replace(/:$/, '')}…` : idea}
+            {idea.endsWith(' ') ? `${idea.trimEnd().replace(/:$/, '')}…` : idea.endsWith('@') ? `${idea}…` : idea}
           </button>
         ))}
       </div>
@@ -142,8 +143,18 @@ export default function AssistPanel({ entries, draft, setDraft, onSend, busy, bl
           placeholder={speech.listening ? 'Listening…' : blank ? copy.blankPlaceholder : copy.editPlaceholder}
           className="block w-full resize-none bg-transparent px-2 py-1.5 text-[13px] leading-5 outline-none placeholder:text-muted-foreground/60"
         />
+        <ReferenceMentionMenu draft={draft} setDraft={setDraft} onPicked={() => inputRef.current?.focus()} />
         <BrandMentionMenu draft={draft} setDraft={setDraft} onPicked={() => inputRef.current?.focus()} />
         <div className="flex items-center justify-end gap-1.5">
+          <button
+            type="button"
+            onClick={() => { setDraft(`${draft}${draft && !/\s$/.test(draft) ? ' ' : ''}@`); inputRef.current?.focus() }}
+            aria-label="Mention a project or file"
+            title="Mention a Doc, Sheet, ebook, slides or file with @"
+            className="mr-auto flex h-8 items-center gap-1 rounded-full border border-white/[0.09] px-2.5 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+          >
+            <AtSign className="h-3.5 w-3.5" /> Use a project
+          </button>
           {speech.supported ? (
             <button
               type="button"

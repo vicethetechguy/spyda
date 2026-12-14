@@ -1,4 +1,5 @@
 import { withBrandContext } from './brands'
+import { referencesIn } from './references'
 import { createStore, get, set } from 'idb-keyval'
 import type { MotionFormat } from './motion-harness'
 
@@ -224,7 +225,11 @@ export async function requestReply(messages: ChatMessage[], headers: Record<stri
   const response = await fetch('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...headers },
-    body: JSON.stringify({ action: 'reply', messages: toApiTurns(messages) }),
+    body: JSON.stringify({
+      action: 'reply',
+      messages: toApiTurns(messages),
+      references: await referencesIn([...messages].reverse().find(message => message.role === 'user')?.text || ''),
+    }),
   })
   return readJson<{ ok: true; reply: string; edit: { instruction: string; summary: string } | null }>(response)
 }
@@ -282,7 +287,7 @@ export async function requestToolAssist(
   const response = await fetch('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...headers },
-    body: JSON.stringify({ action: 'assist', surface, ...input, instruction: withBrandContext(input.instruction, 6000) }),
+    body: JSON.stringify({ action: 'assist', surface, ...input, instruction: withBrandContext(input.instruction, 7600), references: await referencesIn(input.instruction) }),
   })
   return readJson<{ ok: true; reply: string; operations: unknown[] }>(response)
 }
@@ -295,7 +300,7 @@ export async function requestCanvasAssist(
   const response = await fetch('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...headers },
-    body: JSON.stringify({ action: 'assist', ...input, instruction: withBrandContext(input.instruction, 6000) }),
+    body: JSON.stringify({ action: 'assist', ...input, instruction: withBrandContext(input.instruction, 7600), references: await referencesIn(input.instruction) }),
   })
   return readJson<{ ok: true; reply: string; operations: unknown[] }>(response)
 }

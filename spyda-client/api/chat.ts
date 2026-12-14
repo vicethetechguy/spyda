@@ -1,5 +1,6 @@
 import { buildEditPrompt, chatProviderOrder, readTurns, requestChatReply } from './_chat.js';
 import { readAssistInput, requestAssist } from './_assist.js';
+import { readReferences, referencesBlock } from './_references.js';
 import { billingSummary, isByok, readModelMode, requireUser, sendError, withGenerationCharge } from './_billing.js';
 import { imageModel, mapOutputSize, mapQuality, normalizeGeneratedImageOutput, requestOpenAiImageEdit } from './_utils.js';
 
@@ -73,6 +74,9 @@ export default async function handler(req: any, res: any) {
     }
 
     const turns = readTurns(body.messages);
+    // "@Project name" material rides on the newest message only.
+    const references = referencesBlock(readReferences(body.references));
+    if (references) turns[turns.length - 1] = { ...turns[turns.length - 1], text: `${turns[turns.length - 1].text}${references}` };
     const result = await requestChatReply(turns, { groq: groqKey, openai: openaiKey }, readModelMode(req, body.modelMode));
     return res.status(200).json({ ok: true, ...result });
   } catch (error: any) {

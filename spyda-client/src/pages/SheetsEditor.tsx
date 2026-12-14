@@ -29,6 +29,7 @@ const ASSIST_COPY: AssistCopy = {
     'Build a monthly budget for ',
     'Make a sales tracker for ',
     'Create an invoice template for ',
+    'Build a table from @',
     'Plan a project timeline for ',
   ],
   editIdeas: [

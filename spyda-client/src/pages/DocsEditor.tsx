@@ -26,6 +26,7 @@ const ASSIST_COPY: AssistCopy = {
     'Write a proposal for ',
     'Draft a professional letter to ',
     'Write a one-page business plan for ',
+    'Write a report from @',
     'Create a meeting agenda for ',
   ],
   editIdeas: [

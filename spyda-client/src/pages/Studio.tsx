@@ -378,6 +378,7 @@ const ASSIST_COPY: Record<StudioKind, AssistCopy> = {
     blankIdeas: [
       'Make a 10-slide pitch deck for my business: ',
       'Build a training presentation about ',
+      'Build slides from @',
       'Turn these notes into slides: ',
     ],
     editIdeas: [
@@ -398,6 +399,7 @@ const ASSIST_COPY: Record<StudioKind, AssistCopy> = {
     blankIdeas: [
       'Write a short ebook about ',
       'Plan the chapters for a book on ',
+      'Build an ebook from @',
       'Turn this text into ebook pages: ',
     ],
     editIdeas: [

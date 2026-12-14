@@ -1,6 +1,7 @@
 import { HttpError } from './_billing.js';
 import type { ChatKeys, ChatProvider } from './_chat.js';
 import { DEFAULT_OPENAI_TEXT_MODEL, samplingFor } from './_models.js';
+import { readReferences, referencesBlock, type Reference } from './_references.js';
 
 declare const process: {
   env: Record<string, string | undefined>;
@@ -83,6 +84,7 @@ Design and writing rules:
 - Keep one coherent look across the whole document: the same two fonts, a palette of two or three colours plus neutrals, consistent margins and heading positions. Strong contrast between text and background.
 - Use entrance effects with restraint: headings rise or fade, supporting items follow with small delays (0.15 to 0.3 s apart). Keep one transition style across the document unless asked.
 - For "make a deck/book about X", build the whole thing: a title page, the content pages, and a closing page.
+- When reference material is given ("build an ebook from @My notes"), turn it into the document: use its content and structure (its headings become chapters or slides), edit it into clean, well-paced pages, and do not drop substantive sections. Replace the starter pages rather than keeping placeholder text.
 - Work on the page the person is looking at unless the request is about other pages or the whole document. Only use ids that exist. Quote any text the person gives exactly.
 - If the request is unclear, make a sensible choice rather than asking, and say what you chose.`;
 
@@ -138,12 +140,13 @@ Rules:
 export type AssistLayer = Record<string, unknown>;
 export type AssistSurface = 'canvas' | 'studio' | 'doc' | 'sheet';
 export type AssistInput =
-  | { surface: 'canvas'; instruction: string; canvas: { width: number; height: number }; layers: AssistLayer[] }
-  | { surface: 'studio' | 'doc' | 'sheet'; instruction: string; document: Record<string, unknown> };
+  | { surface: 'canvas'; instruction: string; canvas: { width: number; height: number }; layers: AssistLayer[]; references: Reference[] }
+  | { surface: 'studio' | 'doc' | 'sheet'; instruction: string; document: Record<string, unknown>; references: Reference[] };
 export type AssistResult = { reply: string; operations: unknown[] };
 
 export function readAssistInput(body: any): AssistInput {
-  const instruction = String(body?.instruction || '').trim().slice(0, 4000);
+  const instruction = String(body?.instruction || '').trim().slice(0, 8000);
+  const references = readReferences(body?.references);
   const surface = body?.surface;
   if (surface === 'studio' || surface === 'doc' || surface === 'sheet') {
     if (!instruction) throw new HttpError(400, 'Tell Spyda AI what you would like it to do.');
@@ -151,13 +154,13 @@ export function readAssistInput(body: any): AssistInput {
     const shapeOk = surface === 'studio' ? Array.isArray(document?.pages) : surface === 'sheet' ? Array.isArray(document?.sheets) : typeof document?.html === 'string';
     if (!document || !shapeOk) throw new HttpError(400, 'Open something to work on first.');
     if (JSON.stringify(document).length > 400_000) throw new HttpError(413, 'This is too large for Spyda AI in one go. Select a part and ask about that.');
-    return { surface, instruction, document };
+    return { surface, instruction, document, references };
   }
   if (!instruction) throw new HttpError(400, 'Tell Spyda AI what to do on the canvas.');
   const width = Number(body?.canvas?.width) || 1080;
   const height = Number(body?.canvas?.height) || 1350;
   const layers = Array.isArray(body?.layers) ? body.layers.slice(0, 120) : [];
-  return { surface: 'canvas', instruction, canvas: { width, height }, layers };
+  return { surface: 'canvas', instruction, canvas: { width, height }, layers, references };
 }
 
 export function buildAssistMessages(input: AssistInput) {
@@ -165,14 +168,14 @@ export function buildAssistMessages(input: AssistInput) {
     const system = input.surface === 'studio' ? STUDIO_SYSTEM_PROMPT : input.surface === 'doc' ? DOC_SYSTEM_PROMPT : SHEET_SYSTEM_PROMPT;
     return [
       { role: 'system', content: system },
-      { role: 'user', content: `Document:\n${JSON.stringify(input.document)}\n\nRequest: ${input.instruction}` },
+      { role: 'user', content: `Document:\n${JSON.stringify(input.document)}\n\nRequest: ${input.instruction}${referencesBlock(input.references)}` },
     ];
   }
   return [
     { role: 'system', content: ASSIST_SYSTEM_PROMPT },
     {
       role: 'user',
-      content: `Canvas: ${input.canvas.width} x ${input.canvas.height} px.\nLayers:\n${JSON.stringify(input.layers)}\n\nRequest: ${input.instruction}`,
+      content: `Canvas: ${input.canvas.width} x ${input.canvas.height} px.\nLayers:\n${JSON.stringify(input.layers)}\n\nRequest: ${input.instruction}${referencesBlock(input.references)}`,
     },
   ];
 }
