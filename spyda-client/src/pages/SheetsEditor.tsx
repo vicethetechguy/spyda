@@ -15,6 +15,33 @@ import {
 } from '../lib/drive/sheet-engine'
 import { workbookToXlsx } from '../lib/drive/office'
 import { gridPreview } from '../lib/drive/actions'
+import { ToolAssistButton, ToolAssistPanel, skippedNote, useToolAssist } from '../components/assist/ToolAssist'
+import type { AssistCopy } from '../components/editor/AssistPanel'
+import { applySheetOperations, describeWorkbook } from '../lib/drive/sheet-assist'
+import { requestToolAssist } from '../lib/chat'
+import { spydaRequestHeaders } from '../lib/spyda-api'
+
+const ASSIST_COPY: AssistCopy = {
+  title: 'Build sheets with Spyda AI',
+  blankIntro: 'Tell Spyda what you need to track or work out and it builds the sheet with live formulas.',
+  editIntro: 'Ask for totals, new tables, clean-ups or what the data says. Undo reverses each change.',
+  blankIdeas: [
+    'Build a monthly budget for ',
+    'Make a sales tracker for ',
+    'Create an invoice template for ',
+    'Plan a project timeline for ',
+  ],
+  editIdeas: [
+    'Add totals and averages under each column',
+    'Make this table look clean and professional',
+    'Add a column that calculates the profit',
+    'Summarise this data on a new sheet',
+    'What stands out in this data?',
+  ],
+  blankPlaceholder: 'What should this spreadsheet do?',
+  editPlaceholder: 'Ask Spyda to build, calculate or tidy…',
+  busy: 'Spyda is working on your sheet…',
+}
 
 /**
  * Spyda Sheets: a spreadsheet with formulas (SUM, IF, VLOOKUP and friends),
@@ -205,6 +232,31 @@ function SheetsWorkspace({ item, initial }: { item: DriveItem; initial: Workbook
 
   const undo = () => { const prev = history.current.past.pop(); if (!prev) return; history.current.future.push(bookRef.current); setBook(prev); force(n => n + 1) }
   const redo = () => { const next = history.current.future.pop(); if (!next) return; history.current.past.push(bookRef.current); setBook(next); force(n => n + 1) }
+
+  /** Spyda AI: the workbook out as its filled cells, checked operations back in, one undo step. */
+  const [assistOpen, setAssistOpen] = useState(false)
+  const selRef = useRef(sel)
+  selRef.current = sel
+  const activeRef = useRef(active)
+  activeRef.current = active
+  const assist = useToolAssist(async instruction => {
+    const index = Math.min(activeRef.current, bookRef.current.sheets.length - 1)
+    const box = rangeOf(selRef.current)
+    const label = box.r1 === box.r2 && box.c1 === box.c2 ? addr(box.r1, box.c1) : `${addr(box.r1, box.c1)}:${addr(box.r2, box.c2)}`
+    const result = await requestToolAssist(
+      'sheet',
+      { instruction, document: { title: name, ...describeWorkbook(bookRef.current, index, label) } },
+      await spydaRequestHeaders({ openai: '', groq: '' }, 'groq'),
+    )
+    // Apply to the workbook as it is now, so edits made while Spyda worked are kept.
+    const now = Math.min(activeRef.current, bookRef.current.sheets.length - 1)
+    const applied = applySheetOperations(bookRef.current, now, result.operations)
+    if (applied.applied) {
+      commit(applied.book)
+      if (applied.firstAdded >= 0) setActive(applied.firstAdded)
+    }
+    return `${result.reply}${skippedNote(applied.applied, applied.skipped, result.operations.length > 0)}`
+  }, 'Spyda AI could not change the spreadsheet.')
 
   /* ── geometry ────────────────────────────────────────────────────── */
 
@@ -806,6 +858,12 @@ function SheetsWorkspace({ item, initial }: { item: DriveItem; initial: Workbook
     renderedRows.push(<GridRow key={r} sheet={sheet} row={r} cols={sheet.cols} lefts={lefts} widths={widths} evaluator={evaluator} version={version} selectedRow={r >= r1 && r <= r2} style={{ position: 'absolute', top: HEADER_H + r * ROW_HEIGHT, left: 0 }} />)
   }
 
+  const selectionBox = rangeOf(sel)
+  const selectionLabel = selectionBox.r1 === selectionBox.r2 && selectionBox.c1 === selectionBox.c2
+    ? addr(selectionBox.r1, selectionBox.c1)
+    : `${addr(selectionBox.r1, selectionBox.c1)}:${addr(selectionBox.r2, selectionBox.c2)}`
+  const sheetsEmpty = book.sheets.every(other => Object.keys(other.cells).length === 0)
+
   return (
     <main className="mac-ui flex h-[100dvh] flex-col overflow-hidden text-foreground">
       {/* Top bar */}
@@ -819,6 +877,7 @@ function SheetsWorkspace({ item, initial }: { item: DriveItem; initial: Workbook
           </div>
           <span className="hidden px-1.5 text-[11px] text-muted-foreground sm:block">Spyda Sheets · {book.sheets.length} sheet{book.sheets.length === 1 ? '' : 's'}</span>
         </div>
+        <ToolAssistButton open={assistOpen} busy={assist.busy} onClick={() => setAssistOpen(open => !open)} />
         <SpydaSelect
           ariaLabel="Download"
           value={'' as string}
@@ -896,8 +955,9 @@ function SheetsWorkspace({ item, initial }: { item: DriveItem; initial: Workbook
         </div>
       </div>
 
+      <div className="flex min-h-0 flex-1">
       {/* Grid */}
-      <section className="relative min-h-0 flex-1 bg-white">
+      <section className="relative min-h-0 min-w-0 flex-1 bg-white">
         <div ref={scroller} className="absolute inset-0 overflow-auto overscroll-contain" onContextMenu={onCellMenu}>
           <div
             ref={grid}
@@ -971,6 +1031,8 @@ function SheetsWorkspace({ item, initial }: { item: DriveItem; initial: Workbook
           </div>
         </div>
       </section>
+      <ToolAssistPanel open={assistOpen} onClose={() => setAssistOpen(false)} assist={assist} copy={ASSIST_COPY} blank={sheetsEmpty} context={`Working on ${sheet.name}, ${selectionLabel}`} />
+      </div>
 
       {/* Sheet tabs and stats */}
       <footer className="flex h-11 shrink-0 items-center gap-1 border-t border-white/[0.06] bg-[#111214] px-2">

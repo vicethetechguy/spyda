@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
 import { HttpError } from './_billing.js';
+import { DEFAULT_OPENAI_TEXT_MODEL, samplingFor } from './_models.js';
 import { MOTION_CODE_CONTRACT, motionCreativeTemplate } from './_motion-template.js';
 import { MOTION_FALLBACK_BETA, MOTION_MODEL, readMotionReply, type MotionResult } from './_motion.js';
 
@@ -37,7 +38,7 @@ export const STAGE_MODELS: Record<PipelineStage, 'gpt' | 'groq' | 'claude'> = {
   qc: 'claude',
 };
 
-export const gptModel = () => process.env.OPENAI_CHAT_MODEL || process.env.OPENAI_ANALYSIS_MODEL || 'gpt-4o';
+export const gptModel = () => process.env.OPENAI_CHAT_MODEL || process.env.OPENAI_ANALYSIS_MODEL || DEFAULT_OPENAI_TEXT_MODEL;
 export const groqModel = () => process.env.GROQ_CHAT_MODEL || 'qwen/qwen3.8-27b';
 
 /* ── what each stage returns ─────────────────────────────────────── */
@@ -209,7 +210,7 @@ export function buildOpenAiStageRequest(input: StageInput) {
   content.push({ type: 'text', text: prompt });
   return {
     model: gptModel(),
-    temperature: input.stage === 'direction' ? 0.9 : 0.4,
+    ...samplingFor(gptModel(), input.stage === 'direction' ? 0.9 : 0.4, 'medium'),
     messages: [{ role: 'system', content: system }, { role: 'user', content }],
     response_format: { type: 'json_schema', json_schema: { name: `spyda_${input.stage}`, strict: true, schema: stageJsonSchema(input.stage) } },
   };

@@ -49,7 +49,7 @@ export default async function handler(req: any, res: any) {
       if (!instruction) return res.status(400).json({ ok: false, error: 'Say what should change.' });
       if (!image.startsWith('data:image/')) return res.status(400).json({ ok: false, error: 'Import the flyer to edit first.' });
 
-      const model = imageModel || 'gpt-image-1.5';
+      const model = imageModel || 'gpt-image-2';
       const size = mapOutputSize('flyer', '', model, readDimensions(body.dimensions), true, false);
       const { result: output, charge } = await withGenerationCharge(
         user.id,

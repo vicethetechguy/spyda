@@ -4,7 +4,7 @@ declare const process: {
 
 export type ProviderApiKeys = { openai?: string; groq?: string };
 
-import { analysisModel, groqAnalysisModel, imageModel } from "./_models.js";
+import { analysisModel, groqAnalysisModel, imageModel, samplingFor } from "./_models.js";
 import { adaptBreakdownToDesignDocument, designDocumentToLegacyBreakdown } from "../src/core/design-document.js";
 import { buildDesignIntelligence } from "../src/core/analysis-pipeline.js";
 import { planRecipeRenderStrategy } from "../src/core/render-strategy.js";
@@ -586,7 +586,7 @@ export async function analyzeDesignWithOpenAI(base64Image: string, prompt: strin
     headers: { "Authorization": `Bearer ${openaiKey}`, "Content-Type": "application/json" },
     body: JSON.stringify({
       model: analysisModel,
-      temperature: 0.1,
+      ...samplingFor(analysisModel, 0.1, "low"),
       response_format: { type: "json_object" },
       messages: [{ role: "user", content: [{ type: "text", text: prompt }, { type: "image_url", image_url: { url: base64Image } }] }]
     })
@@ -1195,7 +1195,7 @@ export async function generateDesign({ recipe, openaiKey: providedOpenAiKey = ""
   if (!openaiKey) throw new Error("OPENAI_API_KEY is not configured for this AI-assisted edit.");
 
   const prompt = buildGenerationPrompt(recipe);
-  const actualModel = imageModel || "gpt-image-1.5";
+  const actualModel = imageModel || "gpt-image-2";
   const size = mapOutputSize(
     recipe?.format,
     recipe?.imageSize,

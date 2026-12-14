@@ -1,20 +1,22 @@
 import { HttpError } from './_billing.js';
 import type { ChatKeys, ChatProvider } from './_chat.js';
+import { DEFAULT_OPENAI_TEXT_MODEL, samplingFor } from './_models.js';
 
 declare const process: {
   env: Record<string, string | undefined>;
 };
 
 /**
- * Spyda AI inside canvas mode. The model sees the canvas as a list of layers
- * and answers with operations on them; the browser validates every operation
- * and applies them as ordinary edit intents, so one request is one undo step
- * and nothing the model says can touch a locked layer.
+ * Spyda AI inside the creation tools: the design canvas, ebooks and slides,
+ * Docs and Sheets. The model sees the work as structured data (layers, pages,
+ * HTML or cells) and answers with operations on it; the browser validates every
+ * operation and applies them as ordinary edits, so one request is one undo
+ * step and nothing the model says can touch a locked layer.
  */
 
 export const assistModels: Record<ChatProvider, () => string> = {
   groq: () => process.env.GROQ_ASSIST_MODEL || 'openai/gpt-oss-120b',
-  openai: () => process.env.OPENAI_ASSIST_MODEL || process.env.OPENAI_CHAT_MODEL || 'gpt-4o',
+  openai: () => process.env.OPENAI_ASSIST_MODEL || process.env.OPENAI_CHAT_MODEL || DEFAULT_OPENAI_TEXT_MODEL,
 };
 
 const ENDPOINTS: Record<ChatProvider, { url: string; label: string }> = {
@@ -50,20 +52,122 @@ Design rules:
 - Never touch layers marked locked. Only use ids that exist. Quote any text the person gives exactly.
 - If the request is unclear, make a sensible design choice rather than asking, and say what you chose.`;
 
+export const STUDIO_SYSTEM_PROMPT = `You are Spyda AI, a senior editorial and presentation designer working directly inside Spyda Studio, where people build ebooks and slide decks.
+
+You receive the document kind (ebook or presentation), the page size in pixels, which page the person is looking at, and every page with its background, transition and elements. Element positions and sizes are percentages of the page, 0 to 100. x and y are the TOP-LEFT corner of the box: to centre a box of width w, use x = (100 - w) / 2. size is the font size in page pixels. Elements later in a page's list sit on top.
+
+Do what the person asks by changing the document. Reply with JSON only, in this shape:
+{
+  "reply": "one or two short sentences saying what you did",
+  "operations": [
+    { "op": "update", "page": "<page id>", "id": "<element id>", "set": { ...properties } },
+    { "op": "create", "page": "<page id>", "kind": "text" | "shape", "name": "short name", "set": { ...properties } },
+    { "op": "delete", "page": "<page id>", "id": "<element id>" },
+    { "op": "page", "page": "<page id>", "background": { "color": "#RRGGBB", "gradient": { "from": "#RRGGBB", "to": "#RRGGBB", "angle": 135 } | null }, "transition": "<transition>", "notes": "speaker notes" },
+    { "op": "addPage", "ref": "new-1", "after": "<page id or new-N>", "background": { ... }, "transition": "<transition>", "notes": "...", "elements": [ { "kind": "text" | "shape", "name": "...", "set": { ... } } ] },
+    { "op": "deletePage", "page": "<page id>" }
+  ]
+}
+"page" may also name a page you added earlier in the same reply by its ref ("new-1"). Omit "after" to add at the end.
+
+Element properties you may set: text, x, y, w, h, rotation, opacity (0 to 1), shape ("rect" | "ellipse" | "line"), font, size, weight (300 to 900), italic, underline, color, align ("left" | "center" | "right" | "justify"), valign ("top" | "middle" | "bottom"), lineHeight, letterSpacing, fill (box or shape fill, "" for none), borderColor, borderWidth, radius, padding, shadow, effect (entrance effect), effectDelay (seconds).
+Entrance effects: none, fade, rise, drop, slide-left, slide-right, zoom-in, zoom-out, pop, blur-in, rotate-in, flip-in, wipe-in, bounce, typewriter.
+Page transitions: none, fade, slide, push, cover, zoom, flip, cube, page-turn, blur, wipe, iris.
+Fonts: Space Grotesk, Montserrat, Inter, Poppins, DM Sans, Outfit, Playfair Display, Bebas Neue.
+
+Design and writing rules:
+- Write real, specific, well-edited content in the person's voice and language. Never leave placeholder text such as "Lorem ipsum" or "Your text here" unless asked.
+- Presentations: one idea per slide, a strong headline (size 90 to 140 on a 1920-wide slide), at most five short points, generous margins (at least 7%). Put detail in speaker notes, not on the slide.
+- Ebooks: chapter headings in a display or serif font, comfortable body text (size 38 to 48 on a 1200-wide page, lineHeight 1.5 to 1.7), long text split across pages so nothing overflows.
+- Text boxes must be tall enough: h (percent) should be at least lines x size x lineHeight / page height x 100. Estimate lines from characters per line.
+- Keep one coherent look across the whole document: the same two fonts, a palette of two or three colours plus neutrals, consistent margins and heading positions. Strong contrast between text and background.
+- Use entrance effects with restraint: headings rise or fade, supporting items follow with small delays (0.15 to 0.3 s apart). Keep one transition style across the document unless asked.
+- For "make a deck/book about X", build the whole thing: a title page, the content pages, and a closing page.
+- Work on the page the person is looking at unless the request is about other pages or the whole document. Only use ids that exist. Quote any text the person gives exactly.
+- If the request is unclear, make a sensible choice rather than asking, and say what you chose.`;
+
+export const DOC_SYSTEM_PROMPT = `You are Spyda AI, a senior writer and editor working directly inside Spyda Docs, a word processor.
+
+You receive the document as HTML, the text the person has selected (if any), and their request. Pictures appear as <img src="spyda-img:N">; keep those tags exactly as they are wherever the pictures belong.
+
+Reply with JSON only, in this shape:
+{
+  "reply": "one or two short sentences saying what you did, or the answer to a question",
+  "operations": [ { "op": "replaceSelection" | "insert" | "replaceDocument" | "append", "html": "<p>...</p>" } ]
+}
+
+- replaceSelection: replaces the selected text. Use it when text is selected and the request is about it (rewrite, shorten, translate, fix, format).
+- insert: puts new content where the cursor is.
+- append: adds content at the end of the document.
+- replaceDocument: replaces the whole document. Use it for whole-document rewrites, restructuring or formatting, and to write a full document into an empty one.
+- Use no operations at all when the person only asks a question about the document; answer in "reply".
+
+Use only these tags: h1, h2, h3, p, strong, em, u, s, a (href), ul, ol, li, blockquote, pre, code, hr, br, table, thead, tbody, tr, th, td, img (only the spyda-img ones you were given). No style attributes, scripts or classes, except data-checked="true"/"false" on li inside <ul data-checklist> for checklists.
+
+Writing rules:
+- Write real, specific, polished content in the person's voice and language, ready to send. Never leave placeholders like [Your name] unless the information is genuinely unknown; then use a short, obvious placeholder.
+- Structure long documents with headings, short paragraphs, lists and tables where they help.
+- When editing, keep everything the person did not ask to change exactly as it is, including their facts, names and numbers.
+- Quote any text the person gives exactly.`;
+
+export const SHEET_SYSTEM_PROMPT = `You are Spyda AI, a senior analyst and spreadsheet builder working directly inside Spyda Sheets.
+
+You receive the workbook: each sheet's id, name and filled cells (address -> value as typed; formulas start with "="), the active sheet, and the selected range. Cell styles are shown where set.
+
+Reply with JSON only, in this shape:
+{
+  "reply": "one or two short sentences saying what you did, or the answer to a question",
+  "operations": [
+    { "op": "set", "sheet": "<sheet id or ref>", "cells": { "A1": "Header", "B2": "42", "C2": "=SUM(B2:B10)" } },
+    { "op": "style", "sheet": "<id>", "range": "A1:D1", "style": { "b": true, "i": false, "u": false, "color": "#RRGGBB", "fill": "#RRGGBB", "align": "left" | "center" | "right", "fmt": "auto" | "number" | "currency" | "percent" | "date" | "text", "dp": 2, "cur": "$", "wrap": true, "size": 12 } },
+    { "op": "clear", "sheet": "<id>", "range": "A1:D20" },
+    { "op": "width", "sheet": "<id>", "col": "A", "width": 160 },
+    { "op": "freeze", "sheet": "<id>", "rows": 1 },
+    { "op": "addSheet", "ref": "new-1", "name": "Summary" }
+  ]
+}
+Later operations may name a sheet you added by its ref. Use no operations when the person only asks a question; answer in "reply".
+
+Rules:
+- Use formulas for anything calculated (totals, averages, growth, lookups) so the sheet stays live. Only these functions exist: SUM, AVERAGE, MIN, MAX, MEDIAN, PRODUCT, COUNT, COUNTA, COUNTBLANK, SUMIF, COUNTIF, AVERAGEIF, ROUND, ROUNDUP, ROUNDDOWN, INT, ABS, SQRT, POWER, MOD, PI, RAND, IF, IFERROR, AND, OR, NOT, CONCAT, CONCATENATE, LEN, UPPER, LOWER, TRIM, LEFT, RIGHT, MID, TODAY, NOW, DATE, VLOOKUP, plus + - * / ^ & and comparisons. References to other sheets use 'Sheet name'!A1.
+- Build clean tables: a bold header row with a fill colour, frozen header, sensible column widths (80 to 240), number formats (currency for money, percent for rates, dates for dates).
+- Use realistic, internally consistent example data only when the person asks for sample or template data; never invent their real figures.
+- Work on the active sheet unless the request says otherwise. Do not overwrite filled cells unless the request is to change them.
+- Quote any text the person gives exactly.`;
+
 export type AssistLayer = Record<string, unknown>;
-export type AssistInput = { instruction: string; canvas: { width: number; height: number }; layers: AssistLayer[] };
+export type AssistSurface = 'canvas' | 'studio' | 'doc' | 'sheet';
+export type AssistInput =
+  | { surface: 'canvas'; instruction: string; canvas: { width: number; height: number }; layers: AssistLayer[] }
+  | { surface: 'studio' | 'doc' | 'sheet'; instruction: string; document: Record<string, unknown> };
 export type AssistResult = { reply: string; operations: unknown[] };
 
 export function readAssistInput(body: any): AssistInput {
-  const instruction = String(body?.instruction || '').trim().slice(0, 2000);
+  const instruction = String(body?.instruction || '').trim().slice(0, 4000);
+  const surface = body?.surface;
+  if (surface === 'studio' || surface === 'doc' || surface === 'sheet') {
+    if (!instruction) throw new HttpError(400, 'Tell Spyda AI what you would like it to do.');
+    const document = body?.document && typeof body.document === 'object' && !Array.isArray(body.document) ? body.document : null;
+    const shapeOk = surface === 'studio' ? Array.isArray(document?.pages) : surface === 'sheet' ? Array.isArray(document?.sheets) : typeof document?.html === 'string';
+    if (!document || !shapeOk) throw new HttpError(400, 'Open something to work on first.');
+    if (JSON.stringify(document).length > 400_000) throw new HttpError(413, 'This is too large for Spyda AI in one go. Select a part and ask about that.');
+    return { surface, instruction, document };
+  }
   if (!instruction) throw new HttpError(400, 'Tell Spyda AI what to do on the canvas.');
   const width = Number(body?.canvas?.width) || 1080;
   const height = Number(body?.canvas?.height) || 1350;
   const layers = Array.isArray(body?.layers) ? body.layers.slice(0, 120) : [];
-  return { instruction, canvas: { width, height }, layers };
+  return { surface: 'canvas', instruction, canvas: { width, height }, layers };
 }
 
 export function buildAssistMessages(input: AssistInput) {
+  if (input.surface !== 'canvas') {
+    const system = input.surface === 'studio' ? STUDIO_SYSTEM_PROMPT : input.surface === 'doc' ? DOC_SYSTEM_PROMPT : SHEET_SYSTEM_PROMPT;
+    return [
+      { role: 'system', content: system },
+      { role: 'user', content: `Document:\n${JSON.stringify(input.document)}\n\nRequest: ${input.instruction}` },
+    ];
+  }
   return [
     { role: 'system', content: ASSIST_SYSTEM_PROMPT },
     {
@@ -82,7 +186,7 @@ export function readAssistReply(text: string): AssistResult {
   const parsed = JSON.parse(cleaned.slice(start, end + 1));
   return {
     reply: typeof parsed.reply === 'string' && parsed.reply.trim() ? parsed.reply.trim() : 'Done.',
-    operations: Array.isArray(parsed.operations) ? parsed.operations.slice(0, 80) : [],
+    operations: Array.isArray(parsed.operations) ? parsed.operations.slice(0, 300) : [],
   };
 }
 
@@ -92,7 +196,7 @@ async function requestFrom(provider: ChatProvider, key: string, input: AssistInp
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
       model: assistModels[provider](),
-      temperature: 0.4,
+      ...samplingFor(assistModels[provider](), 0.4, input.surface === 'canvas' ? 'low' : 'medium'),
       response_format: { type: 'json_object' },
       messages: buildAssistMessages(input),
     }),

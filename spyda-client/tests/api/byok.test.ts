@@ -1,5 +1,19 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
+
+// An operator pin to a model Groq has since retired: analysis must fall back to
+// Spyda's default vision model. Set before _utils reads it at import time.
+const previousGroqModel = vi.hoisted(() => {
+  const previous = process.env.GROQ_ANALYSIS_MODEL
+  process.env.GROQ_ANALYSIS_MODEL = 'meta-llama/llama-4-scout-17b-16e-instruct'
+  return previous
+})
+
 import { analyzeDesignWithGroq, analyzeDesignWithOpenAI, extractJson } from '../../api/_utils.js'
+
+afterAll(() => {
+  if (previousGroqModel === undefined) delete process.env.GROQ_ANALYSIS_MODEL
+  else process.env.GROQ_ANALYSIS_MODEL = previousGroqModel
+})
 
 describe('bring your API key routing', () => {
   afterEach(() => vi.unstubAllGlobals())

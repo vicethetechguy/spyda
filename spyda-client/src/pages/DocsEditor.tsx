@@ -12,6 +12,33 @@ import { getItem, markOpened, readDocHtml, textPreview, updateItem, writeDocHtml
 import { sanitizeHtml, htmlToMarkdown } from '../lib/drive/sanitize'
 import { htmlToDocx } from '../lib/drive/office'
 import { loadFontPreviews, previewFamily } from '../lib/fonts'
+import { ToolAssistButton, ToolAssistPanel, skippedNote, useToolAssist } from '../components/assist/ToolAssist'
+import type { AssistCopy } from '../components/editor/AssistPanel'
+import { readDocEdits, restorePictures, tokenizePictures } from '../lib/drive/doc-assist'
+import { requestToolAssist } from '../lib/chat'
+import { spydaRequestHeaders } from '../lib/spyda-api'
+
+const ASSIST_COPY: AssistCopy = {
+  title: 'Write with Spyda AI',
+  blankIntro: 'Tell Spyda what you need and it writes the whole document, ready to edit.',
+  editIntro: 'Select text to rewrite it, or ask for anything about the document. Undo reverses each change.',
+  blankIdeas: [
+    'Write a proposal for ',
+    'Draft a professional letter to ',
+    'Write a one-page business plan for ',
+    'Create a meeting agenda for ',
+  ],
+  editIdeas: [
+    'Improve the writing and fix any mistakes',
+    'Make the selected text shorter and clearer',
+    'Make it sound more professional',
+    'Add a short summary at the top',
+    'Turn this into a well-structured document with headings',
+  ],
+  blankPlaceholder: 'What should Spyda write?',
+  editPlaceholder: 'Ask Spyda to write, rewrite or improve…',
+  busy: 'Spyda is writing…',
+}
 
 /**
  * Spyda Docs: a word processor on a white page. Text styles, fonts, colours,
@@ -67,6 +94,8 @@ const DOC_CSS = `
 `
 
 const exec = (command: string, value?: string) => document.execCommand(command, false, value)
+/** The node a range starts in, to check it is still inside the editor. */
+const range0 = (range: Range) => range.startContainer
 
 function withCss<T>(fn: () => T) {
   exec('styleWithCSS', 'true')
@@ -174,6 +203,8 @@ function DocsWorkspace({ item }: { item: DriveItem }) {
   const [pickedBox, setPickedBox] = useState<DOMRect | null>(null)
   const [findOpen, setFindOpen] = useState(false)
   const [blank, setBlank] = useState(false)
+  const [assistOpen, setAssistOpen] = useState(false)
+  const [hasSelection, setHasSelection] = useState(false)
 
   useEffect(() => { loadFontPreviews(); markOpened(item.id) }, [item.id])
 
@@ -247,6 +278,7 @@ function DocsWorkspace({ item }: { item: DriveItem }) {
       const node = selection.anchorNode
       if (!node || !root.contains(node)) return
       savedRange.current = selection.getRangeAt(0).cloneRange()
+      setHasSelection(!savedRange.current.collapsed && Boolean(savedRange.current.toString().trim()))
       const el = (node.nodeType === 1 ? node : node.parentElement) as HTMLElement
       const block = el.closest('h1, h2, h3, blockquote, pre, p, li, td, div')
       const blockTag = block?.closest('h1, h2, h3, blockquote, pre')?.tagName.toLowerCase() ?? 'p'
@@ -554,6 +586,40 @@ function DocsWorkspace({ item }: { item: DriveItem }) {
     changed()
   }
 
+  /** Spyda AI: the document (and selection) out as HTML, edits back in through the editor so Undo reverses them. */
+  const assist = useToolAssist(async instruction => {
+    const root = editor.current
+    if (!root || !loaded) throw new Error('The document is still opening.')
+    const pictures: string[] = []
+    const range = savedRange.current && root.contains(range0(savedRange.current)) ? savedRange.current : null
+    const selected = range && !range.collapsed ? (() => { const holder = document.createElement('div'); holder.append(range.cloneContents()); return holder.innerHTML })() : ''
+    const documentHtml = tokenizePictures(cleanHtml(), pictures).html
+    const selectionHtml = selected ? tokenizePictures(selected, pictures).html : ''
+    const result = await requestToolAssist(
+      'doc',
+      { instruction, document: { title: name, html: documentHtml, selection: selectionHtml, empty: blank } },
+      await spydaRequestHeaders({ openai: '', groq: '' }, 'groq'),
+    )
+    const { edits, skipped } = readDocEdits(result.operations, Boolean(selectionHtml))
+    let applied = 0
+    for (const edit of edits) {
+      const html = sanitizeHtml(restorePictures(edit.html, pictures))
+      if (!html) continue
+      root.focus()
+      const selection = window.getSelection()
+      const target = document.createRange()
+      if (edit.mode === 'replaceDocument') target.selectNodeContents(root)
+      else if (edit.mode === 'append' || !range || !root.contains(range0(range))) { target.selectNodeContents(root); target.collapse(false) }
+      else { target.setStart(range.startContainer, range.startOffset); target.setEnd(range.endContainer, range.endOffset); if (edit.mode === 'insert') target.collapse(false) }
+      selection?.removeAllRanges()
+      selection?.addRange(target)
+      exec('insertHTML', html)
+      applied++
+    }
+    if (applied) changed()
+    return `${result.reply}${skippedNote(applied, skipped + edits.length - applied, result.operations.length > 0)}`
+  }, 'Spyda AI could not change the document.')
+
   return (
     <main className="mac-ui flex h-[100dvh] flex-col overflow-hidden text-foreground">
       <style>{DOC_CSS}</style>
@@ -570,6 +636,7 @@ function DocsWorkspace({ item }: { item: DriveItem }) {
           </div>
           <span className="hidden px-1.5 text-[11px] text-muted-foreground sm:block">Spyda Docs · {words.toLocaleString()} word{words === 1 ? '' : 's'}</span>
         </div>
+        <ToolAssistButton open={assistOpen} busy={assist.busy} onClick={() => setAssistOpen(open => !open)} />
         <button type="button" onClick={() => setFindOpen(open => !open)} aria-label="Find and replace" title="Find and replace (Ctrl+F)" className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-lg hover:bg-white/[0.08] sm:flex"><Search className="h-4 w-4" /></button>
         <SpydaSelect
           ariaLabel="Download"
@@ -679,6 +746,7 @@ function DocsWorkspace({ item }: { item: DriveItem }) {
           </div>
           <div className="h-16" />
         </section>
+        <ToolAssistPanel open={assistOpen} onClose={() => setAssistOpen(false)} assist={assist} copy={ASSIST_COPY} blank={blank} context={hasSelection ? 'Working on your selection' : 'Working on the whole document'} />
       </div>
 
       {/* Picture size bar */}

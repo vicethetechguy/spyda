@@ -19,6 +19,10 @@ import { EXPORT_FORMATS, exportDoc, type ExportFormat } from '../lib/studio/expo
 import { videoStill } from '../lib/studio/render'
 import { STUDIO_TEMPLATES } from '../lib/studio/templates'
 import SliderValue from '../components/ui/SliderValue'
+import AssistPanel, { type AssistCopy, type AssistEntry } from '../components/editor/AssistPanel'
+import { applyStudioOperations, describeStudio } from '../lib/studio/assist'
+import { requestToolAssist } from '../lib/chat'
+import { spydaRequestHeaders } from '../lib/spyda-api'
 
 /**
  * Spyda Studio: an ebook maker and a presentation maker in one. Pages hold
@@ -366,6 +370,57 @@ function StudioHome() {
 
 type Selection = { page: number; element: string | null }
 
+const ASSIST_COPY: Record<StudioKind, AssistCopy> = {
+  presentation: {
+    title: 'Build slides with Spyda AI',
+    blankIntro: 'Tell Spyda what the deck is about and it writes and designs every slide, ready to edit.',
+    editIntro: 'Ask for new slides, better wording or a fresh look. Every request is one step you can undo.',
+    blankIdeas: [
+      'Make a 10-slide pitch deck for my business: ',
+      'Build a training presentation about ',
+      'Turn these notes into slides: ',
+    ],
+    editIdeas: [
+      'Make this slide look more premium',
+      'Rewrite this slide so it is sharper and shorter',
+      'Add a slide after this one that explains the next step',
+      'Give the whole deck one consistent, modern style',
+      'Write speaker notes for every slide',
+    ],
+    blankPlaceholder: 'What is your presentation about?',
+    editPlaceholder: 'Ask Spyda to write, add or restyle slides…',
+    busy: 'Spyda is building your slides…',
+  },
+  ebook: {
+    title: 'Write with Spyda AI',
+    blankIntro: 'Tell Spyda what the book is about and it writes and lays out the pages, ready to edit.',
+    editIntro: 'Ask for a new chapter, better writing or a fresh look. Every request is one step you can undo.',
+    blankIdeas: [
+      'Write a short ebook about ',
+      'Plan the chapters for a book on ',
+      'Turn this text into ebook pages: ',
+    ],
+    editIdeas: [
+      'Make this page look more premium',
+      'Improve the writing on this page',
+      'Write the next chapter',
+      'Design a striking cover page',
+      'Give the whole book one consistent style',
+    ],
+    blankPlaceholder: 'What is your ebook about?',
+    editPlaceholder: 'Ask Spyda to write, add or restyle pages…',
+    busy: 'Spyda is writing…',
+  },
+}
+
+/** A document still as it came from makeDoc: Spyda should plan the whole thing rather than edit. */
+function isStarterDoc(doc: StudioDoc) {
+  const starter = new Set(['Your book title', 'Your presentation', 'by Your Name', 'A short line about what is inside', 'Chapter 1', 'Your first point', 'Click to write'])
+  const texts = doc.pages.flatMap(page => page.elements.filter(element => element.type === 'text').map(element => element.text.trim()))
+  const media = doc.pages.some(page => page.elements.some(element => element.type !== 'text' && element.type !== 'shape'))
+  return !media && doc.pages.length <= 2 && texts.every(text => !text || starter.has(text) || text.startsWith('Start writing your story') || text.startsWith('Add text, pictures'))
+}
+
 function StudioEditor({ initial }: { initial: StudioDoc }) {
   const navigate = useNavigate()
   // Slides opened from Spyda Drive go back there.
@@ -381,6 +436,16 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
   const [importing, setImporting] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [guides, setGuides] = useState<{ v: boolean; h: boolean }>({ v: false, h: false })
+  const [inspectorTab, setInspectorTab] = useState<'design' | 'ai'>(() => (isStarterDoc(initial) ? 'ai' : 'design'))
+  const [assistEntries, setAssistEntries] = useState<AssistEntry[]>([])
+  const [assistDraft, setAssistDraft] = useState('')
+  const [assistBusy, setAssistBusy] = useState(false)
+  const assistPanelRef = useRef<HTMLDivElement | null>(null)
+  const [revealAssist, setRevealAssist] = useState(0)
+  // On phones the inspector sits under the page: bring Spyda AI into view when it is opened.
+  useEffect(() => {
+    if (revealAssist) assistPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+  }, [revealAssist])
   const [, setTick] = useState(0)
   const docRef = useRef(doc)
   docRef.current = doc
@@ -433,6 +498,41 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
     docRef.current = following
     setDoc(following)
   }, [])
+
+  /** Spyda AI: the document out as JSON, checked operations back in, one undo step. */
+  const runAssist = useCallback(async (instruction: string) => {
+    if (assistBusy) return
+    const entry = (role: AssistEntry['role'], text: string, error = false): AssistEntry => ({ id: `${Date.now()}-${Math.random()}`, role, text, error })
+    setAssistEntries(current => [...current, entry('user', instruction)])
+    setAssistDraft('')
+    setAssistBusy(true)
+    const asked = docRef.current
+    const at = Math.min(selection.page, asked.pages.length - 1)
+    try {
+      const result = await requestToolAssist(
+        'studio',
+        { instruction, document: describeStudio(asked, at) },
+        await spydaRequestHeaders({ openai: '', groq: '' }, 'groq'),
+      )
+      // Apply to the document as it is now: edits made while Spyda worked are kept.
+      const applied = applyStudioOperations(docRef.current, result.operations)
+      if (applied.applied) {
+        change(() => applied.doc)
+        const firstNew = applied.addedPageIds[0]
+        const target = firstNew ? applied.doc.pages.findIndex(item => item.id === firstNew) : -1
+        setSelection(current => ({ page: target >= 0 ? target : Math.min(current.page, applied.doc.pages.length - 1), element: null }))
+        setPlayKey(key => key + 1)
+      }
+      const note = !applied.applied
+        ? ' No changes could be applied.'
+        : applied.skipped ? ` (${applied.skipped} change${applied.skipped > 1 ? 's' : ''} skipped.)` : ''
+      setAssistEntries(current => [...current, entry('assistant', `${result.reply}${note}`)])
+    } catch (error) {
+      setAssistEntries(current => [...current, entry('assistant', error instanceof Error ? error.message : 'Spyda AI could not change the document.', true)])
+    } finally {
+      setAssistBusy(false)
+    }
+  }, [assistBusy, change, selection.page])
 
   const pageIndex = clamp(selection.page, 0, doc.pages.length - 1)
   const page = doc.pages[pageIndex]
@@ -707,6 +807,11 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
         </div>
         <SpydaSelect ariaLabel="Page size" value={doc.size.id} onChange={id => { const size = [...SIZES.ebook, ...SIZES.presentation].find(item => item.id === id); if (size) change(current => ({ ...current, size })) }} options={[...SIZES[doc.kind], ...SIZES[doc.kind === 'ebook' ? 'presentation' : 'ebook']].map(size => ({ value: size.id, label: `${size.name} · ${size.width} × ${size.height}` }))} menuWidth={240} className="hidden h-8 rounded-md bg-white/[0.06] px-2.5 text-[11px] hover:bg-white/[0.1] md:inline-flex" />
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
+          <button type="button" onClick={() => {
+            const opening = inspectorTab !== 'ai'
+            setInspectorTab(opening ? 'ai' : 'design')
+            if (opening) setRevealAssist(n => n + 1)
+          }} aria-pressed={inspectorTab === 'ai'} aria-label="Spyda AI" title="Write and design with Spyda AI" className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-[11px] font-semibold transition-colors sm:px-3 ${inspectorTab === 'ai' ? 'border-primary/50 bg-primary/15 text-primary' : 'border-white/[0.1] hover:bg-white/[0.08]'}`}><Sparkles className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Spyda AI</span></button>
           <button type="button" onClick={() => setPresenting(pageIndex)} aria-label={doc.kind === 'ebook' ? 'Read' : 'Present'} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-white/[0.1] px-2.5 sm:px-3 text-[11px] font-semibold hover:bg-white/[0.08]" title="Present from this page (F5)"><Play className="h-3.5 w-3.5" /> <span className="hidden sm:inline">{doc.kind === 'ebook' ? 'Read' : 'Present'}</span></button>
           <SpydaSelect
             ariaLabel="Download format"
@@ -797,8 +902,20 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
         </section>
 
         {/* Inspector */}
-        <aside className="mac-sidebar w-[300px] shrink-0 overflow-y-auto border-l border-white/[0.06] bg-[#111214]">
-          {selected ? (
+        <aside className="mac-sidebar flex w-[300px] shrink-0 flex-col overflow-y-auto border-l border-white/[0.06] bg-[#111214]">
+          <div role="tablist" aria-label="Inspector" className="sticky top-0 z-10 flex shrink-0 gap-1 border-b border-white/[0.06] bg-[#111214] p-1.5">
+            {([['design', 'Design'], ['ai', 'Spyda AI']] as const).map(([id, label]) => (
+              <button key={id} type="button" role="tab" aria-selected={inspectorTab === id} onClick={() => setInspectorTab(id)} className={`inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-md text-[11px] font-semibold transition-colors ${inspectorTab === id ? 'bg-white/[0.08] text-foreground' : 'text-muted-foreground hover:bg-white/[0.04] hover:text-foreground'}`}>
+                {id === 'ai' ? <Sparkles className={`h-3.5 w-3.5 ${inspectorTab === id ? 'text-primary' : ''}`} /> : null}{label}
+                {id === 'ai' && assistBusy ? <Loader2 className="h-3 w-3 animate-spin text-primary" /> : null}
+              </button>
+            ))}
+          </div>
+          {inspectorTab === 'ai' ? (
+            <div ref={assistPanelRef} className="flex min-h-[420px] flex-1 flex-col p-3">
+              <AssistPanel entries={assistEntries} draft={assistDraft} setDraft={setAssistDraft} onSend={runAssist} busy={assistBusy} blank={isStarterDoc(doc)} copy={ASSIST_COPY[doc.kind]} />
+            </div>
+          ) : selected ? (
             <>
               <div className="flex items-center gap-2 border-b border-white/[0.06] px-3 py-3">
                 <span className="text-[12px] font-semibold capitalize">{selected.type === 'shape' ? 'Shape' : selected.type}</span>

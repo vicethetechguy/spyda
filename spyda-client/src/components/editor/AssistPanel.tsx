@@ -18,22 +18,42 @@ type AssistPanelProps = {
   busy: boolean
   /** A canvas with nothing but its background gets layout ideas instead of edits. */
   blank: boolean
+  /** Words and ideas for a tool other than the design canvas. */
+  copy?: AssistCopy
 }
 
-const BLANK_IDEAS = [
-  'Lay out a flyer for my business: ',
-  'Design a sale announcement with a big discount and a call to action',
-  'Make an event poster with the date, venue and a ticket button',
-]
+export type AssistCopy = {
+  title: string
+  blankIntro: string
+  editIntro: string
+  blankIdeas: string[]
+  editIdeas: string[]
+  blankPlaceholder: string
+  editPlaceholder: string
+  busy: string
+}
 
-const EDIT_IDEAS = [
-  'Make the headline stand out more',
-  'Give it a bold, modern colour palette',
-  'Add a call-to-action button at the bottom',
-  'Tidy up the alignment and spacing',
-]
+const CANVAS_COPY: AssistCopy = {
+  title: 'Design with Spyda AI',
+  blankIntro: 'Describe the flyer you want and Spyda lays it out as layers you can move and edit.',
+  editIntro: 'Ask for a change and Spyda edits the layers. Every request is one step you can undo.',
+  blankIdeas: [
+    'Lay out a flyer for my business: ',
+    'Design a sale announcement with a big discount and a call to action',
+    'Make an event poster with the date, venue and a ticket button',
+  ],
+  editIdeas: [
+    'Make the headline stand out more',
+    'Give it a bold, modern colour palette',
+    'Add a call-to-action button at the bottom',
+    'Tidy up the alignment and spacing',
+  ],
+  blankPlaceholder: 'Describe the design you want…',
+  editPlaceholder: 'Ask for a change…',
+  busy: 'Spyda is designing…',
+}
 
-export default function AssistPanel({ entries, draft, setDraft, onSend, busy, blank }: AssistPanelProps) {
+export default function AssistPanel({ entries, draft, setDraft, onSend, busy, blank, copy = CANVAS_COPY }: AssistPanelProps) {
   const listRef = useRef<HTMLDivElement | null>(null)
   const inputRef = useRef<HTMLTextAreaElement | null>(null)
   const spokenBase = useRef('')
@@ -57,18 +77,16 @@ export default function AssistPanel({ entries, draft, setDraft, onSend, busy, bl
     }
   }
 
-  const ideas = blank ? BLANK_IDEAS : EDIT_IDEAS
+  const ideas = blank ? copy.blankIdeas : copy.editIdeas
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div ref={listRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
         {entries.length === 0 ? (
           <div className="rounded-2xl bg-white/[0.04] p-3.5">
-            <p className="flex items-center gap-2 text-sm font-semibold"><Sparkles className="h-4 w-4 text-primary" /> Design with Spyda AI</p>
+            <p className="flex items-center gap-2 text-sm font-semibold"><Sparkles className="h-4 w-4 text-primary" /> {copy.title}</p>
             <p className="mt-1.5 text-xs leading-5 text-muted-foreground">
-              {blank
-                ? 'Describe the flyer you want and Spyda lays it out as layers you can move and edit.'
-                : 'Ask for a change and Spyda edits the layers. Every request is one step you can undo.'}
+              {blank ? copy.blankIntro : copy.editIntro}
             </p>
           </div>
         ) : null}
@@ -87,7 +105,7 @@ export default function AssistPanel({ entries, draft, setDraft, onSend, busy, bl
         ))}
         {busy ? (
           <p className="flex items-center gap-2 text-xs text-muted-foreground" role="status">
-            <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" /> Spyda is designing…
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" /> {copy.busy}
           </p>
         ) : null}
       </div>
@@ -98,7 +116,8 @@ export default function AssistPanel({ entries, draft, setDraft, onSend, busy, bl
             key={idea}
             type="button"
             onClick={() => {
-              if (idea.endsWith(': ')) {
+              // Ideas that end in a space are openers to finish in your own words.
+              if (idea.endsWith(' ')) {
                 setDraft(idea)
                 inputRef.current?.focus()
               } else onSend(idea)
@@ -106,7 +125,7 @@ export default function AssistPanel({ entries, draft, setDraft, onSend, busy, bl
             disabled={busy}
             className="rounded-full bg-white/[0.05] px-3 py-1.5 text-left text-[11px] text-muted-foreground transition-colors hover:bg-white/[0.09] hover:text-foreground disabled:opacity-50"
           >
-            {idea.replace(/: $/, '…')}
+            {idea.endsWith(' ') ? `${idea.trimEnd().replace(/:$/, '')}…` : idea}
           </button>
         ))}
       </div>
@@ -120,7 +139,7 @@ export default function AssistPanel({ entries, draft, setDraft, onSend, busy, bl
           onChange={event => setDraft(event.target.value)}
           onKeyDown={onKeyDown}
           rows={2}
-          placeholder={speech.listening ? 'Listening…' : blank ? 'Describe the design you want…' : 'Ask for a change…'}
+          placeholder={speech.listening ? 'Listening…' : blank ? copy.blankPlaceholder : copy.editPlaceholder}
           className="block w-full resize-none bg-transparent px-2 py-1.5 text-[13px] leading-5 outline-none placeholder:text-muted-foreground/60"
         />
         <BrandMentionMenu draft={draft} setDraft={setDraft} onPicked={() => inputRef.current?.focus()} />

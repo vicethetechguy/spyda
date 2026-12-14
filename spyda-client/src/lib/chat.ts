@@ -273,6 +273,20 @@ export async function requestMotion(
   }>(response)
 }
 
+/** Spyda AI in a creation tool (ebooks and slides, Docs, Sheets): operations for the tool to validate and apply. */
+export async function requestToolAssist(
+  surface: 'studio' | 'doc' | 'sheet',
+  input: { instruction: string; document: unknown },
+  headers: Record<string, string>,
+) {
+  const response = await fetch('/api/chat', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...headers },
+    body: JSON.stringify({ action: 'assist', surface, ...input, instruction: withBrandContext(input.instruction, 6000) }),
+  })
+  return readJson<{ ok: true; reply: string; operations: unknown[] }>(response)
+}
+
 /** Spyda AI in canvas mode: layer operations for the editor to validate and apply. */
 export async function requestCanvasAssist(
   input: { instruction: string; canvas: { width: number; height: number }; layers: unknown[] },

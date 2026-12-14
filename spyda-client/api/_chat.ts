@@ -1,3 +1,4 @@
+import { DEFAULT_OPENAI_TEXT_MODEL, samplingFor } from "./_models.js";
 /**
  * The conversational design assistant behind the workspace chat.
  *
@@ -31,7 +32,7 @@ export type ChatReply = {
   edit: EditProposal | null;
 };
 
-export const chatModel = () => process.env.OPENAI_CHAT_MODEL || process.env.OPENAI_ANALYSIS_MODEL || "gpt-4o";
+export const chatModel = () => process.env.OPENAI_CHAT_MODEL || process.env.OPENAI_ANALYSIS_MODEL || DEFAULT_OPENAI_TEXT_MODEL;
 /** Groq's live vision model: reads flyers and calls the edit tool. */
 export const groqChatModel = () => process.env.GROQ_CHAT_MODEL || "qwen/qwen3.8-27b";
 
@@ -181,7 +182,7 @@ async function requestFrom(provider: ChatProvider, key: string, turns: ChatTurn[
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
     body: JSON.stringify({
       model: target.model(),
-      temperature: 0.5,
+      ...samplingFor(target.model(), 0.5, "low"),
       messages: buildChatMessages(turns),
       tools: [EDIT_TOOL],
       tool_choice: "auto",
