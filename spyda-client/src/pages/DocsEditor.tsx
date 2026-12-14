@@ -588,7 +588,7 @@ function DocsWorkspace({ item }: { item: DriveItem }) {
   }
 
   /** Spyda AI: the document (and selection) out as HTML, edits back in through the editor so Undo reverses them. */
-  const assist = useToolAssist(async instruction => {
+  const assist = useToolAssist(async (instruction, attached) => {
     const root = editor.current
     if (!root || !loaded) throw new Error('The document is still opening.')
     const pictures: string[] = []
@@ -598,7 +598,7 @@ function DocsWorkspace({ item }: { item: DriveItem }) {
     const selectionHtml = selected ? tokenizePictures(selected, pictures).html : ''
     const result = await requestToolAssist(
       'doc',
-      { instruction, document: { title: name, html: documentHtml, selection: selectionHtml, empty: blank } },
+      { instruction, document: { title: name, html: documentHtml, selection: selectionHtml, empty: blank }, attached },
       await spydaRequestHeaders({ openai: '', groq: '' }, 'groq'),
     )
     const { edits, skipped } = readDocEdits(result.operations, Boolean(selectionHtml))

@@ -1,4 +1,5 @@
 import { spydaConfirm } from '../components/SpydaDialog'
+import type { Reference } from '../lib/references'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { ColorSourcesProvider, ColorSwatch, usePhotoPalettesFromUrls } from '../components/ui/ColorPicker'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -502,7 +503,7 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
   }, [])
 
   /** Spyda AI: the document out as JSON, checked operations back in, one undo step. */
-  const runAssist = useCallback(async (instruction: string) => {
+  const runAssist = useCallback(async (instruction: string, attached: Reference[] = []) => {
     if (assistBusy) return
     const entry = (role: AssistEntry['role'], text: string, error = false): AssistEntry => ({ id: `${Date.now()}-${Math.random()}`, role, text, error })
     setAssistEntries(current => [...current, entry('user', instruction)])
@@ -513,7 +514,7 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
     try {
       const result = await requestToolAssist(
         'studio',
-        { instruction, document: describeStudio(asked, at) },
+        { instruction, document: describeStudio(asked, at), attached },
         await spydaRequestHeaders({ openai: '', groq: '' }, 'groq'),
       )
       // Apply to the document as it is now: edits made while Spyda worked are kept.

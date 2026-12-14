@@ -300,26 +300,26 @@ export async function requestMotion(
 /** Spyda AI in a creation tool (ebooks and slides, Docs, Sheets): operations for the tool to validate and apply. */
 export async function requestToolAssist(
   surface: 'studio' | 'doc' | 'sheet',
-  input: { instruction: string; document: unknown },
+  input: { instruction: string; document: unknown; attached?: Reference[] },
   headers: Record<string, string>,
 ) {
   const response = await fetch('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...headers },
-    body: JSON.stringify({ action: 'assist', surface, ...input, instruction: withBrandContext(input.instruction, 7600), references: await referencesIn(input.instruction) }),
+    body: JSON.stringify({ action: 'assist', surface, ...input, attached: undefined, instruction: withBrandContext(input.instruction, 7600), references: await referencesIn(input.instruction, input.attached) }),
   })
   return readJson<{ ok: true; reply: string; operations: unknown[] }>(response)
 }
 
 /** Spyda AI in canvas mode: layer operations for the editor to validate and apply. */
 export async function requestCanvasAssist(
-  input: { instruction: string; canvas: { width: number; height: number }; layers: unknown[] },
+  input: { instruction: string; canvas: { width: number; height: number }; layers: unknown[]; attached?: Reference[] },
   headers: Record<string, string>,
 ) {
   const response = await fetch('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...headers },
-    body: JSON.stringify({ action: 'assist', ...input, instruction: withBrandContext(input.instruction, 7600), references: await referencesIn(input.instruction) }),
+    body: JSON.stringify({ action: 'assist', ...input, attached: undefined, instruction: withBrandContext(input.instruction, 7600), references: await referencesIn(input.instruction, input.attached) }),
   })
   return readJson<{ ok: true; reply: string; operations: unknown[] }>(response)
 }

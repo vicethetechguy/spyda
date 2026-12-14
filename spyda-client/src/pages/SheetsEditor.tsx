@@ -240,13 +240,13 @@ function SheetsWorkspace({ item, initial }: { item: DriveItem; initial: Workbook
   selRef.current = sel
   const activeRef = useRef(active)
   activeRef.current = active
-  const assist = useToolAssist(async instruction => {
+  const assist = useToolAssist(async (instruction, attached) => {
     const index = Math.min(activeRef.current, bookRef.current.sheets.length - 1)
     const box = rangeOf(selRef.current)
     const label = box.r1 === box.r2 && box.c1 === box.c2 ? addr(box.r1, box.c1) : `${addr(box.r1, box.c1)}:${addr(box.r2, box.c2)}`
     const result = await requestToolAssist(
       'sheet',
-      { instruction, document: { title: name, ...describeWorkbook(bookRef.current, index, label) } },
+      { instruction, document: { title: name, ...describeWorkbook(bookRef.current, index, label) }, attached },
       await spydaRequestHeaders({ openai: '', groq: '' }, 'groq'),
     )
     // Apply to the workbook as it is now, so edits made while Spyda worked are kept.

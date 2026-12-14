@@ -1,8 +1,10 @@
-import { useEffect, useRef, type KeyboardEvent } from 'react'
-import { ArrowUp, AtSign, Loader2, Mic, Sparkles, Square } from '../ui/icons'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { ArrowUp, AtSign, Loader2, Mic, Paperclip, Sparkles, Square } from '../ui/icons'
 import { useSpeechInput } from '../chat/useSpeechInput'
 import BrandMentionMenu from '../brand/BrandMentionMenu'
 import ReferenceMentionMenu from '../assist/ReferenceMentionMenu'
+import { AttachedDocumentChips, useAttachedDocuments } from '../assist/AttachedDocuments'
+import { DOCUMENT_ACCEPT, type Reference } from '../../lib/references'
 
 /**
  * Spyda AI beside the canvas: ask in words, and the design changes as layers
@@ -15,7 +17,8 @@ type AssistPanelProps = {
   entries: AssistEntry[]
   draft: string
   setDraft: (value: string) => void
-  onSend: (instruction: string) => void
+  /** `attached`: documents from the device, kept for follow-ups until removed. */
+  onSend: (instruction: string, attached: Reference[]) => void
   busy: boolean
   /** A canvas with nothing but its background gets layout ideas instead of edits. */
   blank: boolean
@@ -58,6 +61,15 @@ export default function AssistPanel({ entries, draft, setDraft, onSend, busy, bl
   const listRef = useRef<HTMLDivElement | null>(null)
   const inputRef = useRef<HTMLTextAreaElement | null>(null)
   const spokenBase = useRef('')
+  const fileRef = useRef<HTMLInputElement | null>(null)
+  const files = useAttachedDocuments()
+  const [fileNotice, setFileNotice] = useState<string | null>(null)
+  const attach = (picked: File[]) => {
+    if (!picked.length) return
+    const left = files.add(picked)
+    setFileNotice(left ? `Attach up to 5 files.` : null)
+    inputRef.current?.focus()
+  }
   const speech = useSpeechInput(text => setDraft(`${spokenBase.current}${spokenBase.current && text ? ' ' : ''}${text}`))
 
   useEffect(() => {
@@ -66,9 +78,9 @@ export default function AssistPanel({ entries, draft, setDraft, onSend, busy, bl
 
   const submit = () => {
     const text = draft.trim()
-    if (!text || busy) return
+    if (!text || busy || files.reading) return
     if (speech.listening) speech.stop()
-    onSend(text)
+    onSend(text, files.ready)
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -121,9 +133,9 @@ export default function AssistPanel({ entries, draft, setDraft, onSend, busy, bl
               if (idea.endsWith(' ') || idea.endsWith('@')) {
                 setDraft(idea)
                 inputRef.current?.focus()
-              } else onSend(idea)
+              } else onSend(idea, files.ready)
             }}
-            disabled={busy}
+            disabled={busy || files.reading}
             className="rounded-full bg-white/[0.05] px-3 py-1.5 text-left text-[11px] text-muted-foreground transition-colors hover:bg-white/[0.09] hover:text-foreground disabled:opacity-50"
           >
             {idea.endsWith(' ') ? `${idea.trimEnd().replace(/:$/, '')}…` : idea.endsWith('@') ? `${idea}…` : idea}
@@ -143,18 +155,37 @@ export default function AssistPanel({ entries, draft, setDraft, onSend, busy, bl
           placeholder={speech.listening ? 'Listening…' : blank ? copy.blankPlaceholder : copy.editPlaceholder}
           className="block w-full resize-none bg-transparent px-2 py-1.5 text-[13px] leading-5 outline-none placeholder:text-muted-foreground/60"
         />
+        <AttachedDocumentChips documents={files.documents} onRemove={files.remove} compact className="px-1 pb-1.5" />
+        {fileNotice ? <p className="px-2 pb-1 text-[11px] text-amber-200">{fileNotice}</p> : null}
         <ReferenceMentionMenu draft={draft} setDraft={setDraft} onPicked={() => inputRef.current?.focus()} />
         <BrandMentionMenu draft={draft} setDraft={setDraft} onPicked={() => inputRef.current?.focus()} />
         <div className="flex items-center justify-end gap-1.5">
           <button
             type="button"
             onClick={() => { setDraft(`${draft}${draft && !/\s$/.test(draft) ? ' ' : ''}@`); inputRef.current?.focus() }}
-            aria-label="Mention a project or file"
-            title="Mention a Doc, Sheet, ebook, slides or file with @"
-            className="mr-auto flex h-8 items-center gap-1 rounded-full border border-white/[0.09] px-2.5 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+            aria-label="Mention a project from Spyda Drive"
+            title="Use a Doc, Sheet, ebook, slides or Drive file (@)"
+            className="flex h-8 w-8 items-center justify-center rounded-full border border-white/[0.09] text-muted-foreground transition-colors hover:text-foreground"
           >
-            <AtSign className="h-3.5 w-3.5" /> Use a project
+            <AtSign className="h-3.5 w-3.5" />
           </button>
+          <button
+            type="button"
+            onClick={() => fileRef.current?.click()}
+            aria-label="Upload a file from your device"
+            title="Upload a PDF, Word, PowerPoint, Excel or text file"
+            className="mr-auto flex h-8 w-8 items-center justify-center rounded-full border border-white/[0.09] text-muted-foreground transition-colors hover:text-foreground"
+          >
+            <Paperclip className="h-3.5 w-3.5" />
+          </button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept={DOCUMENT_ACCEPT}
+            multiple
+            className="hidden"
+            onChange={event => { attach([...(event.target.files || [])]); event.target.value = '' }}
+          />
           {speech.supported ? (
             <button
               type="button"
@@ -172,7 +203,7 @@ export default function AssistPanel({ entries, draft, setDraft, onSend, busy, bl
           <button
             type="button"
             onClick={submit}
-            disabled={busy || !draft.trim()}
+            disabled={busy || files.reading || !draft.trim()}
             aria-label="Send to Spyda AI"
             className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-primary-foreground transition-transform active:scale-95 disabled:bg-white/10 disabled:text-muted-foreground"
           >

@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import AssistPanel, { type AssistCopy, type AssistEntry } from '../editor/AssistPanel'
 import { Loader2, Sparkles, X } from '../ui/icons'
+import type { Reference } from '../../lib/references'
 
 /**
  * Spyda AI for any creation tool: the conversation state, and a panel that
@@ -10,7 +11,7 @@ import { Loader2, Sparkles, X } from '../ui/icons'
 const entry = (role: AssistEntry['role'], text: string, error = false): AssistEntry => ({ id: `${Date.now()}-${Math.random()}`, role, text, error })
 
 /** Runs `work` for each request; it returns Spyda's reply as it should be shown. */
-export function useToolAssist(work: (instruction: string) => Promise<string>, fallbackError = 'Spyda AI could not do that. Try again.') {
+export function useToolAssist(work: (instruction: string, attached: Reference[]) => Promise<string>, fallbackError = 'Spyda AI could not do that. Try again.') {
   const [entries, setEntries] = useState<AssistEntry[]>([])
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
@@ -18,14 +19,14 @@ export function useToolAssist(work: (instruction: string) => Promise<string>, fa
   const workRef = useRef(work)
   workRef.current = work
 
-  const send = useCallback(async (instruction: string) => {
+  const send = useCallback(async (instruction: string, attached: Reference[] = []) => {
     if (busyRef.current) return
     busyRef.current = true
     setEntries(current => [...current, entry('user', instruction)])
     setDraft('')
     setBusy(true)
     try {
-      const reply = await workRef.current(instruction)
+      const reply = await workRef.current(instruction, attached)
       setEntries(current => [...current, entry('assistant', reply)])
     } catch (error) {
       setEntries(current => [...current, entry('assistant', error instanceof Error ? error.message : fallbackError, true)])

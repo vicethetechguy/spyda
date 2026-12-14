@@ -1,4 +1,5 @@
 import LayoutLibrary from '../components/editor/LayoutLibrary'
+import type { Reference } from '../lib/references'
 import {snapshot as snapshotLayout} from '../lib/my-layouts'
 import SmartResize from '../components/editor/SmartResize'
 import { BrandAssetsView } from '../components/workspace/WorkspaceLibraryViews'
@@ -1173,7 +1174,7 @@ export default function Editor() {
   }, [analysePicture, applyStep, design, handleExtract, magic, pictureBlob, setSelectedId])
 
   /** Spyda AI: the canvas as layers out, validated operations back in, one undo step. */
-  const runAssist = useCallback(async (instruction: string) => {
+  const runAssist = useCallback(async (instruction: string, attached: Reference[] = []) => {
     if (!design || assistBusy) return
     const entry = (role: AssistEntry['role'], text: string, error = false): AssistEntry => ({ id: `${Date.now()}-${Math.random()}`, role, text, error })
     setAssistEntries(current => [...current, entry('user', instruction)])
@@ -1181,7 +1182,7 @@ export default function Editor() {
     setAssistBusy(true)
     try {
       const result = await requestCanvasAssist(
-        { instruction, ...describeCanvas(design) },
+        { instruction, ...describeCanvas(design), attached },
         await spydaRequestHeaders({ openai: '', groq: '' }, 'groq'),
       )
       const { intents, skipped } = translateOperations(design, result.operations)
