@@ -630,7 +630,50 @@ export function inpaint(image: ImageData, hole: Uint8Array) {
   for (let i = 0; i < image.width * image.height; i += 1) {
     out.data[i * 4] = top.c[i * 3]; out.data[i * 4 + 1] = top.c[i * 3 + 1]; out.data[i * 4 + 2] = top.c[i * 3 + 2]; out.data[i * 4 + 3] = 255
   }
+  reconnectEdges(image, hole, out)
   return out
+}
+
+/** Continue flat panels through a gap when opposite sides agree.
+ * Keep the smooth fill for textured areas and open borders. */
+function reconnectEdges(image: ImageData, hole: Uint8Array, out: ImageData) {
+  const { width, height, data } = image
+  const best = new Float32Array(hole.length)
+  function scan(start: number, step: number, length: number) {
+    let left = -1
+    for (let at = 0; at < length; at++) {
+      const index = start + at * step
+      if (hole[index]) continue
+      const previous = left
+      left = at
+      if (previous < 0 || at === previous + 1) continue
+      const span = at - previous
+      const a = (start + previous * step) * 4
+      const b = index * 4
+      if (data[a + 3] < 250 || data[b + 3] < 250) continue
+      const difference = Math.max(
+        Math.abs(data[a] - data[b]),
+        Math.abs(data[a + 1] - data[b + 1]),
+        Math.abs(data[a + 2] - data[b + 2]),
+      )
+      if (difference >= 24) continue
+      const confidence = Math.min(1, (24 - difference) / 16)
+      const score = confidence / Math.sqrt(span)
+      for (let offset = 1; offset < span; offset++) {
+        const pixel = index - (span - offset) * step
+        if (best[pixel] >= score) continue
+        best[pixel] = score
+        const fraction = offset / span
+        for (let channel = 0; channel < 3; channel++) {
+          const value = data[a + channel] * (1 - fraction) + data[b + channel] * fraction
+          const target = pixel * 4 + channel
+          out.data[target] += (value - out.data[target]) * confidence
+        }
+      }
+    }
+  }
+  for (let y = 0; y < height; y++) scan(y * width, 1, width)
+  for (let x = 0; x < width; x++) scan(x, width, height)
 }
 
 /* ── rendering layers at 4K ──────────────────────────────────────────── */
@@ -1181,7 +1224,12 @@ export async function runMagicLayers(options: MagicLayersOptions): Promise<Magic
   // The analyser's icon boxes are often off-centre, and SAM outlines whatever
   // its prompt lands on. So each mark is found in the pixels first and the
   // prompt aimed at it; only a mark not found that way keeps the analyser's box.
-  const markInk = markCandidates.map(({ rect }) => findInk(image, rect, claimed, { x: 0.3, y: 0.3 }, true, false))
+  const textHole = dilate(claimed, W, H, 1)
+  const plain = textLayers.length ? inpaint(image, textHole) : image
+  // A badge can share pixels with a lifted caption. Track its entire footprint
+  // independently, including the area previously occupied by the lettering.
+  const marks = new Uint8Array(W * H)
+  const markInk = markCandidates.map(({ rect }) => findInk(plain, rect, marks, { x: 0.3, y: 0.3 }, true, false))
   // The analyser's icon boxes are often off by most of their own size. So each
   // icon is searched for: a box three times its size, and SAM aimed from its
   // centre, four nearby offsets and the spot its pixels were found. The most
@@ -1210,10 +1258,7 @@ export async function runMagicLayers(options: MagicLayersOptions): Promise<Magic
     }))
   })
   const photoPrompts = photoAims.flat()
-  const textOnly = claimed.slice()
   const modelInput = canvasOf(W, H)
-  const textHole = dilate(textOnly, W, H, 1)
-  const plain = textLayers.length ? inpaint(image, textHole) : image
   modelInput.getContext('2d')!.putImageData(plain, 0, 0)
   const clean = canvasOf(full.width, full.height)
   const cleanContext = clean.getContext('2d')!
@@ -1273,7 +1318,7 @@ export async function runMagicLayers(options: MagicLayersOptions): Promise<Magic
     const mask = new Uint8Array(W * H)
     let area = 0, x0 = W, y0 = H, x1 = 0, y1 = 0
     for (let i = 0; i < mask.length; i += 1) {
-      if (alpha[i] < 128 || (claimed[i] && !textOnly[i])) continue
+      if (alpha[i] < 128 || marks[i]) continue
       mask[i] = 1; area += 1
       const x = i % W, y = (i - x) / W
       if (x < x0) x0 = x
@@ -1328,7 +1373,7 @@ export async function runMagicLayers(options: MagicLayersOptions): Promise<Magic
     let evidence = 'mark-cutout'
     if (sam && outline) {
       const alpha = outline.alpha
-      for (let i = 0; i < alpha.length; i++) if (claimed[i] && !textOnly[i]) alpha[i] = 0
+      for (let i = 0; i < alpha.length; i++) if (marks[i]) alpha[i] = 0
       alphaCanvas = maskCanvas(refineBoundary(plain, alpha), W, H)
       hole = dilate(sam.mask, W, H, 1)
       crop = clampRect({ x: sam.box.x - 2, y: sam.box.y - 2, w: sam.box.w + 4, h: sam.box.h + 4 }, W, H)
@@ -1346,7 +1391,7 @@ export async function runMagicLayers(options: MagicLayersOptions): Promise<Magic
       for (let i = 0; i < hole.length; i++) {
         if (!hole[i]) continue
         total++
-        if (claimed[i] && !textOnly[i]) { hole[i] = 0; shape[i] = 0 }
+        if (marks[i]) { hole[i] = 0; shape[i] = 0 }
         else fresh++
       }
       if (!fresh || fresh < total / 2) continue
@@ -1354,7 +1399,7 @@ export async function runMagicLayers(options: MagicLayersOptions): Promise<Magic
       crop = clampRect({ x: ink.box.x - 2, y: ink.box.y - 2, w: ink.box.w + 4, h: ink.box.h + 4 }, W, H)
     }
     const id = await cutout(clean, alphaCanvas, crop, W, saveAsset)
-    for (let i = 0; i < hole.length; i += 1) if (hole[i]) claimed[i] = 1
+    for (let i = 0; i < hole.length; i++) if (hole[i]) marks[i] = 1
     const layer = makeLayer(doc, 'image', { assetRef: `asset:${id}`, name: object.name || 'Logo', bounds: toDocPercent(crop), zIndex: 0 })
     layer.kind = object.kind
     layer.source = { provider: 'magic-layers', confidence: sam ? Math.round(outline!.score * 100) / 100 : 0.8, evidence: [evidence] }
@@ -1368,8 +1413,6 @@ export async function runMagicLayers(options: MagicLayersOptions): Promise<Magic
   progress('Restoring the areas behind logos', 0.54)
   let cleanWork = plain
   if (markLayers.length) {
-    const marks = new Uint8Array(claimed.length)
-    for (let i = 0; i < marks.length; i++) if (claimed[i] && !textOnly[i]) marks[i] = 1
     const markHole = dilate(marks, W, H, 1)
     cleanWork = inpaint(plain, markHole)
     restore(cleanContext, cleanWork, markHole)
@@ -1448,7 +1491,7 @@ export async function runMagicLayers(options: MagicLayersOptions): Promise<Magic
       const soft = matteData ? matteData[i * 4 + 3] : 0
       // A strong matte outside SAM may be an adjacent person. Only
       // borrow the translucent fringe, or repair a removed overlay.
-      alpha[i] = edge >= 230 ? 255 : soft < 230 || claimed[i] ? Math.max(edge, soft) : edge
+      alpha[i] = edge >= 230 ? 255 : soft < 230 || claimed[i] || marks[i] ? Math.max(edge, soft) : edge
     }
     const label = (object.name && object.name.length < 40 ? object.name : object.content.description?.split(/[,.]/)[0]?.slice(0, 36)) || 'Subject'
     if (await addSubject(alpha, label, 'sam-subject', Math.round(shape.score * 100) / 100, minSubjectArea(rect))) resolved.add(object.id)

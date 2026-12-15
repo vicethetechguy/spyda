@@ -1289,23 +1289,12 @@ export default function Editor() {
         else addLayer(tool)
         return
       }
-      // Arrow keys nudge the selection; shift moves further. One undo per burst.
-      const step = event.shiftKey ? 2 : 0.5
+      // Nudge in artboard pixels so the step stays the same at every zoom.
+      const step = event.shiftKey ? 10 : 1
       const delta = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[event.key as 'ArrowLeft']
-      if (delta && selection.length > 1) { event.preventDefault(); nudgeSelection(delta[0], delta[1]); return }
-      if (delta && selected?.transform.bounds && !selected.protection.locked && !selected.constraints.lockPosition) {
+      if (delta && selection.length) {
         event.preventDefault()
-        const bounds = selected.transform.bounds
-        applyStep([{
-          objectId: selected.id,
-          property: 'bounds',
-          value: {
-            ...bounds,
-            x: Math.round((bounds.x + delta[0]) * 10) / 10,
-            y: Math.round((bounds.y + delta[1]) * 10) / 10,
-          },
-          explicitGeometryChange: true,
-        }], 'Nudge layer', `move:${selected.id}`)
+        nudgeSelection(delta[0], delta[1])
       }
     }
 
@@ -1429,11 +1418,12 @@ export default function Editor() {
     setSelection([])
   }
 
-  const nudgeSelection = (dx: number, dy: number) => {
+  const nudgeSelection = (pixelsX: number, pixelsY: number) => {
     const movable = editableSelection.filter(object => object.transform.bounds && !object.constraints.lockPosition)
     if (!movable.length) return
     // Layers may hang past the artboard edge; the engine keeps a strip of each on it.
-    const sx = dx, sy = dy
+    const sx = (pixelsX * 100) / (design?.canvas.width || 1080)
+    const sy = (pixelsY * 100) / (design?.canvas.height || 1350)
     applyStep(movable.map(object => {
       const b = object.transform.bounds!
       return {
@@ -1441,8 +1431,8 @@ export default function Editor() {
         property: 'bounds' as const,
         value: {
           ...b,
-          x: Math.round((b.x + sx) * 100) / 100,
-          y: Math.round((b.y + sy) * 100) / 100,
+          x: b.x + sx,
+          y: b.y + sy,
         },
         explicitGeometryChange: true,
       }
@@ -2339,7 +2329,7 @@ export default function Editor() {
     : selectedObject
       ? selectedObject.protection.locked
         ? <>This layer is protected. <b>Esc</b> to deselect.</>
-        : <><b>Drag</b> to move. <b>Drag a handle</b> to resize, <b>Shift</b> keeps proportions. <b>Arrows</b> nudge, <b>Shift+arrows</b> nudge further.{matchesFilter(selectedObject, 'text') ? <> <b>Double-click</b> to edit text.</> : null}</>
+        : <><b>Drag</b> to move. <b>Drag a handle</b> to resize, <b>Shift</b> keeps proportions. <b>Arrows</b> move 1 px, <b>Shift+arrows</b> move 10 px. Hold <b>Alt</b> while dragging a layer to skip snapping.{matchesFilter(selectedObject, 'text') ? <> <b>Double-click</b> to edit text.</> : null}</>
       : <><b>Alt + scroll</b> to zoom. <b>Scroll</b> up or down, <b>Shift + scroll</b> sideways. <b>Shift + Alt + arrows</b> to pan. <b>?</b> shows all shortcuts.</>
 
   const panelHeader = (label: string, open: boolean, onToggle: () => void, extra?: React.ReactNode) => (
@@ -2993,12 +2983,12 @@ export default function Editor() {
             <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5 text-[11px]">
               {[
                 ['Select', 'V'], ['Text', 'T'], ['Shapes library', 'S'], ['Rectangle', 'R'], ['Ellipse', 'O'], ['Line', 'L'], ['Pen', 'P'], ['Place image', 'I'],
-                ['Undo / redo', 'Ctrl+Z / Ctrl+Shift+Z'], ['Duplicate', 'Ctrl+D'], ['Delete', 'Del'], ['Nudge', 'Arrows (Shift: further)'],
+                ['Undo / redo', 'Ctrl+Z / Ctrl+Shift+Z'], ['Duplicate', 'Ctrl+D'], ['Delete', 'Del'], ['Nudge', 'Arrows: 1 px / Shift + arrows: 10 px'],
                 ['Select several', 'Shift-click, or drag a box'], ['Select all', 'Ctrl+A'], ['Group / ungroup', 'Ctrl+G / Ctrl+Shift+G'], ['Pick inside a group', 'Alt-click'],
                 ['Cut / copy / paste', 'Ctrl+X / C / V'], ['Copy / paste style', 'Ctrl+Shift+C / V'], ['Forward / backward', 'Ctrl+] / Ctrl+['], ['Play animation', 'Ctrl+Enter'],
-                ['Edit text on the canvas', 'Click it, or just type'], ['Pan up / down', 'Scroll'], ['Pan left / right', 'Shift + scroll'],
+                ['Edit text on the canvas', 'Double-click, or select and type'], ['Pan up / down', 'Scroll'], ['Pan left / right', 'Shift + scroll'],
                 ['Pan in any direction', 'Shift + Alt + arrows or middle-mouse drag'],
-                ['Resize the artboard', 'Drag its edge (Shift: keep shape, Alt: from centre)'], ['Snap to guides', 'Drag (magenta lines)'],
+                ['Resize the artboard', 'Drag its edge (Shift: keep shape, Alt: from centre)'], ['Move a layer along one axis', 'Hold Shift during drag'], ['Skip snapping for a layer', 'Hold Alt during drag'],
                 ['Zoom at pointer', 'Alt or Ctrl/Cmd + scroll'], ['Zoom in / out', 'Ctrl+ / Ctrl−'], ['Fit / 100%', 'Ctrl+0 / Ctrl+1'], ['Studio pages', 'Shift+1 … Shift+7'], ['Deselect', 'Esc'],
               ].map(([label, keys]) => (
                 <div key={label} className="contents">

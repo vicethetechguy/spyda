@@ -301,6 +301,22 @@ function isPinned(object: DesignObject) {
   return object.protection.locked || object.constraints.lockPosition
 }
 
+/** The layer frame in artboard coordinates, including its rotation. */
+function frameRect(node: Konva.Group) {
+  const transform = node.getTransform()
+  const w = node.width(), h = node.height()
+  const corners = [
+    transform.point({ x: 0, y: 0 }),
+    transform.point({ x: w, y: 0 }),
+    transform.point({ x: 0, y: h }),
+    transform.point({ x: w, y: h }),
+  ]
+  const xs = corners.map(point => point.x)
+  const ys = corners.map(point => point.y)
+  const x = Math.min(...xs), y = Math.min(...ys)
+  return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y }
+}
+
 export default function LayerCanvas({
   document,
   images,
@@ -347,7 +363,6 @@ export default function LayerCanvas({
   // click on a selected box or typing puts the caret at the end (after the
   // typed character).
   const editStartRef = useRef<{ caret: 'all' | 'end'; seed?: string }>({ caret: 'all' })
-  const pressedSelectedRef = useRef<string | null>(null)
   const [guides, setGuides] = useState<{ v: number[]; h: number[] }>({ v: [], h: [] })
   const anchorRef = useRef<string | null>(null)
   const selectedIds = useMemo(() => selectedIdsProp ?? (selectedId ? [selectedId] : []), [selectedId, selectedIdsProp])
@@ -681,18 +696,32 @@ export default function LayerCanvas({
    * canvas's edges and centre and to every other layer's, with a guide line
    * drawn where they meet.
    */
-  const snapOnDrag = useCallback((object: DesignObject, node: Konva.Group) => {
-    const threshold = 6
-    const w = node.width(), h = node.height()
+  const snapOnDrag = useCallback((object: DesignObject, node: Konva.Group, event: MouseEvent | TouchEvent) => {
+    const threshold = 5
+    const bounds = object.transform.bounds
+    if (!bounds) return
+    const startingX = (bounds.x / 100) * display.width
+    const startingY = (bounds.y / 100) * display.height
+    const dx = node.x() - startingX
+    const dy = node.y() - startingY
+    const lockX = event.shiftKey && Math.abs(dx) < Math.abs(dy)
+    const lockY = event.shiftKey && !lockX
+    if (lockX) node.x(startingX)
+    if (lockY) node.y(startingY)
+    if (event.altKey) {
+      setGuides({ v: [], h: [] })
+      return
+    }
+    const rect = frameRect(node)
     const xs = [0, display.width / 2, display.width]
     const ys = [0, display.height / 2, display.height]
     for (const other of document.objects) {
-      const b = other.transform.bounds
-      if (other.id === object.id || !b || !isVisible(other) || other.kind === 'background') continue
-      const ox = (b.x / 100) * display.width, oy = (b.y / 100) * display.height
-      const ow = (b.width / 100) * display.width, oh = (b.height / 100) * display.height
-      xs.push(ox, ox + ow / 2, ox + ow)
-      ys.push(oy, oy + oh / 2, oy + oh)
+      if (other.id === object.id || !isVisible(other) || other.kind === 'background') continue
+      const targetNode = nodeRefs.current.get(other.id)
+      if (!targetNode || !other.transform.bounds) continue
+      const target = frameRect(targetNode)
+      xs.push(target.x, target.x + target.width / 2, target.x + target.width)
+      ys.push(target.y, target.y + target.height / 2, target.y + target.height)
     }
     const best = (edges: number[], targets: number[]) => {
       let found: { delta: number; at: number } | null = null
@@ -702,13 +731,16 @@ export default function LayerCanvas({
       }
       return found
     }
+    const snapX = lockX ? null : best([rect.x, rect.x + rect.width / 2, rect.x + rect.width], xs)
+    const snapY = lockY ? null : best([rect.y, rect.y + rect.height / 2, rect.y + rect.height], ys)
     const x = node.x(), y = node.y()
-    const snapX = node.rotation() ? null : best([x, x + w / 2, x + w], xs)
-    const snapY = node.rotation() ? null : best([y, y + h / 2, y + h], ys)
-    if (snapX) node.x(x + snapX.delta)
-    if (snapY) node.y(y + snapY.delta)
-    setGuides({ v: snapX ? [snapX.at] : [], h: snapY ? [snapY.at] : [] })
-  }, [display.height, display.width, document.objects])
+    const position = clampWithinCanvas(object)({ x: x + (snapX?.delta ?? 0), y: y + (snapY?.delta ?? 0) })
+    node.position(position)
+    setGuides({
+      v: snapX && position.x === x + snapX.delta ? [snapX.at] : [],
+      h: snapY && position.y === y + snapY.delta ? [snapY.at] : [],
+    })
+  }, [clampWithinCanvas, display.height, display.width, document.objects])
 
   // Playback: every layer's motion group follows its entrance and loop.
   useEffect(() => {
@@ -944,7 +976,6 @@ export default function LayerCanvas({
                 }}
                 onMouseDown={event => {
                   if (event.evt.button === 2) return
-                  pressedSelectedRef.current = !many && selectedIds.length === 1 && selectedIds[0] === object.id ? object.id : null
                   if (event.evt.shiftKey || event.evt.metaKey || event.evt.ctrlKey) { onSelect(object.id, 'toggle'); return }
                   // Pressing a layer that is already part of the selection keeps the selection, so it drags together.
                   if (!selectedIds.includes(object.id)) onSelect(object.id, 'replace', event.evt.altKey)
@@ -952,23 +983,8 @@ export default function LayerCanvas({
                 onClick={event => {
                   // A click (no drag) on one layer of a multi-selection narrows it to that layer.
                   if (many && selectedIds.includes(object.id) && !event.evt.shiftKey && !event.evt.metaKey && !event.evt.ctrlKey) onSelect(object.id, 'replace', event.evt.altKey)
-                  // One click (no drag) on a text box starts typing in it; a drag still moves it.
-                  // A grouped text box opens on the click after its group is selected.
-                  const reachable = !object.relationships.groupId || event.evt.altKey || pressedSelectedRef.current === object.id
-                  if (!many && reachable && event.evt.detail < 2 && usesTextMetrics(object) && !locked && onTextChange
-                      && !event.evt.shiftKey && !event.evt.metaKey && !event.evt.ctrlKey) {
-                    editStartRef.current = { caret: 'end' }
-                    setEditingId(object.id)
-                  }
-                  pressedSelectedRef.current = null
                 }}
-                onTouchStart={() => onSelect(object.id)}
-                onTap={() => {
-                  if (!many && !object.relationships.groupId && usesTextMetrics(object) && !locked && onTextChange) {
-                    editStartRef.current = { caret: 'end' }
-                    setEditingId(object.id)
-                  }
-                }}
+                onTouchStart={() => { if (!selectedIds.includes(object.id)) onSelect(object.id) }}
                 onMouseEnter={() => { setHoveredId(object.id); const stage = nodeRefs.current.get(object.id)?.getStage(); if (stage) stage.container().style.cursor = movable ? 'move' : 'default' }}
                 onMouseLeave={() => { setHoveredId(current => (current === object.id ? null : current)); const stage = nodeRefs.current.get(object.id)?.getStage(); if (stage) stage.container().style.cursor = 'default' }}
                 onContextMenu={event => {
@@ -984,10 +1000,10 @@ export default function LayerCanvas({
                   if (usesTextMetrics(object) && !locked) { editStartRef.current = { caret: 'all' }; setEditingId(object.id) }
                   onEditText?.(object.id)
                 }}
-                onDragMove={() => {
+                onDragMove={event => {
                   // Snapping follows one layer; a group moves as it is.
                   const node = nodeRefs.current.get(object.id)
-                  if (node && !many) snapOnDrag(object, node)
+                  if (node && !many) snapOnDrag(object, node, event.evt)
                 }}
                 onDragEnd={() => {
                   setGuides({ v: [], h: [] })

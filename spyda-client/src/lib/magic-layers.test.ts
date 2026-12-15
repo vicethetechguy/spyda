@@ -18,6 +18,24 @@ class Raster {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('Magic Layers separation', () => {
+  it('restores a sharp panel boundary behind a removed badge in either orientation', () => {
+    vi.stubGlobal('ImageData', Raster)
+    for (const vertical of [true, false]) {
+      const image = new Raster(80, 80)
+      const hole = new Uint8Array(80 * 80)
+      const reference = new Raster(80, 80)
+      for (let i = 0; i < hole.length; i++) {
+        const x = i % 80
+        const y = Math.floor(i / 80)
+        const colour = (vertical ? x : y) < 40 ? [15, 35, 80, 255] : [245, 170, 40, 255]
+        reference.data.set(colour, i * 4)
+        hole[i] = Number(Math.hypot(x - 40, y - 40) < 19)
+        image.data.set(hole[i] ? [255, 255, 255, 255] : colour, i * 4)
+      }
+      expect(inpaint(image, hole).data).toEqual(reference.data)
+    }
+  })
+
   it('splits touching products on the colour seam, even off-centre', () => {
     const image = new Raster(100, 20)
     const alpha = new Uint8ClampedArray(2000).fill(255)
