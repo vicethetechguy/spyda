@@ -9,8 +9,8 @@ const approved = { concept: true, storyboard: true, spec: true }
 const context = { brief: { brand: 'Acme' }, concept: { name: 'Pulse' }, script: { hook: 'Hi' }, storyboard: { scenes: [] }, spec: { scenes: [] } }
 
 describe('motion pipeline stages', () => {
-  it('uses GPT for discovery and direction, Groq for the script, Claude for the rest', () => {
-    expect(STAGE_MODELS).toEqual({ discovery: 'gpt', direction: 'gpt', research: 'claude', script: 'groq', storyboard: 'claude', spec: 'claude', qc: 'claude' })
+  it('uses Claude for discovery, GPT for direction, Groq for the script, Claude for the rest', () => {
+    expect(STAGE_MODELS).toEqual({ discovery: 'claude', direction: 'gpt', research: 'claude', script: 'groq', storyboard: 'claude', spec: 'claude', qc: 'claude' })
   })
 
   it('refuses a stage whose earlier stage is missing', () => {

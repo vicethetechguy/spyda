@@ -9,7 +9,7 @@ import { mentionedBrands, plainBrandText } from './brands'
  */
 
 export const STAGES = [
-  { id: 'discovery', tab: 'Discovery', n: 1, title: 'Creative discovery', model: 'GPT', short: 'Brand, audience, message, emotion' },
+  { id: 'discovery', tab: 'Discovery', n: 1, title: 'Creative discovery', model: 'Claude Opus 5.5', short: 'Your website: brand, fonts, colours, message' },
   { id: 'direction', tab: 'Direction', n: 2, title: 'Creative direction', model: 'GPT', short: 'Concepts and art direction' },
   { id: 'research', tab: 'Research', n: 3, title: 'Visual research', model: 'Claude Opus 5.5', short: 'Study references and templates' },
   { id: 'script', tab: 'Script', n: 4, title: 'Script and storytelling', model: 'Groq', short: 'Hook, story, call to action' },
@@ -24,14 +24,14 @@ export const STAGES = [
 export type StageId = typeof STAGES[number]['id']
 
 /**
- * One motion design costs 6,500 credits for the whole process, split across the
+ * One motion design costs 6,800 credits for the whole process, split across the
  * stages that use AI (the database keeps the same table: motion_stage_price in
  * supabase/migrations/20261223000000_claude_prices.sql).
  * A stage is paid on its first run in a project; the next two runs (reworks,
  * refines) are free, then a new paid round starts.
  */
 export const STAGE_PRICES = {
-  discovery: 100,
+  discovery: 400,
   direction: 150,
   research: 800,
   script: 100,
@@ -41,7 +41,7 @@ export const STAGE_PRICES = {
   qc: 750,
 } as const
 export type ChargedStage = keyof typeof STAGE_PRICES
-export const MOTION_TOTAL_CREDITS = 6500
+export const MOTION_TOTAL_CREDITS = 6800
 export const FREE_REWORKS = 2
 
 /** What the next run of a stage costs in this project (0 = a free rework). */
@@ -66,7 +66,9 @@ export function countRun(p: Pipeline, stage: ChargedStage): Pipeline {
   return { ...p, runs: { ...p.runs, [stage]: (p.runs?.[stage] ?? 0) + 1 } }
 }
 
-export type Brief = { brand: string; audience: string; purpose: string; message: string; emotion: string; tone: string; palette: string[]; keywords: string[] }
+export type Brief = { brand: string; audience: string; purpose: string; message: string; emotion: string; tone: string; palette: string[]; fonts?: string[]; keywords: string[] }
+/** What creative discovery read from the brand's website. */
+export type SiteRead = { url: string; name: string; fonts: string[]; colors: string[]; at: number }
 export type Concept = { name: string; idea: string; artDirection: string; visualStyle: string; animationLanguage: string; typography: string; palette: string[] }
 export type Research = { summary: string; typography: string; composition: string; colour: string; transitions: string; motionStyles: string; techniques: string[] }
 export type Script = { hook: string; narrative: string; cta: string; scenes: Array<{ title: string; onScreenText: string; purpose: string; seconds: number }> }
@@ -103,7 +105,7 @@ export type Pipeline = {
   duration: number
   format: PipelineFormat
   assets: PipelineAsset[]
-  discovery: { notes: string; brief?: Brief }
+  discovery: { notes: string; website?: string; site?: SiteRead; brief?: Brief }
   direction: { notes: string; concepts?: Concept[]; chosen?: number; approved: boolean }
   research: { notes: string; templates: TemplatePick[]; analysis?: Research }
   script: { notes: string; script?: Script }

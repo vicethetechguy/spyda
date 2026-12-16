@@ -40,11 +40,16 @@ export type StageRequest = {
   format: string
   images?: Array<{ label: string; image: string }>
   context?: Record<string, unknown>
+  /** Discovery: the brand's website, for Spyda to read. */
+  website?: string
 }
 
-export async function runStage<T>(request: StageRequest): Promise<{ result: T; model: string }> {
-  const payload = await post<{ result: T; model: string }>({ action: 'stage', ...request })
-  return { result: payload.result, model: payload.model }
+/** What discovery read from the website; the logo is a data URL. */
+export type SiteReply = { url: string; name: string; fonts: string[]; colors: string[]; logo?: { dataUrl: string; type: string; source: string } }
+
+export async function runStage<T>(request: StageRequest): Promise<{ result: T; model: string; site?: SiteReply }> {
+  const payload = await post<{ result: T; model: string; site?: SiteReply }>({ action: 'stage', ...request })
+  return { result: payload.result, model: payload.model, site: payload.site }
 }
 
 export type ProduceRequest = {

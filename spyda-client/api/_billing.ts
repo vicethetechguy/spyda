@@ -163,14 +163,14 @@ export async function withGenerationCharge<T>(
  * the first run of a stage in a project is paid and the next two are free.
  */
 export const MOTION_STAGE_PRICES = {
-  discovery: 100,
+  discovery: 400,
   direction: 150,
-  research: 250,
+  research: 800,
   script: 100,
-  storyboard: 200,
-  spec: 200,
-  production: 700,
-  qc: 300,
+  storyboard: 800,
+  spec: 800,
+  production: 3000,
+  qc: 750,
 } as const;
 export type MotionChargedStage = keyof typeof MOTION_STAGE_PRICES;
 

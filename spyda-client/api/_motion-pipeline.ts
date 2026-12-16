@@ -5,6 +5,7 @@ import { DEFAULT_OPENAI_TEXT_MODEL, samplingFor } from './_models.js';
 import { MOTION_CODE_CONTRACT, motionCreativeTemplate } from './_motion-template.js';
 import { MOTION_FALLBACK_BETA, MOTION_MODEL, readMotionReply, type MotionResult } from './_motion.js';
 import { recordClaudeUsage } from './_claude-usage.js';
+import { readWebsite, siteFactsText, type SiteFacts } from './_brand-site.js';
 
 declare const process: {
   env: Record<string, string | undefined>;
@@ -30,7 +31,7 @@ export const PIPELINE_STAGES = ['discovery', 'direction', 'research', 'script', 
 export type PipelineStage = typeof PIPELINE_STAGES[number];
 
 export const STAGE_MODELS: Record<PipelineStage, 'gpt' | 'groq' | 'claude'> = {
-  discovery: 'gpt',
+  discovery: 'claude',
   direction: 'gpt',
   research: 'claude',
   script: 'groq',
@@ -49,7 +50,7 @@ const list = () => z.array(z.string());
 
 export const BriefSchema = z.strictObject({
   brand: text(), audience: text(), purpose: text(), message: text(), emotion: text(), tone: text(),
-  palette: list(), keywords: list(),
+  palette: list(), fonts: list(), keywords: list(),
 });
 
 export const ConceptSchema = z.strictObject({
@@ -116,6 +117,10 @@ export type StageInput = {
   duration: number;
   format: string;
   images: Array<{ label: string; image: string }>;
+  /** Discovery: the brand's website, read on the server (api/_brand-site.ts). */
+  website?: string;
+  /** Discovery: what was read from the website (set by runStage). */
+  site?: SiteFacts;
   /** Earlier stages' approved results, as JSON text. */
   context: Partial<Record<'brief' | 'concept' | 'research' | 'script' | 'storyboard' | 'spec' | 'templates' | 'current' | 'errors' | 'effects', string>>;
 };
@@ -136,7 +141,11 @@ export function readStageInput(body: any): StageInput {
     images: images(body?.images, stage === 'research' ? 18 : stage === 'qc' ? 14 : 6),
     context,
   };
-  if (stage === 'discovery' && !input.images.length && !input.notes) throw new HttpError(400, 'Upload a brand asset or describe the brand first.');
+  if (stage === 'discovery') {
+    const website = clip(body?.website, 300);
+    if (website) input.website = website;
+  }
+  if (stage === 'discovery' && !input.website && !input.images.length && !input.notes) throw new HttpError(400, 'Enter your website, upload a brand asset or describe the brand first.');
   if (stage === 'direction' && !context.brief) throw new HttpError(400, 'Finish creative discovery first.');
   if (stage === 'research' && !input.images.length && !context.templates && !input.notes) throw new HttpError(400, 'Add a reference video or pick a template to study.');
   if (stage === 'script' && !context.concept) throw new HttpError(400, 'Approve a concept first.');
@@ -162,11 +171,12 @@ function facts(input: StageInput) {
     c.spec && `The approved motion specification:\n${c.spec}`,
     c.templates && `Templates the person picked as references:\n${c.templates}`,
     input.notes && `The person's notes:\n${input.notes}`,
+    input.site && `The brand's website, as read by Spyda:\n${siteFactsText(input.site)}`,
   ].filter(Boolean).join('\n\n');
 }
 
 export const STAGE_TASKS: Record<PipelineStage, (input: StageInput) => string> = {
-  discovery: () => `Stage 1, creative discovery. Study the brand assets attached (logos, past designs, product photos, screenshots) and the notes. Work out the brand, its audience, the purpose of this motion piece, the single message it must land, and the emotional response it should leave. Tone: the brand's voice in a few words. Palette: the brand's colours as hex codes, most important first (3 to 6). Keywords: 4 to 8 words that capture the brand's feel.`,
+  discovery: input => `Stage 1, creative discovery. Study ${input.site ? 'the brand\'s website (read for you below: its words, the colours and fonts in its CSS, and its logo, attached)' : 'the brand assets attached (logos, past designs, product photos, screenshots)'}${input.site && input.images.length ? ', the brand assets attached' : ''} and the notes. Work out the brand (who they are and what they offer, in two or three sentences), its audience, the purpose of this motion piece, the single message it must land, and the emotional response it should leave. If the notes do not say what the video is for, propose the most useful purpose for this brand. Tone: the brand's voice in a few words. Palette: the brand's own colours as hex codes, most important first (3 to 6)${input.site ? '; take them from the website\'s CSS (CSS variables named brand, primary or accent and the most used non-neutral colours are the strongest signals; include the main background and text colours only if they define the look), never invent colours' : ''}. Fonts: the brand's font families, the headline font first then the body font, named exactly as they would be on Google Fonts${input.site ? '; take them from the website\'s CSS, and if none are clear, suggest the closest Google Fonts for its look' : '; if they cannot be seen, suggest the Google Fonts that best fit the brand'} (1 to 3). Keywords: 4 to 8 words that capture the brand's feel.`,
   direction: () => `Stage 2, creative direction. Develop exactly three distinct concepts for this motion piece. Each needs a short memorable name, the core idea in one or two sentences, the art direction, the visual style, the animation language (how things move: weight, speed, rhythm, signature moves), typography, and a palette of hex codes rooted in the brand. Make them genuinely different from each other: for example one bold and kinetic, one refined and cinematic, one playful or experimental.`,
   research: () => `Stage 3, visual research. The attached frames come from the motion design videos and templates the person chose as references (each labelled). Deconstruct them: the typography and how type is treated and animated, composition and layout, colour and lighting, transitions between scenes, and motion styles (easing, speed, rhythm, camera). Techniques: list the specific, reproducible techniques that make them look premium (for example "masked line reveals with 80 ms stagger", "whip-pan blur transitions"). Then say in the summary how to adapt this to the approved concept.`,
   script: input => `Stage 4, script and storytelling. Write the script for a ${input.duration}-second motion piece: a hook that stops the scroll in the first 1.5 seconds, the narrative in one or two sentences, the scene progression (3 to 7 scenes, each with its on-screen text, what it achieves, and its length in seconds; the lengths add up to ${input.duration}), and a clear call to action. On-screen text must be short: motion design is read in a glance.`,
@@ -185,6 +195,11 @@ export function stageMessages(input: StageInput) {
 export function buildClaudeStageRequest(input: StageInput) {
   const { system, prompt } = stageMessages(input);
   const content: any[] = [];
+  const logo = input.site?.logo && DATA_IMAGE.exec(input.site.logo.dataUrl);
+  if (logo) {
+    content.push({ type: 'text', text: `The brand's logo (${input.site!.logo!.source}, from its website):` });
+    content.push({ type: 'image', source: { type: 'base64', media_type: logo[1].toLowerCase().replace('jpg', 'jpeg'), data: logo[2] } });
+  }
   for (const item of input.images) {
     const [, mediaType, data] = DATA_IMAGE.exec(item.image)!;
     if (item.label) content.push({ type: 'text', text: `${item.label}:` });
@@ -270,6 +285,7 @@ export async function runStage(input: StageInput, client?: Anthropic) {
   let raw = '';
   if (model === 'claude') {
     if (!process.env.ANTHROPIC_API_KEY && !client) throw new HttpError(500, 'ANTHROPIC_API_KEY is not configured, so Claude stages are unavailable.');
+    if (input.website && !input.site) input.site = await readWebsite(input.website);
     const message = await (client ?? new Anthropic()).beta.messages.stream(buildClaudeStageRequest(input) as any).finalMessage();
     await recordClaudeUsage(`motion-${input.stage}`, message, client);
     if (message.stop_reason === 'refusal') throw new HttpError(422, 'Claude declined this stage. Your credits were refunded; adjust the inputs and try again.');
@@ -283,7 +299,12 @@ export async function runStage(input: StageInput, client?: Anthropic) {
     if (!key) throw new HttpError(500, 'GROQ_API_KEY is not configured, so the script stage is unavailable.');
     raw = await callJson('https://api.groq.com/openai/v1/chat/completions', key, buildGroqStageRequest(input), 'Groq');
   }
-  return { result: readStageReply(input.stage, raw, input.duration), model: model === 'claude' ? MOTION_MODEL : model === 'gpt' ? gptModel() : groqModel() };
+  return {
+    result: readStageReply(input.stage, raw, input.duration),
+    model: model === 'claude' ? MOTION_MODEL : model === 'gpt' ? gptModel() : groqModel(),
+    // What the website gave, for the app to show and keep (the logo becomes a brand asset).
+    site: input.site ? { url: input.site.url, name: input.site.name, fonts: input.site.fonts, colors: input.site.colors.slice(0, 8).map(color => color.hex), logo: input.site.logo } : undefined,
+  };
 }
 
 /* ── stage 8: production ─────────────────────────────────────────── */

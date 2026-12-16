@@ -757,6 +757,7 @@ type ClaudeCostRow = {
 /** What Spyda charges for each Claude feature, in credits (1,000 credits = $1). */
 const CLAUDE_FEATURE_PRICE: Record<string, { label: string; credits: number | null }> = {
   motion: { label: 'Quick motion (Spyda AI)', credits: 1500 },
+  'motion-discovery': { label: 'Motion studio: creative discovery', credits: 400 },
   'motion-research': { label: 'Motion studio: research', credits: 800 },
   'motion-storyboard': { label: 'Motion studio: storyboard', credits: 800 },
   'motion-spec': { label: 'Motion studio: motion specification', credits: 800 },

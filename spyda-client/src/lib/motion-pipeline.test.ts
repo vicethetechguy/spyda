@@ -100,7 +100,7 @@ describe('length from the message', () => {
 import { MOTION_TOTAL_CREDITS, STAGE_PRICES, countRun, creditsSpent, freeReworksLeft, stageCost } from './motion-pipeline'
 
 describe('motion studio pricing', () => {
-  it('splits 6,500 credits across the AI stages', () => {
+  it('splits 6,800 credits across the AI stages', () => {
     expect(Object.values(STAGE_PRICES).reduce((sum, price) => sum + price, 0)).toBe(MOTION_TOTAL_CREDITS)
   })
 
@@ -119,9 +119,9 @@ describe('motion studio pricing', () => {
     expect(creditsSpent(p)).toBe(1600)
   })
 
-  it('a full run of every stage once costs exactly 6,500', () => {
+  it('a full run of every stage once costs exactly 6,800', () => {
     let p = newPipeline()
     for (const stage of Object.keys(STAGE_PRICES) as Array<keyof typeof STAGE_PRICES>) p = countRun(p, stage)
-    expect(creditsSpent(p)).toBe(6500)
+    expect(creditsSpent(p)).toBe(6800)
   })
 })

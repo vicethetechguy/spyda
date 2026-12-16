@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { createPortal } from 'react-dom'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  AlertTriangle, ArrowLeft, AtSign, Check, ChevronRight, Clapperboard, Download, FileCode2, ImagePlus, Loader2, Lock,
+  AlertTriangle, ArrowLeft, AtSign, Check, Globe2, ChevronRight, Clapperboard, Download, FileCode2, ImagePlus, Loader2, Lock,
   Coins, Mic, PanelLeftClose, PanelLeftOpen, Play, Plus, Search, ShieldCheck, Sparkles, Trash2, Type, Upload, Wand2, Wrench, X,
 } from '../components/ui/icons'
 import PipelinePlayer from '../components/motion/PipelinePlayer'
@@ -390,25 +390,74 @@ function AssetList({ p, update, kinds }: Pick<StageProps, 'p' | 'update'> & { ki
 
 /* ── 1 creative discovery ────────────────────────────────────────── */
 
+/** A data URL as a file, to keep the website's logo as a brand asset. */
+function dataUrlFile(dataUrl: string, name: string) {
+  const [head, body] = dataUrl.split(',', 2)
+  const type = /data:([^;]+)/.exec(head)?.[1] || 'image/png'
+  const binary = atob(body || '')
+  const bytes = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i)
+  const extension = type === 'image/svg+xml' ? 'svg' : type.split('/')[1] || 'png'
+  return new File([bytes], `${name}.${extension}`, { type })
+}
+
 function DiscoveryStage(props: StageProps) {
   const { p, update, run, busy } = props
   const addFiles = useAddFiles(props)
   const brief = p.discovery.brief
+  const website = p.discovery.website ?? ''
   const setBrief = (patch: Partial<Brief>) => update(current => ({ ...current, discovery: { ...current.discovery, brief: { ...current.discovery.brief!, ...patch } } }))
   const understand = () => run('discovery', async () => {
     const brand = p.assets.filter(asset => asset.kind === 'brand').slice(0, 6)
     const images = await Promise.all(brand.map(async asset => ({ label: `Brand asset: ${asset.name}`, image: await assetData(asset) })))
-    const { result } = await runStage<Brief>({ pipelineId: p.id, stage: 'discovery', notes: p.discovery.notes, duration: p.duration, format: p.format, images })
-    update(current => ({ ...current, discovery: { ...current.discovery, brief: result } }))
+    const { result, site } = await runStage<Brief>({ pipelineId: p.id, stage: 'discovery', notes: p.discovery.notes, website: website.trim() || undefined, duration: p.duration, format: p.format, images })
+    update(current => ({
+      ...current,
+      discovery: {
+        ...current.discovery,
+        brief: result,
+        site: site ? { url: site.url, name: site.name, fonts: site.fonts, colors: site.colors, at: Date.now() } : current.discovery.site,
+      },
+    }))
+    // Keep the website's logo with the brand assets, so production can use it.
+    if (site?.logo) {
+      const name = `${(site.name || 'Brand').replace(/[^\w .-]+/g, '').trim().slice(0, 40) || 'Brand'} logo`
+      if (!p.assets.some(asset => asset.kind === 'brand' && asset.name.startsWith(name))) {
+        await addFiles([dataUrlFile(site.logo.dataUrl, name)], 'brand')
+      }
+    }
   })
+  const ready = Boolean(website.trim() || p.discovery.notes.trim() || p.assets.some(asset => asset.kind === 'brand'))
   return (
     <>
       <Panel>
-        <p className="mb-4 text-[13.5px] leading-relaxed text-muted-foreground">Upload your brand assets (logo, past designs, product shots, website screenshots). Spyda's GPT model reads them to understand the brand, its audience, the purpose of this video, its message, and the feeling it should leave.</p>
-        <Dropzone onFiles={files => void addFiles(files, 'brand')} accept="image/*" label="Upload brand assets" hint="PNG, JPG, SVG or WebP · up to 6 are read" icon={<ImagePlus className="h-4 w-4" />} />
-        <div className="mt-3"><AssetList p={p} update={update} kinds={['brand']} /></div>
-        <div className="mt-4"><Area label="About the brand and this video" value={p.discovery.notes} onChange={notes => update(current => ({ ...current, discovery: { ...current.discovery, notes } }))} placeholder="e.g. Launch video for our new cold brew. For Gen-Z coffee lovers. Should feel energetic and premium." /></div>
-        <div className="mt-4"><RunButton onClick={understand} busy={busy === 'discovery'} cost={stageCost(p, 'discovery')} model="GPT">{brief ? 'Read the brand again' : 'Understand my brand'}</RunButton></div>
+        <p className="mb-4 text-[13.5px] leading-relaxed text-muted-foreground">Enter your website and Spyda's Claude model reads it: your colours and fonts straight from its code, your logo, and how you describe yourself. From that it writes the brand brief for this video. No website? Upload your brand assets below instead.</p>
+        <label className="block">
+          <Label>Your website</Label>
+          <div className="relative">
+            <Globe2 className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <input
+              type="text" inputMode="url" autoComplete="url" spellCheck={false}
+              value={website}
+              onChange={event => { const value = event.target.value; update(current => ({ ...current, discovery: { ...current.discovery, website: value } })) }}
+              onKeyDown={event => { if (event.key === 'Enter' && website.trim() && busy !== 'discovery') understand() }}
+              placeholder="yourbrand.com"
+              className="h-12 w-full rounded-2xl border border-white/[0.1] bg-black/30 pl-10 pr-4 text-[14px] outline-none transition-colors placeholder:text-muted-foreground/60 focus:border-primary/50"
+            />
+          </div>
+        </label>
+        {p.discovery.site ? (
+          <p className="mt-2 text-[12px] text-muted-foreground">Read from {p.discovery.site.url.replace(/^https?:\/\//, '').replace(/\/$/, '')}: {[p.discovery.site.fonts.length ? `${p.discovery.site.fonts.length} font${p.discovery.site.fonts.length === 1 ? '' : 's'}` : '', p.discovery.site.colors.length ? `${p.discovery.site.colors.length} colours` : ''].filter(Boolean).join(', ') || 'its words'}.</p>
+        ) : null}
+        <div className="my-5 flex items-center gap-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground/70" aria-hidden="true"><span className="h-px flex-1 bg-white/[0.08]" />or<span className="h-px flex-1 bg-white/[0.08]" /></div>
+        <div>
+          <Label>No website? Upload your brand assets</Label>
+          <p className="mb-3 text-[12.5px] leading-relaxed text-muted-foreground">Your logo, past designs, product shots or screenshots. Claude reads them for your colours, style and fonts. You can also add them alongside a website.</p>
+          <Dropzone onFiles={files => void addFiles(files, 'brand')} accept="image/*" label="Upload brand assets" hint="PNG, JPG, SVG or WebP · up to 6 are read" icon={<ImagePlus className="h-4 w-4" />} />
+          <div className="mt-3"><AssetList p={p} update={update} kinds={['brand']} /></div>
+        </div>
+        <div className="mt-5"><Area label="About this video (optional)" rows={2} value={p.discovery.notes} onChange={notes => update(current => ({ ...current, discovery: { ...current.discovery, notes } }))} placeholder="e.g. Launch video for our new cold brew. Should feel energetic and premium." /></div>
+        <div className="mt-4"><RunButton onClick={understand} busy={busy === 'discovery'} disabled={!ready} cost={stageCost(p, 'discovery')} model="Claude">{brief ? 'Read the brand again' : website.trim() ? 'Read my website' : p.assets.some(asset => asset.kind === 'brand') ? 'Read my brand assets' : 'Understand my brand'}</RunButton></div>
       </Panel>
       {brief ? (
         <Panel>
@@ -417,6 +466,20 @@ function DiscoveryStage(props: StageProps) {
             {(['brand', 'audience', 'purpose', 'message', 'emotion', 'tone'] as const).map(key => (
               <Area key={key} label={key === 'emotion' ? 'Emotional response' : key} rows={2} value={brief[key]} onChange={value => setBrief({ [key]: value })} />
             ))}
+          </div>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <label className="block">
+              <Label>Brand fonts</Label>
+              <input value={(brief.fonts ?? []).join(', ')} onChange={event => setBrief({ fonts: event.target.value.split(',').map(font => font.trim()).filter(Boolean).slice(0, 4) })}
+                placeholder="Headline font, body font"
+                className="h-11 w-full rounded-xl border border-white/[0.1] bg-black/30 px-3 text-[13.5px] outline-none focus:border-primary/50" />
+            </label>
+            <label className="block">
+              <Label>Brand colours</Label>
+              <input value={brief.palette.join(', ')} onChange={event => setBrief({ palette: event.target.value.split(',').map(color => color.trim()).filter(Boolean).slice(0, 8) })}
+                placeholder="#0F172A, #22C55E"
+                className="h-11 w-full rounded-xl border border-white/[0.1] bg-black/30 px-3 font-mono text-[12.5px] outline-none focus:border-primary/50" />
+            </label>
           </div>
           <p className="mt-3 text-[12px] text-muted-foreground">Keywords: {brief.keywords.join(' · ')}</p>
         </Panel>

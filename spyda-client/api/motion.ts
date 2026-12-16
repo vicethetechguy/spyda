@@ -26,7 +26,7 @@ export const config = {
  *   One planning stage (discovery, direction, research, script, storyboard,
  *   spec or qc), on the model chosen for it.
  *
- * A whole motion design costs 2,000 credits, split by stage (MOTION_STAGE_PRICES
+ * A whole motion design costs 6,800 credits, split by stage (MOTION_STAGE_PRICES
  * in _billing.ts): each stage is paid on its first run in a project and the
  * next two runs (reworks, refines) are free.
  *
@@ -49,7 +49,7 @@ export default async function handler(req: any, res: any) {
     if (action === 'stage') {
       const input = readStageInput(req.body);
       const { result, charge } = await withMotionStageCharge(user.id, readPipelineId(req.body), input.stage, () => runStage(input, claude), undefined, Boolean(claudeKeyFrom(req)) && STAGE_MODELS[input.stage] === 'claude');
-      return res.status(200).json({ ok: true, result: result.result, model: result.model, billing: { ...billingSummary(charge), freeReworks: charge.freeReworks } });
+      return res.status(200).json({ ok: true, result: result.result, model: result.model, ...(result.site ? { site: result.site } : {}), billing: { ...billingSummary(charge), freeReworks: charge.freeReworks } });
     }
     if (action === 'produce') {
       const input = readProductionInput(req.body);
