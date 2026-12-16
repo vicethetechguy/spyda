@@ -66,10 +66,13 @@ export function buildMotionRequest(input: MotionInput) {
 
   return {
     model: MOTION_MODEL,
-    max_tokens: 64000,
+    // Sized to finish inside the 300-second server limit (see streamWithinLimit).
+    max_tokens: MOTION_MAX_TOKENS,
     betas: [MOTION_FALLBACK_BETA],
     fallbacks: 'default' as const,
-    output_config: { effort: 'high' as const },
+    speed: 'fast' as 'fast' | undefined,
+    thinking: { type: 'adaptive' as const, display: 'summarized' as const },
+    output_config: { effort: 'medium' as const },
     // The two fixed parts come first and are cached; only the brief changes.
     system: [
       { type: 'text' as const, text: motionCreativeTemplate() },
@@ -101,9 +104,57 @@ export function readMotionReply(text: string): MotionResult {
   return { title, code };
 }
 
+export const MOTION_MAX_TOKENS = 32000;
+/** Vercel stops api/motion.ts at 300 s; Claude calls stop themselves first, so refunds still run. */
+export const MOTION_TIME_LIMIT_MS = 270_000;
+
+/** What the person can watch while Claude works: its plan (summarized thinking), then the code. */
+export type ClaudeWorkEvent = { type: 'thinking'; text: string } | { type: 'code'; text: string } | { type: 'retry'; reason: string };
+
+/** Fast mode is not on every account (or its rate limit is spent): those calls run at standard speed. */
+function fastModeUnavailable(error: any) {
+  const status = Number(error?.status);
+  return status === 429 || ((status === 400 || status === 403) && /speed|fast/i.test(String(error?.message || '')));
+}
+
+async function streamOnce(client: Anthropic, request: any, onEvent: ((event: ClaudeWorkEvent) => void) | undefined, deadline: number) {
+  const stream = client.beta.messages.stream(request);
+  let started = false;
+  let timedOut = false;
+  stream.on('thinking', text => { started = true; onEvent?.({ type: 'thinking', text }); });
+  stream.on('text', text => { started = true; onEvent?.({ type: 'code', text }); });
+  const timer = setTimeout(() => { timedOut = true; stream.abort(); }, Math.max(1000, deadline - Date.now()));
+  try {
+    return await stream.finalMessage();
+  } catch (error) {
+    if (timedOut) throw new HttpError(504, 'Claude needed more than Spyda\'s time limit for this animation, so it was stopped. Your credits were refunded; try again, or ask for something simpler.');
+    if (error && typeof error === 'object') (error as any).spydaStarted = started;
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Streams a Claude request in fast mode, falling back to standard speed when
+ * fast mode is unavailable, and stops it before the server's time limit so the
+ * caller's refund still runs.
+ */
+export async function streamWithinLimit(client: Anthropic, request: any, onEvent?: (event: ClaudeWorkEvent) => void) {
+  const deadline = Date.now() + MOTION_TIME_LIMIT_MS;
+  try {
+    return await streamOnce(client, request, onEvent, deadline);
+  } catch (error) {
+    if (!request.speed || (error as any)?.spydaStarted || !fastModeUnavailable(error)) throw error;
+    const standard = { ...request };
+    delete standard.speed;
+    onEvent?.({ type: 'retry', reason: 'Fast mode is busy, so Claude is working at standard speed.' });
+    return streamOnce(client, standard, onEvent, deadline);
+  }
+}
+
 export async function generateMotion(input: MotionInput, client = new Anthropic()): Promise<MotionResult> {
-  const stream = client.beta.messages.stream(buildMotionRequest(input));
-  const message = await stream.finalMessage();
+  const message = await streamWithinLimit(client, buildMotionRequest(input));
   await recordClaudeUsage('motion', message, client);
   if (message.stop_reason === 'refusal') {
     throw new HttpError(422, 'Claude declined to animate this design. Your credits were refunded; try a different reference or brief.');

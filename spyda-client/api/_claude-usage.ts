@@ -18,6 +18,8 @@ export type ClaudeUsage = {
   output_tokens?: number | null;
   cache_creation_input_tokens?: number | null;
   cache_read_input_tokens?: number | null;
+  /** 'fast' when the call ran in fast mode, which costs twice the standard rates. */
+  speed?: string | null;
 };
 
 export function claudeCostUsd(model: string, usage: ClaudeUsage): number {
@@ -26,7 +28,7 @@ export function claudeCostUsd(model: string, usage: ClaudeUsage): number {
     + (Number(usage.output_tokens) || 0) * price.output
     + (Number(usage.cache_creation_input_tokens) || 0) * price.cacheWrite
     + (Number(usage.cache_read_input_tokens) || 0) * price.cacheRead;
-  return Math.round(cost) / 1_000_000;
+  return Math.round(cost * (usage.speed === 'fast' ? 2 : 1)) / 1_000_000;
 }
 
 /** True when the call ran on the person's own key rather than Spyda's. */

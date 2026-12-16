@@ -1,6 +1,6 @@
-import { billingSummary, readPipelineId, requireUser, sendError, withMotionStageCharge } from './_billing.js';
+import { HttpError, billingSummary, friendlyProviderError, readPipelineId, requireUser, sendError, withMotionStageCharge } from './_billing.js';
 import { MOTION_MODEL, generateMotion, readMotionInput } from './_motion.js';
-import { STAGE_MODELS, produceAnimation, readProductionInput, readStageInput, runStage } from './_motion-pipeline.js';
+import { STAGE_MODELS, produceAnimation, readProductionInput, readStageInput, runStage, type ProductionEvent } from './_motion-pipeline.js';
 import { claudeAvailable, claudeClientFor, claudeKeyFrom, explainClaudeKeyError, withClaudeFee } from './_claude.js';
 
 declare const process: {
@@ -34,7 +34,62 @@ export const config = {
  *   -> { ok, title, code, model, billing }
  *   Stage 8. Refused (409) until the concept, storyboard and motion spec are
  *   approved, here and in the database.
+ *   With stream: true the reply is NDJSON, one event a line, so the app can
+ *   show Claude working: { type: 'thinking' | 'code', text } as it goes,
+ *   { type: 'ping' } every few seconds, then { type: 'done', ...the reply }
+ *   or { type: 'error', error }. Errors before Claude starts (sign-in,
+ *   credits, approvals) are ordinary JSON replies as above.
  */
+
+/**
+ * A line-by-line event stream, opened on the first event. Text is gathered
+ * and sent a few times a second rather than token by token.
+ */
+function liveReply(res: any) {
+  let started = false;
+  let ended = false;
+  const pending: Record<'thinking' | 'code', string> = { thinking: '', code: '' };
+  let flushTimer: ReturnType<typeof setTimeout> | null = null;
+  let ping: ReturnType<typeof setInterval> | null = null;
+  const write = (event: Record<string, unknown>) => { if (!ended) res.write(`${JSON.stringify(event)}\n`); };
+  const flush = () => {
+    flushTimer = null;
+    for (const type of ['thinking', 'code'] as const) {
+      if (pending[type]) { write({ type, text: pending[type] }); pending[type] = ''; }
+    }
+  };
+  const start = () => {
+    if (started) return;
+    started = true;
+    res.statusCode = 200;
+    res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders?.();
+    ping = setInterval(() => write({ type: 'ping' }), 8000);
+  };
+  return {
+    get started() { return started; },
+    send(event: ProductionEvent) {
+      start();
+      if (event.type === 'thinking' || event.type === 'code') {
+        pending[event.type] += event.text;
+        if (!flushTimer) flushTimer = setTimeout(flush, 150);
+      } else {
+        flush();
+        write(event);
+      }
+    },
+    finish(event: Record<string, unknown>) {
+      if (flushTimer) clearTimeout(flushTimer);
+      flush();
+      write(event);
+      ended = true;
+      if (ping) clearInterval(ping);
+      res.end();
+    },
+  };
+}
 export default async function handler(req: any, res: any) {
   if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'Method not allowed' });
 
@@ -53,8 +108,18 @@ export default async function handler(req: any, res: any) {
     }
     if (action === 'produce') {
       const input = readProductionInput(req.body);
-      const { result, charge } = await withMotionStageCharge(user.id, readPipelineId(req.body), 'production', () => produceAnimation(input, claude), motion => Boolean(motion.code), Boolean(claudeKeyFrom(req)));
-      return res.status(200).json({ ok: true, ...result, model: MOTION_MODEL, billing: { ...billingSummary(charge), freeReworks: charge.freeReworks } });
+      const live = req.body?.stream === true ? liveReply(res) : null;
+      try {
+        const { result, charge } = await withMotionStageCharge(user.id, readPipelineId(req.body), 'production', () => produceAnimation(input, claude, live ? event => live.send(event) : undefined), motion => Boolean(motion.code), Boolean(claudeKeyFrom(req)));
+        const reply = { ok: true, ...result, model: MOTION_MODEL, billing: { ...billingSummary(charge), freeReworks: charge.freeReworks } };
+        if (live?.started) return live.finish({ type: 'done', ...reply });
+        return res.status(200).json(reply);
+      } catch (error: any) {
+        if (!live?.started) throw error;
+        const explained = explainClaudeKeyError(req, error);
+        const message = explained instanceof HttpError ? explained.message : friendlyProviderError(String(explained?.message || 'Spyda could not finish the animation.'));
+        return live.finish({ type: 'error', ok: false, error: message });
+      }
     }
 
     const input = readMotionInput(req.body);

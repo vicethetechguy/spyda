@@ -65,7 +65,59 @@ export type ProduceRequest = {
   fixes?: string
 }
 
-export async function produce(request: ProduceRequest): Promise<{ title: string; code: string }> {
-  const payload = await post<{ title: string; code: string }>({ action: 'produce', ...request })
+/** What Claude is doing while it builds the animation, as the server streams it. */
+export type ProductionProgress =
+  | { type: 'thinking'; text: string }
+  | { type: 'code'; text: string }
+  | { type: 'retry'; reason: string }
+
+/**
+ * Builds the animation, streaming Claude's progress to onProgress as it works
+ * (its plan, then the code as it is written), like watching Claude Code.
+ */
+export async function produce(request: ProduceRequest, onProgress?: (event: ProductionProgress) => void): Promise<{ title: string; code: string }> {
+  const headers = { ...await spydaRequestHeaders({ openai: '', groq: '' }), ...await claudeKeyHeaders() }
+  const body = { action: 'produce', stream: true, ...request, ...(request.notes ? { notes: withBrandContext(request.notes, 2900) } : {}), ...(request.fixes ? { fixes: withBrandContext(request.fixes, 5800) } : {}) }
+  let response: Response
+  try {
+    response = await fetch('/api/motion', { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) })
+  } catch {
+    throw new Error('Spyda could not reach the motion service. Check your connection and try again.')
+  }
+  if (!/ndjson/.test(response.headers.get('content-type') || '')) {
+    // Refused before Claude started (sign-in, credits, approvals), or an older server.
+    const payload = await response.json().catch(() => ({ ok: false, error: `Spyda could not reach the motion service (${response.status}).` }))
+    if (!response.ok || !payload?.ok) {
+      if (response.status === 413) throw new Error('The files sent were too large. Remove an asset or use smaller images.')
+      throw new Error(payload?.error || 'Spyda could not finish the animation.')
+    }
+    return settle(request.pipelineId, payload)
+  }
+
+  const reader = response.body!.getReader()
+  const decoder = new TextDecoder()
+  let buffered = ''
+  for (;;) {
+    const { done, value } = await reader.read()
+    buffered += decoder.decode(value ?? new Uint8Array(), { stream: !done })
+    let newline: number
+    while ((newline = buffered.indexOf('\n')) >= 0) {
+      const line = buffered.slice(0, newline).trim()
+      buffered = buffered.slice(newline + 1)
+      if (!line) continue
+      let event: any
+      try { event = JSON.parse(line) } catch { continue }
+      if (event.type === 'done') return settle(request.pipelineId, event)
+      if (event.type === 'error') throw new Error(event.error || 'Spyda could not finish the animation.')
+      if (event.type === 'thinking' || event.type === 'code' || event.type === 'retry') onProgress?.(event)
+    }
+    if (done) break
+  }
+  throw new Error('The connection closed before the animation arrived. Check your connection and try again; a rebuild within the next two runs is free.')
+}
+
+function settle(pipelineId: string, payload: { title: string; code: string; billing?: Billing }) {
+  if (payload.billing) window.dispatchEvent(new CustomEvent('spyda:wallet', { detail: { balance: payload.billing.walletBalance } }))
+  window.dispatchEvent(new CustomEvent<MotionRunDetail>(MOTION_RUN_EVENT, { detail: { pipelineId, stage: 'production', billing: payload.billing } }))
   return { title: payload.title, code: payload.code }
 }

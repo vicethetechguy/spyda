@@ -1,15 +1,32 @@
-import { describe, expect, it } from 'vitest'
-import { MOTION_MODEL, buildMotionRequest, generateMotion, readMotionInput, readMotionReply } from '../../api/_motion.js'
+import { describe, expect, it, vi } from 'vitest'
+import { MOTION_MODEL, MOTION_TIME_LIMIT_MS, buildMotionRequest, streamWithinLimit, generateMotion, readMotionInput, readMotionReply } from '../../api/_motion.js'
 import { MOTION_CODE_CONTRACT } from '../../api/_motion-template.js'
 
 const image = 'data:image/jpeg;base64,AAAA'
 const playable = 'TITLE: Grand opening\n```javascript\nfunction draw({ ctx, t }) { ctx.fillRect(0, 0, 10, 10) }\n```'
 
-function fakeClient(final: unknown) {
-  const calls: unknown[] = []
+/** A stand-in Claude: streams the given thinking and text, then ends with final (or fails with error). */
+function fakeClient(final: unknown, options: { thinking?: string; text?: string; error?: (params: any) => unknown; hang?: boolean } = {}) {
+  const calls: any[] = []
   return {
     calls,
-    client: { beta: { messages: { stream: (params: unknown) => { calls.push(params); return { finalMessage: async () => final } } } } } as never,
+    client: { beta: { messages: { stream: (params: any) => {
+      calls.push(params)
+      const handlers: Record<string, (text: string) => void> = {}
+      let abort: (() => void) | null = null
+      return {
+        on(event: string, handler: (text: string) => void) { handlers[event] = handler; return this },
+        abort() { abort?.() },
+        finalMessage: () => new Promise((resolve, reject) => {
+          const failure = options.error?.(params)
+          if (failure) return reject(failure)
+          if (options.hang) { abort = () => reject(new Error('aborted')); return }
+          if (options.thinking) handlers.thinking?.(options.thinking)
+          if (options.text) handlers.text?.(options.text)
+          resolve(final)
+        }),
+      }
+    } } } } as never,
   }
 }
 
@@ -54,5 +71,39 @@ describe('motion design', () => {
 
     const refused = fakeClient({ stop_reason: 'refusal', content: [] })
     await expect(generateMotion(readMotionInput({ image }), refused.client)).rejects.toThrow(/declined/)
+  })
+
+  it('asks for fast mode, sized to finish inside the server limit', async () => {
+    const ok = fakeClient({ stop_reason: 'end_turn', content: [{ type: 'text', text: playable }] })
+    await generateMotion(readMotionInput({ image }), ok.client)
+    expect(ok.calls[0]).toMatchObject({ speed: 'fast', max_tokens: 32000, output_config: { effort: 'medium' }, thinking: { display: 'summarized' } })
+  })
+
+  it('passes Claude\'s plan and code on as it works', async () => {
+    const events: any[] = []
+    const ok = fakeClient({ stop_reason: 'end_turn', content: [{ type: 'text', text: playable }] }, { thinking: 'Plan: three scenes', text: 'function draw' })
+    await streamWithinLimit(ok.client as any, { speed: 'fast' }, event => events.push(event))
+    expect(events).toEqual([{ type: 'thinking', text: 'Plan: three scenes' }, { type: 'code', text: 'function draw' }])
+  })
+
+  it('falls back to standard speed when fast mode is unavailable', async () => {
+    const events: any[] = []
+    const busy = fakeClient({ stop_reason: 'end_turn', content: [] }, { error: params => (params.speed === 'fast' ? Object.assign(new Error('rate limited'), { status: 429 }) : null) })
+    await expect(streamWithinLimit(busy.client as any, { speed: 'fast', model: 'm' }, event => events.push(event))).resolves.toMatchObject({ stop_reason: 'end_turn' })
+    expect(busy.calls.map(call => call.speed)).toEqual(['fast', undefined])
+    expect(events[0]).toMatchObject({ type: 'retry' })
+  })
+
+  it('stops a run that would pass the time limit, with a clear message', async () => {
+    vi.useFakeTimers()
+    try {
+      const slow = fakeClient({}, { hang: true })
+      const running = streamWithinLimit(slow.client as any, { model: 'm' })
+      const check = expect(running).rejects.toMatchObject({ status: 504, message: expect.stringMatching(/time limit.*refunded/) })
+      await vi.advanceTimersByTimeAsync(MOTION_TIME_LIMIT_MS + 10)
+      await check
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

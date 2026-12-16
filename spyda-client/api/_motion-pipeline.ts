@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { HttpError } from './_billing.js';
 import { DEFAULT_OPENAI_TEXT_MODEL, samplingFor } from './_models.js';
 import { MOTION_CODE_CONTRACT, motionCreativeTemplate } from './_motion-template.js';
-import { MOTION_FALLBACK_BETA, MOTION_MODEL, readMotionReply, type MotionResult } from './_motion.js';
+import { MOTION_FALLBACK_BETA, MOTION_MAX_TOKENS, MOTION_MODEL, readMotionReply, streamWithinLimit, type ClaudeWorkEvent, type MotionResult } from './_motion.js';
 import { recordClaudeUsage } from './_claude-usage.js';
 import { readWebsite, siteFactsText, type SiteFacts } from './_brand-site.js';
 
@@ -324,6 +324,7 @@ export const PIPELINE_CODE_CONTRACT = `How the master prompt applies inside Spyd
 - Sound is handled by the app: it lays the music and the spec's sound cues under your animation at the spec's times. Land the visual beats (hits, reveals, transitions) exactly on those cue times so picture and sound lock together. Do not produce audio.
 - The same code is rendered at 1080x1350, 1080x1920, 1080x1080 and 1920x1080 for different platforms. Lay everything out from width and height (for example a unit u = Math.min(width, height) / 100), keep a safe area of 6% of the short side, and make every scene compose well in all four shapes.
 - Your deliverable is the animation code. The app plays and renders it, then checks rendered frames; do the quality pass mentally before replying.
+- The person watches you write it live, and there is a time limit: plan briefly, then write compact code. Reuse helper functions across scenes, keep comments to one line per scene, and do not write the same drawing code twice.
 
 Assets in the player:
 - assets.images: an object of HTMLImageElement by asset name (already loaded), for example assets.images['logo.png'].
@@ -390,10 +391,14 @@ export function buildProductionRequest(input: ProductionInput) {
   content.push({ type: 'text', text: lines.join('\n\n') });
   return {
     model: MOTION_MODEL,
-    max_tokens: 64000,
+    // Sized to finish inside the 300-second server limit: fast mode writes up to
+    // 2.5x quicker, medium effort plans briefly, and 32k tokens is ample code.
+    max_tokens: MOTION_MAX_TOKENS,
     betas: [MOTION_FALLBACK_BETA],
     fallbacks: 'default' as const,
-    output_config: { effort: 'high' as const },
+    speed: 'fast' as 'fast' | undefined,
+    thinking: { type: 'adaptive' as const, display: 'summarized' as const },
+    output_config: { effort: 'medium' as const },
     system: [
       { type: 'text' as const, text: motionCreativeTemplate() },
       { type: 'text' as const, text: PIPELINE_CODE_CONTRACT, cache_control: { type: 'ephemeral' as const } },
@@ -402,8 +407,11 @@ export function buildProductionRequest(input: ProductionInput) {
   };
 }
 
-export async function produceAnimation(input: ProductionInput, client = new Anthropic()): Promise<MotionResult> {
-  const message = await client.beta.messages.stream(buildProductionRequest(input) as any).finalMessage();
+/** What the person sees while Claude works (see streamWithinLimit in _motion.ts). */
+export type ProductionEvent = ClaudeWorkEvent;
+
+export async function produceAnimation(input: ProductionInput, client = new Anthropic(), onEvent?: (event: ProductionEvent) => void): Promise<MotionResult> {
+  const message = await streamWithinLimit(client, buildProductionRequest(input), onEvent);
   await recordClaudeUsage('motion-production', message, client);
   if (message.stop_reason === 'refusal') throw new HttpError(422, 'Claude declined to animate this. Your credits were refunded; adjust the plan and try again.');
   if (message.stop_reason === 'max_tokens') throw new HttpError(502, 'The animation was too long to finish. Your credits were refunded; simplify the storyboard.');

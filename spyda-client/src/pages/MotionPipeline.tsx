@@ -19,7 +19,7 @@ import { useDownload } from '../components/DownloadProvider'
 import { spydaConfirm } from '../components/SpydaDialog'
 import { BLANK_REFERENCE, motionDocument, type MotionPlayerConfig } from '../lib/motion-harness'
 import { MotionFrames, effectFor, renderMotionVideo } from '../lib/motion-export'
-import { MOTION_RUN_EVENT, produce, runStage, type MotionRunDetail } from '../lib/motion-pipeline-api'
+import { MOTION_RUN_EVENT, produce, runStage, type MotionRunDetail, type ProductionProgress } from '../lib/motion-pipeline-api'
 import {
   IMAGE_KINDS, PIPELINE_FORMATS, STAGES, countRun, creditsSpent, freeReworksLeft, stageCost, MOTION_TOTAL_CREDITS, STAGE_PRICES, type ChargedStage,
   approvals, audioDuration, blobToDataUrl, chosenConcept, deletePipeline, fontFamilyName, invalidateFrom, kindForFile,
@@ -893,7 +893,7 @@ function specScenes(p: Pipeline) {
   return p.spec.spec?.scenes.map(scene => ({ title: scene.title, start: scene.start, end: scene.end })) ?? []
 }
 
-async function produceVersion(p: Pipeline, fixes?: string) {
+async function produceVersion(p: Pipeline, fixes?: string, onProgress?: (event: ProductionProgress) => void) {
   const images = productionImages(p)
   const assets = await Promise.all(images.map(async asset => ({ name: asset.name, kind: asset.kind, image: await assetData(asset) })))
   const manifest = [
@@ -913,18 +913,71 @@ async function produceVersion(p: Pipeline, fixes?: string) {
     assets, manifest, fonts: p.assets.filter(asset => asset.kind === 'font').map(asset => asset.family ?? asset.name),
     duration: p.duration, notes: p.production.notes,
     ...(fixes && p.production.code ? { previousCode: p.production.code, fixes } : {}),
-  })
+  }, onProgress)
 }
 
 /* ── 8 production ────────────────────────────────────────────────── */
+
+type LiveBuild = { started: number; thinking: string; code: string; note?: string }
+
+/**
+ * Claude at work, the way Claude Code shows it: which step it is on, a running
+ * clock, the gist of its plan, then the animation code as it is written.
+ */
+function LiveBuildView({ live }: { live: LiveBuild }) {
+  const [now, setNow] = useState(() => Date.now())
+  const codeRef = useRef<HTMLPreElement>(null)
+  useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(timer) }, [])
+  useEffect(() => { const el = codeRef.current; if (el) el.scrollTop = el.scrollHeight }, [live.code])
+  const seconds = Math.max(0, Math.floor((now - live.started) / 1000))
+  const clock = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+  const lines = live.code.trim() ? live.code.trimEnd().split('\n').length : 0
+  const phase = live.code ? 2 : live.thinking ? 1 : 0
+  const steps = ['Reading the approved plan', 'Planning the scenes', lines ? `Writing the animation · ${lines} lines` : 'Writing the animation']
+  const plan = live.thinking.trim().split('\n').filter(Boolean).slice(-4).join('\n')
+  const tail = live.code.split('\n').slice(-22).join('\n')
+  return (
+    <div className="mt-4 overflow-hidden rounded-2xl border border-primary/20 bg-black/40" role="status" aria-live="polite" aria-label="Claude is building the animation">
+      <div className="flex items-center justify-between gap-3 border-b border-white/[0.06] px-4 py-2.5">
+        <span className="flex items-center gap-2 text-[12.5px] font-semibold"><span className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary/60" /><span className="relative inline-flex h-2 w-2 rounded-full bg-primary" /></span>Claude Opus 5.5 is building your animation</span>
+        <span className="font-mono text-[12px] tabular-nums text-muted-foreground">{clock}</span>
+      </div>
+      <ol className="space-y-1.5 px-4 py-3">
+        {steps.map((label, index) => (
+          <li key={label} className={`flex items-center gap-2 text-[12.5px] ${index < phase ? 'text-muted-foreground' : index === phase ? 'text-foreground' : 'text-muted-foreground/50'}`}>
+            {index < phase ? <Check className="h-3.5 w-3.5 text-primary" /> : index === phase ? <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" /> : <span className="h-3.5 w-3.5 rounded-full border border-white/15" />}
+            {label}
+          </li>
+        ))}
+      </ol>
+      {live.note ? <p className="px-4 pb-2 text-[12px] text-amber-100/80">{live.note}</p> : null}
+      {plan && !live.code ? <p className="whitespace-pre-line border-t border-white/[0.06] px-4 py-3 text-[12.5px] italic leading-relaxed text-muted-foreground">{plan.slice(-600)}</p> : null}
+      {live.code ? (
+        <pre ref={codeRef} className="max-h-[300px] overflow-hidden border-t border-white/[0.06] px-4 py-3 font-mono text-[11px] leading-[1.55] text-primary/80 [mask-image:linear-gradient(to_bottom,transparent,black_28%)]">{tail}</pre>
+      ) : null}
+      {seconds > 200 ? <p className="border-t border-white/[0.06] px-4 py-2 text-[11.5px] text-muted-foreground">Nearly there. If Claude runs past Spyda&apos;s time limit it stops and your credits are refunded.</p> : null}
+    </div>
+  )
+}
+
 
 function ProductionStage({ p, update, run, busy, onGo }: StageProps & { onGo: (stage: StageId) => void }) {
   const gate = approvals(p)
   const assets = usePlayerAssets(p)
   const config = useMemo(() => (assets && p.production.code ? playerFor(p, assets) : null), [assets, p])
+  const [live, setLive] = useState<LiveBuild | null>(null)
   const build = () => run('production', async () => {
-    const result = await produceVersion(p)
-    update(current => ({ ...current, production: { ...current.production, title: result.title, code: result.code, version: current.production.version + 1, error: undefined }, qc: {} }))
+    setLive({ started: Date.now(), thinking: '', code: '' })
+    try {
+      const result = await produceVersion(p, undefined, event => setLive(current => {
+        if (!current) return current
+        if (event.type === 'retry') return { ...current, note: event.reason }
+        return { ...current, [event.type]: (current[event.type] + event.text).slice(-60_000) }
+      }))
+      update(current => ({ ...current, production: { ...current.production, title: result.title, code: result.code, version: current.production.version + 1, error: undefined }, qc: {} }))
+    } finally {
+      setLive(null)
+    }
   })
   const gates: Array<{ ok: boolean; label: string; stage: StageId }> = [
     { ok: gate.concept, label: 'Concept approved', stage: 'direction' },
@@ -948,9 +1001,9 @@ function ProductionStage({ p, update, run, busy, onGo }: StageProps & { onGo: (s
       {productionUnlocked(p) ? (
         <Panel>
           <Area label="Production notes (optional)" value={p.production.notes} onChange={notes => update(current => ({ ...current, production: { ...current.production, notes } }))} placeholder="Anything for the animator: e.g. keep the logo on screen for the last 2 seconds." />
-          <p className="mt-3 text-[12px] text-muted-foreground">Claude Opus 5.5 builds every scene from the approved plan with your {productionImages(p).length} images{p.assets.some(asset => asset.kind === 'font') ? ' and fonts' : ''}, and lines up the sound cues. This takes a few minutes.</p>
+          <p className="mt-3 text-[12px] text-muted-foreground">Claude Opus 5.5 builds every scene from the approved plan with your {productionImages(p).length} images{p.assets.some(asset => asset.kind === 'font') ? ' and fonts' : ''}, and lines up the sound cues. You can watch it work below; it usually takes one to four minutes.</p>
           <div className="mt-4"><RunButton onClick={build} busy={busy === 'production'} cost={stageCost(p, 'production')} model="Claude Opus 5.5">{p.production.code ? 'Rebuild from the plan' : 'Produce the animation'}</RunButton></div>
-          {busy === 'production' ? <p className="mt-3 flex items-center gap-2 text-[12.5px] text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Claude is animating your scenes…</p> : null}
+          {busy === 'production' && live ? <LiveBuildView live={live} /> : null}
         </Panel>
       ) : null}
       {config ? (
