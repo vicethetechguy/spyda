@@ -6,7 +6,6 @@ import { supabase } from '../lib/supabase'
 import { type AtomBox } from '../lib/design'
 import {  } from '../lib/layout-grid'
 import type { LegacyBreakdown as BreakdownResult } from '../core/design-document'
-import { usePaystackPayment } from 'react-paystack'
 import SidebarNav from '../components/ui/dashboard-sidebar'
 import ChatView, { type ChatSeed } from '../components/chat/ChatView'
 import AmbientField from '../components/AmbientField'
@@ -1392,73 +1391,6 @@ function CouponRedeemCard({ onRedeemed }: { onRedeemed: (creditsAdded: number) =
         </p>
       )}
     </form>
-  )
-}
-
-type PaystackTopUpButtonProps = {
-  tier: CreditTier
-  user: ReturnType<typeof useAuth>['user']
-  balance: number
-  setBalance: (balance: number) => void
-  usdToNgn: number
-}
-
-function PaystackTopUpButton({ tier, user, balance, setBalance, usdToNgn }: PaystackTopUpButtonProps) {
-  const [paymentState, setPaymentState] = useState<'idle' | 'processing' | 'success' | 'error'>('idle')
-  const paystackKey = import.meta.env.VITE_PAYSTACK_PUBLIC_KEY || ''
-  const config = {
-    reference: `${Date.now()}-${tier.amountUSD}`,
-    email: user?.email || 'user@spyda.ai',
-    amount: tier.amountUSD * usdToNgn * 100,
-    publicKey: paystackKey,
-    currency: 'NGN'
-  }
-
-  const initializePayment = usePaystackPayment(config)
-
-  const handleSuccess = async () => {
-    setPaymentState('processing')
-    const newBalance = balance + tier.credits
-
-    if (user) {
-      const { error } = await supabase.from('profiles').update({ wallet_balance: newBalance }).eq('id', user.id)
-      if (error) {
-        console.error('Error updating wallet balance:', error)
-        setPaymentState('error')
-        return
-      }
-    }
-    setBalance(newBalance)
-    setPaymentState('success')
-  }
-
-  const handleClose = () => {
-    setPaymentState('idle')
-  }
-
-  return (
-    <button
-      type="button"
-      disabled={paymentState === 'processing'}
-      onClick={() => {
-        if (!paystackKey) {
-          window.open("https://vigencypromo.xyz", "_blank")
-          return
-        }
-        if (!user) {
-          void spydaAlert({ title: "Log in to add credits", message: "Sign in to your Spyda account, then try again." })
-          return
-        }
-        setPaymentState('processing')
-        initializePayment({ onSuccess: handleSuccess, onClose: handleClose })
-      }}
-      className="inline-flex h-11 min-w-48 items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
-    >
-      {paymentState === 'processing' && <Loader2 className="h-4 w-4 animate-spin" />}
-      {paymentState === 'success' && <CircleCheck className="h-4 w-4" />}
-      {paymentState === 'error' ? 'Balance update failed' : paymentState === 'success' ? 'Credits added' : !paystackKey ? 'Pay with Vigency' : `Add ${tier.credits.toLocaleString()} credits`}
-      {paymentState === 'idle' && <ArrowUpRight className="h-4 w-4" />}
-    </button>
   )
 }
 
