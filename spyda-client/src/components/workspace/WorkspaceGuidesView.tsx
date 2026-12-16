@@ -158,7 +158,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
         steps: [
           'Switch the chat to Motion and choose a size (post, story, wide).',
           'Attach the reference and describe the feel: calm, bold, playful, product reveal.',
-          'Claude Opus 5.5 writes the animation and it plays right in the chat. Each motion uses 50 credits.',
+          'Claude Opus 5.5 writes the animation and it plays right in the chat. Each motion uses 1,500 credits.',
           'Ask for changes in follow-up messages; if it ever shows an error, press Fix and it repairs itself.',
           'Download it as a video (or the HTML file) through the Spyda download card.',
         ],
@@ -485,7 +485,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
         difficulty: 'Core',
         icon: Trophy,
         steps: [
-          'Open Tasks to claim the 60-credit welcome reward and complete community tasks for more credits.',
+          'Open Tasks to claim the 1,000-credit welcome reward and complete community tasks for more credits.',
           'Every 1,000 credits you use (downloads included) earns SPYDA at your signup tier: 10,000 for users 1 – 1,000, 1,000 up to user 10,000, 100 up to 100,000, 10 up to 1,000,000, then 1.',
           'Your wallet shows your signup number, your rate and the community’s progress toward the 1 billion SPYDA launch.',
           'Before launch, accrued SPYDA is a non-transferable reward record, not cash.',

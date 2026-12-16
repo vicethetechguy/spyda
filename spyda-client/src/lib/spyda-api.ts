@@ -10,7 +10,7 @@ export const SPYDA_GROQ_GPT_IMAGE_ROUND_CREDITS = 20
 export const SPYDA_GPT_IMAGE_ONLY_ROUND_CREDITS = 30
 export const SPYDA_BYOK_ROUND_CREDITS = 5
 /** One Claude Opus 5.5 motion design. Priced in the database; shown before sending. */
-export const SPYDA_MOTION_CREDITS = 50
+export const SPYDA_MOTION_CREDITS = 1500
 /** SPYDA rates are quoted per 1,000 eligible credits used; the rate itself depends on signup order (see SPYDA_TIERS in rewards.ts). */
 export const CREDITS_PER_SPYDA = 1000
 
@@ -41,6 +41,32 @@ export async function loadSpydaApiKeys(userId?: string): Promise<SpydaApiKeys> {
     openai: String(data?.openai_key || '').trim(),
     groq: String(data?.groq_key || '').trim(),
   }
+}
+
+/**
+ * The signed-in person's own Claude API key, from Workspace Preferences. It is
+ * read once per page and sent only on the requests that use Claude; the server
+ * then runs Claude on it instead of Spyda's key (api/_claude.ts).
+ */
+let claudeKey: Promise<string> | null = null
+
+export function forgetClaudeKey() {
+  claudeKey = null
+}
+
+export async function claudeKeyHeaders(): Promise<Record<string, string>> {
+  if (!claudeKey) {
+    claudeKey = (async () => {
+      const { data: session } = await supabase.auth.getSession()
+      const userId = session.session?.user.id
+      if (!userId) return ''
+      // Where the column has not been added yet this read fails: no key.
+      const { data, error } = await supabase.from('profiles').select('anthropic_key').eq('id', userId).maybeSingle()
+      return error ? '' : String((data as { anthropic_key?: string } | null)?.anthropic_key || '').trim()
+    })().catch(() => '')
+  }
+  const key = await claudeKey
+  return key ? { 'x-spyda-anthropic-key': key } : {}
 }
 
 export function apiKeyRequestHeaders(keys: SpydaApiKeys): Record<string, string> {

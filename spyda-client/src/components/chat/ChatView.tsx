@@ -29,6 +29,7 @@ import { useAuth } from '../../lib/AuthContext'
 import { supabase } from '../../lib/supabase'
 import {
   SPYDA_MOTION_CREDITS,
+  claudeKeyHeaders,
   generationCreditCost,
   loadSpydaApiKeys,
   spydaRequestHeaders,
@@ -60,7 +61,7 @@ import {
 } from '../../lib/chat'
 import { readProject, saveProject } from '../../lib/project-store'
 import { MOTION_FORMATS, type MotionFormat } from '../../lib/motion-harness'
-import { isMotionMention, partialMotionMention, startPipelineFromChat } from '../../lib/motion-pipeline'
+import { MOTION_TOTAL_CREDITS, isMotionMention, partialMotionMention, startPipelineFromChat } from '../../lib/motion-pipeline'
 import BrandMentionMenu from '../brand/BrandMentionMenu'
 import ReferenceMentionMenu, { ReferenceKindMark } from '../assist/ReferenceMentionMenu'
 import { DOCUMENT_ACCEPT, fileKind, readDeviceFile, type Reference } from '../../lib/references'
@@ -144,6 +145,39 @@ function SpydaOrb({ busy = false }: { busy?: boolean }) {
         <BrandMark size={64} animated />
       </div>
     </div>
+  )
+}
+
+/* ── Welcome gift ── */
+
+/** The card stays until it is closed; closing it is remembered per account on this device. */
+const welcomeSeenKey = (userId: string) => `spyda.welcomeCredits.seen.${userId}`
+
+/**
+ * New accounts start with free credits (the sign-up trigger in
+ * `20261216000000_welcome_credits.sql`); this card tells them so.
+ */
+function WelcomeCreditsCard({ credits, onOpenWallet, onClose }: { credits: number; onOpenWallet: () => void; onClose: () => void }) {
+  return (
+    <section
+      aria-label="Welcome gift"
+      className="relative mx-auto mt-6 flex max-w-xl items-center gap-3.5 overflow-hidden rounded-2xl border border-primary/30 bg-[linear-gradient(135deg,rgba(74,222,128,0.16),rgba(74,222,128,0.04)_60%)] p-4 pr-10 text-left shadow-[0_12px_32px_rgba(0,0,0,0.35)]"
+    >
+      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/20 text-primary">
+        <Coins className="h-5 w-5" aria-hidden />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-primary">Welcome gift</p>
+        <p className="mt-0.5 font-heading text-[17px] font-semibold leading-snug text-foreground">{credits.toLocaleString()} free SPYDA credits are in your wallet</p>
+        <p className="mt-1 text-[12.5px] leading-5 text-muted-foreground">Use them to try everything: designs, motion videos, voices and more. No card needed.</p>
+        <button type="button" onClick={onOpenWallet} className="mt-2.5 inline-flex h-8 items-center gap-1.5 rounded-full bg-primary px-3.5 text-[12px] font-semibold text-primary-foreground transition-opacity hover:opacity-90">
+          See my wallet
+        </button>
+      </div>
+      <button type="button" onClick={onClose} aria-label="Close the welcome gift card" title="Close" className="absolute right-2.5 top-2.5 flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-white/10 hover:text-foreground">
+        <X className="h-3.5 w-3.5" aria-hidden />
+      </button>
+    </section>
   )
 }
 
@@ -301,7 +335,7 @@ function Composer({
           </button>
         ) : motionMention ? (
           <p className="mx-1 mb-1 flex items-center gap-2 rounded-2xl bg-primary/[0.07] px-3 py-2 text-[12px] text-primary">
-            <Clapperboard className="h-3.5 w-3.5 shrink-0" /> Send to open Motion studio: your message and pictures start the 10-stage pipeline (2,000 credits for the whole video, charged stage by stage).
+            <Clapperboard className="h-3.5 w-3.5 shrink-0" /> Send to open Motion studio: your message and pictures start the 10-stage pipeline ({MOTION_TOTAL_CREDITS.toLocaleString()} credits for the whole video, charged stage by stage).
           </p>
         ) : null}
         <ReferenceMentionMenu draft={draft} setDraft={setDraft} onPicked={() => textareaRef.current?.focus()} />
@@ -611,6 +645,8 @@ export default function ChatView({ modelProvider, headerSlot, seed, onOpenWallet
   const [dragging, setDragging] = useState(false)
   const [canvasBusy, setCanvasBusy] = useState(false)
   const [standing, setStanding] = useState<RewardStanding | null>(null)
+  /** Credits given at sign-up, while the welcome card has not been closed. */
+  const [welcomeCredits, setWelcomeCredits] = useState(0)
   const [name, setName] = useState('')
   const [keys, setKeys] = useState<SpydaApiKeys>({ openai: '', groq: '' })
   const [mode, setMode] = useState<ComposerMode>('flyer')
@@ -640,6 +676,24 @@ export default function ChatView({ modelProvider, headerSlot, seed, onOpenWallet
     if (!data) return
     setStanding(rewardStandingFrom(data))
     setName(firstName(data.display_name))
+  }, [user?.id])
+
+  // A separate read, so the main one keeps working where the welcome column
+  // has not been added to the database yet.
+  useEffect(() => {
+    // Development only: shows the card without a new account.
+    if (import.meta.env.DEV && localStorage.getItem('spyda.previewWelcomeCredits')) { setWelcomeCredits(1000); return }
+    if (!user?.id) return
+    let active = true
+    try { if (localStorage.getItem(welcomeSeenKey(user.id))) return } catch { /* storage off: show it */ }
+    void Promise.resolve(supabase.from('profiles').select('welcome_credits').eq('id', user.id).maybeSingle()).then(({ data, error }) => {
+      if (active && !error && data) setWelcomeCredits(Number((data as { welcome_credits?: number }).welcome_credits ?? 0))
+    })
+    return () => { active = false }
+  }, [user?.id])
+  const closeWelcome = useCallback(() => {
+    setWelcomeCredits(0)
+    try { if (user?.id) localStorage.setItem(welcomeSeenKey(user.id), '1') } catch { /* nothing to remember it in */ }
   }, [user?.id])
 
   useEffect(() => {
@@ -838,7 +892,8 @@ export default function ChatView({ modelProvider, headerSlot, seed, onOpenWallet
         fileInputRef.current?.click()
         return
       }
-      if (standing && standing.credits < SPYDA_MOTION_CREDITS) {
+      // On their own Claude key the motion runs even without enough credits.
+      if (standing && standing.credits < SPYDA_MOTION_CREDITS && !Object.keys(await claudeKeyHeaders()).length) {
         setNotice(`A motion design uses ${SPYDA_MOTION_CREDITS} credits and you have ${standing.credits}. Fund your wallet to continue.`)
         return
       }
@@ -1147,6 +1202,7 @@ export default function ChatView({ modelProvider, headerSlot, seed, onOpenWallet
             <p className="mx-auto mt-3 max-w-md text-sm leading-6 text-muted-foreground">
               Import a design you like and tell me what to change. I will make it yours, or animate it with Claude. Every credit you use builds your SPYDA rewards.
             </p>
+            {welcomeCredits > 0 ? <WelcomeCreditsCard credits={welcomeCredits} onOpenWallet={onOpenWallet} onClose={closeWelcome} /> : null}
             <div className="mt-8 text-left">{composer}</div>
             {notice ? <p className="mt-3 text-xs text-red-200 [overflow-wrap:anywhere]">{notice}</p> : null}
             <div className="mt-5 grid gap-3 text-left sm:grid-cols-3">

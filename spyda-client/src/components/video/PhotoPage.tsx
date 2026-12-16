@@ -250,16 +250,14 @@ export default function PhotoPage({ photos, onSave, onImport }: { photos: MediaI
     setBusy('Removing the background… (the first time downloads the model once)')
     setMessage(null)
     try {
-      const { segmentFlyer } = await import('../../lib/segmentation')
-      const original = new Image()
-      await new Promise<void>((resolve, reject) => { original.onload = () => resolve(); original.onerror = () => reject(new Error('unreadable')); original.src = photo.url })
-      const matte = await segmentFlyer(photo.url)
+      const { removePictureBackground } = await import('../../lib/background-removal')
+      const response = await fetch(photo.url)
+      const cutout = await removePictureBackground(await response.blob())
+      const bitmap = await createImageBitmap(cutout)
       const cut = document.createElement('canvas')
-      cut.width = original.naturalWidth; cut.height = original.naturalHeight
-      const context = cut.getContext('2d')!
-      context.drawImage(original, 0, 0)
-      context.globalCompositeOperation = 'destination-in'
-      context.drawImage(matte.canvas, 0, 0, cut.width, cut.height)
+      cut.width = bitmap.width; cut.height = bitmap.height
+      cut.getContext('2d')!.drawImage(bitmap, 0, 0)
+      bitmap.close()
       cutouts.set(photo.id, cut)
       setSource(cut)
       setEdit(current => ({ ...current }))

@@ -1,4 +1,4 @@
-import { spydaRequestHeaders } from './spyda-api'
+import { claudeKeyHeaders, spydaRequestHeaders } from './spyda-api'
 import { withBrandContext } from './brands'
 
 /** Calls api/motion.ts for the pipeline; the server charges and refunds credits itself. */
@@ -10,7 +10,7 @@ export const MOTION_RUN_EVENT = 'spyda:motion-run'
 export type MotionRunDetail = { pipelineId: string; stage: string; billing?: Billing }
 
 async function post<T>(body: Record<string, unknown>): Promise<T & { billing?: Billing }> {
-  const headers = await spydaRequestHeaders({ openai: '', groq: '' })
+  const headers = { ...await spydaRequestHeaders({ openai: '', groq: '' }), ...await claudeKeyHeaders() }
   const response = await fetch('/api/motion', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...headers },

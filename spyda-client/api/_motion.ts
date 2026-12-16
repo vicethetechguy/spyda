@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { HttpError } from './_billing.js';
 import { MOTION_CODE_CONTRACT, motionCreativeTemplate } from './_motion-template.js';
+import { recordClaudeUsage } from './_claude-usage.js';
 
 /**
  * Motion designs are written by Claude Opus 5.5 and nothing else: it reads the
@@ -103,6 +104,7 @@ export function readMotionReply(text: string): MotionResult {
 export async function generateMotion(input: MotionInput, client = new Anthropic()): Promise<MotionResult> {
   const stream = client.beta.messages.stream(buildMotionRequest(input));
   const message = await stream.finalMessage();
+  await recordClaudeUsage('motion', message, client);
   if (message.stop_reason === 'refusal') {
     throw new HttpError(422, 'Claude declined to animate this design. Your credits were refunded; try a different reference or brief.');
   }

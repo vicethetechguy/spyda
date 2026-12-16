@@ -24,24 +24,24 @@ export const STAGES = [
 export type StageId = typeof STAGES[number]['id']
 
 /**
- * One motion design costs 2,000 credits for the whole process, split across the
+ * One motion design costs 6,500 credits for the whole process, split across the
  * stages that use AI (the database keeps the same table: motion_stage_price in
- * supabase/migrations/20261213000000_motion_pipeline_stage_pricing.sql).
+ * supabase/migrations/20261223000000_claude_prices.sql).
  * A stage is paid on its first run in a project; the next two runs (reworks,
  * refines) are free, then a new paid round starts.
  */
 export const STAGE_PRICES = {
   discovery: 100,
   direction: 150,
-  research: 250,
+  research: 800,
   script: 100,
-  storyboard: 200,
-  spec: 200,
-  production: 700,
-  qc: 300,
+  storyboard: 800,
+  spec: 800,
+  production: 3000,
+  qc: 750,
 } as const
 export type ChargedStage = keyof typeof STAGE_PRICES
-export const MOTION_TOTAL_CREDITS = 2000
+export const MOTION_TOTAL_CREDITS = 6500
 export const FREE_REWORKS = 2
 
 /** What the next run of a stage costs in this project (0 = a free rework). */

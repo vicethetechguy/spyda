@@ -754,7 +754,7 @@ export default function Landing() {
                   ['Every format', '4:5 posts, 9:16 reels, 1:1 squares.'],
                   ['Ready to post', 'Download a video or an HTML file.'],
                   ['Revise by asking', '“Slower, and end on the logo.”'],
-                  ['Rewards included', '50 credits a video, earning SPYDA.'],
+                  ['Rewards included', '1,500 credits a video, earning SPYDA.'],
                 ].map(([title, copy]) => (
                   <div key={title} className="rounded-[20px] border border-white/[0.07] bg-surface p-5 transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/25">
                     <h3 className="font-heading text-base font-semibold">{title}</h3>

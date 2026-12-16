@@ -5,9 +5,10 @@ import { withBrandContext } from '../brands'
  * Claude Opus 5.5 for a cut plan, and apply the plan as a ripple cut.
  */
 import { supabase } from '../supabase'
+import { claudeKeyHeaders } from '../spyda-api'
 import { layout, newId, type Clip, type MediaItem, type VideoProject } from './timeline'
 
-export const CUT_AI_CREDITS = 30
+export const CUT_AI_CREDITS = 700
 /** Sound is heard at 16 kHz mono, which is what speech recognition uses. */
 export const HEAR_RATE = 16000
 /** Seconds per transcription request (16-bit WAV, about 1.9 MB). */
@@ -213,7 +214,7 @@ export async function call<T>(body: Record<string, unknown>): Promise<T> {
   if (!token) throw new Error('Sign in to use Spyda AI.')
   const response = await fetch('/api/video-ai', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...await claudeKeyHeaders() },
     body: JSON.stringify(typeof body.request === 'string' ? { ...body, request: withBrandContext(body.request, 5800) } : body),
   })
   const json = await response.json().catch(() => null)

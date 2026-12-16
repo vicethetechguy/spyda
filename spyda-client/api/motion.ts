@@ -1,6 +1,7 @@
-import { billingSummary, readPipelineId, requireUser, sendError, withGenerationCharge, withMotionStageCharge } from './_billing.js';
+import { billingSummary, readPipelineId, requireUser, sendError, withMotionStageCharge } from './_billing.js';
 import { MOTION_MODEL, generateMotion, readMotionInput } from './_motion.js';
-import { produceAnimation, readProductionInput, readStageInput, runStage } from './_motion-pipeline.js';
+import { STAGE_MODELS, produceAnimation, readProductionInput, readStageInput, runStage } from './_motion-pipeline.js';
+import { claudeAvailable, claudeClientFor, claudeKeyFrom, explainClaudeKeyError, withClaudeFee } from './_claude.js';
 
 declare const process: {
   env: Record<string, string | undefined>;
@@ -39,31 +40,33 @@ export default async function handler(req: any, res: any) {
 
   try {
     const user = await requireUser(req);
-    if (!process.env.ANTHROPIC_API_KEY && req.body?.action !== 'stage') {
+    // The person's own Claude key (Workspace Preferences) or Spyda's.
+    const claude = claudeClientFor(req);
+    if (!claudeAvailable(req) && req.body?.action !== 'stage') {
       return res.status(500).json({ ok: false, error: 'ANTHROPIC_API_KEY is not configured, so motion design is unavailable.' });
     }
     const action = String(req.body?.action || '');
     if (action === 'stage') {
       const input = readStageInput(req.body);
-      const { result, charge } = await withMotionStageCharge(user.id, readPipelineId(req.body), input.stage, () => runStage(input));
+      const { result, charge } = await withMotionStageCharge(user.id, readPipelineId(req.body), input.stage, () => runStage(input, claude), undefined, Boolean(claudeKeyFrom(req)) && STAGE_MODELS[input.stage] === 'claude');
       return res.status(200).json({ ok: true, result: result.result, model: result.model, billing: { ...billingSummary(charge), freeReworks: charge.freeReworks } });
     }
     if (action === 'produce') {
       const input = readProductionInput(req.body);
-      const { result, charge } = await withMotionStageCharge(user.id, readPipelineId(req.body), 'production', () => produceAnimation(input), motion => Boolean(motion.code));
+      const { result, charge } = await withMotionStageCharge(user.id, readPipelineId(req.body), 'production', () => produceAnimation(input, claude), motion => Boolean(motion.code), Boolean(claudeKeyFrom(req)));
       return res.status(200).json({ ok: true, ...result, model: MOTION_MODEL, billing: { ...billingSummary(charge), freeReworks: charge.freeReworks } });
     }
 
     const input = readMotionInput(req.body);
-    const { result, charge } = await withGenerationCharge(
+    const { result, charge } = await withClaudeFee(
+      req,
       user.id,
       'motion',
-      false,
-      () => generateMotion(input),
+      () => generateMotion(input, claude),
       motion => Boolean(motion.code),
     );
-    return res.status(200).json({ ok: true, ...result, model: MOTION_MODEL, billing: billingSummary(charge) });
+    return res.status(200).json({ ok: true, ...result, model: MOTION_MODEL, ...(charge ? { billing: billingSummary(charge) } : {}) });
   } catch (error: any) {
-    return sendError(res, error, 'Spyda could not make this motion design.');
+    return sendError(res, explainClaudeKeyError(req, error), 'Spyda could not make this motion design.');
   }
 }

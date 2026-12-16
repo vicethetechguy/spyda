@@ -53,7 +53,7 @@ const creditPrices = [
   ['Compressor on a download (only when it saves space)', '+50 credits'],
   ['AI generation: Groq + GPT-Image 2', '20 credits'],
   ['AI generation: GPT-Image 2 only', '30 credits'],
-  ['Motion design by Claude Opus 5.5', '50 credits'],
+  ['Motion design by Claude Opus 5.5', '1,500 credits'],
   ['AI generation with your own API key', '5 credits'],
   ['Listing a design on the marketplace', '5 credits'],
 ]

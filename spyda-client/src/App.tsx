@@ -2,6 +2,7 @@ import { SpydaDialogHost } from './components/SpydaDialog'
 import TooltipLayer from './components/ui/TooltipLayer'
 import { DownloadProvider } from './components/DownloadProvider'
 import { FeedbackHost } from './components/feedback/FeedbackHost'
+import InstallCard from './components/InstallCard'
 import { Suspense, lazy, useEffect, useState } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useParams } from 'react-router-dom'
 import { AuthProvider, useAuth } from './lib/AuthContext'
@@ -148,6 +149,7 @@ function App() {
         <TooltipLayer />
         <SpydaDialogHost />
         <FeedbackHost />
+        <InstallCard />
         <Suspense fallback={<SpydaSplash message="Loading" />}>
         <Routes>
           <Route path="/" element={<Landing />} />

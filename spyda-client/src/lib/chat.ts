@@ -1,4 +1,5 @@
 import { withBrandContext } from './brands'
+import { claudeKeyHeaders } from './spyda-api'
 import { referencesIn, type Reference } from './references'
 import { createStore, get, set } from 'idb-keyval'
 import type { MotionFormat } from './motion-harness'
@@ -285,7 +286,7 @@ export async function requestMotion(
 ) {
   const response = await fetch('/api/motion', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...headers },
+    headers: { 'Content-Type': 'application/json', ...headers, ...await claudeKeyHeaders() },
     body: JSON.stringify({ ...input, brief: withBrandContext(input.brief, 3900) }),
   })
   return readJson<{

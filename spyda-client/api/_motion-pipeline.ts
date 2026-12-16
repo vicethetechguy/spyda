@@ -4,6 +4,7 @@ import { HttpError } from './_billing.js';
 import { DEFAULT_OPENAI_TEXT_MODEL, samplingFor } from './_models.js';
 import { MOTION_CODE_CONTRACT, motionCreativeTemplate } from './_motion-template.js';
 import { MOTION_FALLBACK_BETA, MOTION_MODEL, readMotionReply, type MotionResult } from './_motion.js';
+import { recordClaudeUsage } from './_claude-usage.js';
 
 declare const process: {
   env: Record<string, string | undefined>;
@@ -270,6 +271,7 @@ export async function runStage(input: StageInput, client?: Anthropic) {
   if (model === 'claude') {
     if (!process.env.ANTHROPIC_API_KEY && !client) throw new HttpError(500, 'ANTHROPIC_API_KEY is not configured, so Claude stages are unavailable.');
     const message = await (client ?? new Anthropic()).beta.messages.stream(buildClaudeStageRequest(input) as any).finalMessage();
+    await recordClaudeUsage(`motion-${input.stage}`, message, client);
     if (message.stop_reason === 'refusal') throw new HttpError(422, 'Claude declined this stage. Your credits were refunded; adjust the inputs and try again.');
     raw = message.content.filter(block => block.type === 'text').map(block => (block as { text: string }).text).join('');
   } else if (model === 'gpt') {
@@ -381,6 +383,7 @@ export function buildProductionRequest(input: ProductionInput) {
 
 export async function produceAnimation(input: ProductionInput, client = new Anthropic()): Promise<MotionResult> {
   const message = await client.beta.messages.stream(buildProductionRequest(input) as any).finalMessage();
+  await recordClaudeUsage('motion-production', message, client);
   if (message.stop_reason === 'refusal') throw new HttpError(422, 'Claude declined to animate this. Your credits were refunded; adjust the plan and try again.');
   if (message.stop_reason === 'max_tokens') throw new HttpError(502, 'The animation was too long to finish. Your credits were refunded; simplify the storyboard.');
   return readMotionReply(message.content.filter(block => block.type === 'text').map(block => (block as { text: string }).text).join('\n'));

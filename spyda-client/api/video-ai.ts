@@ -1,5 +1,6 @@
-import { HttpError, billingSummary, requireUser, sendError, withGenerationCharge } from './_billing.js';
+import { HttpError, billingSummary, requireUser, sendError } from './_billing.js';
 import { VIDEO_AI_MODEL, planCuts, planEdit, readCutInput, readEditInput, readTranscribeInput, transcribe } from './_video-ai.js';
+import { claudeAvailable, claudeClientFor, explainClaudeKeyError, withClaudeFee } from './_claude.js';
 
 declare const process: {
   env: Record<string, string | undefined>;
@@ -38,25 +39,25 @@ export default async function handler(req: any, res: any) {
     }
 
     if (action === 'cut') {
-      if (!process.env.ANTHROPIC_API_KEY) {
+      if (!claudeAvailable(req)) {
         return res.status(500).json({ ok: false, error: 'ANTHROPIC_API_KEY is not configured, so Spyda AI cannot edit videos yet.' });
       }
       const input = readCutInput(req.body);
-      const { result, charge } = await withGenerationCharge(user.id, 'video-cut', false, () => planCuts(input));
-      return res.status(200).json({ ok: true, ...result, model: VIDEO_AI_MODEL, billing: billingSummary(charge) });
+      const { result, charge } = await withClaudeFee(req, user.id, 'video-cut', () => planCuts(input, claudeClientFor(req)));
+      return res.status(200).json({ ok: true, ...result, model: VIDEO_AI_MODEL, ...(charge ? { billing: billingSummary(charge) } : {}) });
     }
 
     if (action === 'edit') {
-      if (!process.env.ANTHROPIC_API_KEY) {
+      if (!claudeAvailable(req)) {
         return res.status(500).json({ ok: false, error: 'ANTHROPIC_API_KEY is not configured, so Spyda AI cannot edit videos yet.' });
       }
       const input = readEditInput(req.body);
-      const { result, charge } = await withGenerationCharge(user.id, 'video-cut', false, () => planEdit(input));
-      return res.status(200).json({ ok: true, ...result, model: VIDEO_AI_MODEL, billing: billingSummary(charge) });
+      const { result, charge } = await withClaudeFee(req, user.id, 'video-cut', () => planEdit(input, claudeClientFor(req)));
+      return res.status(200).json({ ok: true, ...result, model: VIDEO_AI_MODEL, ...(charge ? { billing: billingSummary(charge) } : {}) });
     }
 
     throw new HttpError(400, 'Unknown Spyda AI action.');
   } catch (error: any) {
-    return sendError(res, error, 'Spyda AI could not edit this video.');
+    return sendError(res, explainClaudeKeyError(req, error), 'Spyda AI could not edit this video.');
   }
 }

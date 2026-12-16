@@ -1,7 +1,7 @@
 import { supabase } from './supabase'
 
 /** The welcome reward before the admin has set one (and if the setting cannot be read). */
-export const WELCOME_REWARD_CREDITS = 60
+export const WELCOME_REWARD_CREDITS = 1000
 export const SPYDA_PINNED_POST_URL = 'https://x.com/i/status/2078473548688216257'
 
 export type WelcomeTaskId = 'follow_spyda' | 'repost_pinned' | 'follow_vice'

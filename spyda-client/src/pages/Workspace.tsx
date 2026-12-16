@@ -71,6 +71,7 @@ import { devPreviewEnabled } from '../lib/dev-preview'
 import {
   SPYDA_BYOK_ROUND_CREDITS,
   SPYDA_GROQ_GPT_IMAGE_ROUND_CREDITS,
+  forgetClaudeKey,
 } from '../lib/spyda-api'
 
 /* ═══════════════════════════════════════════════
@@ -1469,8 +1470,12 @@ function SettingsView({ profilePic, setProfilePic, onManageSubscription }: { pro
     display_name: 'Spyda User',
     brand_name: '',
     openai_key: '',
-    groq_key: ''
+    groq_key: '',
+    anthropic_key: ''
   })
+  /** Whether the profile has the Claude key column yet (it comes with a database update). */
+  const [claudeColumn, setClaudeColumn] = useState(false)
+  const [keyError, setKeyError] = useState('')
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -1488,8 +1493,10 @@ function SettingsView({ profilePic, setProfilePic, onManageSubscription }: { pro
             display_name: data.display_name || 'Spyda User',
             brand_name: data.brand_name || '',
             openai_key: data.openai_key || '',
-            groq_key: data.groq_key || ''
+            groq_key: data.groq_key || '',
+            anthropic_key: data.anthropic_key || ''
           })
+          setClaudeColumn('anthropic_key' in data)
           if (data.avatar_url) setProfilePic(data.avatar_url)
         }
       } catch (error) {
@@ -1503,15 +1510,27 @@ function SettingsView({ profilePic, setProfilePic, onManageSubscription }: { pro
 
   const handleSave = async () => {
     if (!user) return
+    const claudeKey = formData.anthropic_key.trim()
+    if (claudeKey && !/^sk-ant-[A-Za-z0-9_-]{20,}$/.test(claudeKey)) {
+      setKeyError('That does not look like a Claude API key. Keys from console.anthropic.com start with sk-ant-.')
+      return
+    }
+    if (claudeKey && !claudeColumn) {
+      setKeyError('Claude keys can be saved once the latest Spyda database update is applied. Your other changes were not saved yet; clear this field to save them now.')
+      return
+    }
+    setKeyError('')
     try {
       const { error } = await supabase.from('profiles').update({
         display_name: formData.display_name,
         brand_name: formData.brand_name,
         openai_key: formData.openai_key,
         groq_key: formData.groq_key,
+        ...(claudeColumn ? { anthropic_key: claudeKey || null } : {}),
         avatar_url: profilePic,
         updated_at: new Date().toISOString()
       }).eq('id', user.id)
+      forgetClaudeKey()
       if (!error) {
         setSaved(true)
         setTimeout(() => setSaved(false), 2000)
@@ -1661,6 +1680,24 @@ function SettingsView({ profilePic, setProfilePic, onManageSubscription }: { pro
                   className="w-full h-11 px-4 rounded-xl bg-background border border-white/[0.08] text-sm text-foreground font-mono focus:border-primary/50 focus:ring-1 focus:ring-primary/20 transition-all"
                 />
                 <p className="text-[11px] text-muted-foreground mt-2">Speeds up the design dissection process dramatically.</p>
+              </div>
+              <div>
+                <label htmlFor="claude-api-key" className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2 block">Claude API Key (Optional)</label>
+                <input
+                  id="claude-api-key"
+                  type="password"
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={formData.anthropic_key}
+                  onChange={(e) => { setKeyError(''); setFormData(prev => ({ ...prev, anthropic_key: e.target.value })) }}
+                  placeholder="sk-ant-..."
+                  aria-invalid={Boolean(keyError)}
+                  aria-describedby="claude-api-key-help"
+                  className={`w-full h-11 px-4 rounded-xl bg-background border text-sm text-foreground font-mono focus:border-primary/50 focus:ring-1 focus:ring-primary/20 transition-all ${keyError ? 'border-destructive/60' : 'border-white/[0.08]'}`}
+                />
+                {keyError
+                  ? <p role="alert" className="text-[11px] text-destructive mt-2">{keyError}</p>
+                  : <p id="claude-api-key-help" className="text-[11px] text-muted-foreground mt-2">Runs Spyda's Claude features (motion designs, the motion studio and the video AI) on your own Anthropic account, for a Spyda fee of 10 credits each time. With no credits left, your key still runs them. Get a key at console.anthropic.com.</p>}
               </div>
             </div>
           </div>

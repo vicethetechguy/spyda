@@ -2,6 +2,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import Groq, { toFile } from 'groq-sdk';
 import { z } from 'zod';
 import { HttpError } from './_billing.js';
+import { recordClaudeUsage } from './_claude-usage.js';
 
 declare const process: {
   env: Record<string, string | undefined>;
@@ -212,6 +213,7 @@ export function readCutReply(text: string, input: Pick<CutInput, 'range'>): CutP
 export async function planCuts(input: CutInput, client = new Anthropic()): Promise<CutPlan> {
   const stream = client.beta.messages.stream(buildCutRequest(input) as any);
   const message = await stream.finalMessage();
+  await recordClaudeUsage('video-cut', message, client);
   if (message.stop_reason === 'refusal') {
     throw new HttpError(422, 'Spyda AI declined this request. Your credits were refunded; try asking differently.');
   }
@@ -366,6 +368,7 @@ export function readEditReply(text: string, input: { duration: number; clips: re
 
 async function finalText(request: any, client: Anthropic) {
   const message = await client.beta.messages.stream(request).finalMessage();
+  await recordClaudeUsage('video-edit', message, client);
   if (message.stop_reason === 'refusal') throw new HttpError(422, 'Spyda AI declined this request. Your credits were refunded; try asking differently.');
   if (message.stop_reason === 'max_tokens') throw new HttpError(502, 'The plan was too long to finish. Your credits were refunded; try a shorter part of the edit.');
   return message.content.filter(block => block.type === 'text').map(block => (block as { text: string }).text).join('');

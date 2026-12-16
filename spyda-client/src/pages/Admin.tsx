@@ -65,7 +65,7 @@ import { AdminFeedback } from '../components/admin/AdminFeedback'
 import { devPreviewEnabled } from '../lib/dev-preview'
 
 const fmt = (n: number) => n.toLocaleString()
-type TabId = 'overview' | 'coupons' | 'users' | 'task-reviews' | 'tasks' | 'feedback'
+type TabId = 'overview' | 'coupons' | 'users' | 'task-reviews' | 'tasks' | 'claude-costs' | 'feedback'
 
 function notificationTarget(eventType: string): TabId {
   if (eventType === 'task_submitted') return 'task-reviews'
@@ -741,6 +741,132 @@ function useWelcomeTasks() {
   return [welcomeTasks, setWelcomeTasks] as const
 }
 
+type ClaudeCostRow = {
+  feature: string
+  own_key: boolean
+  calls: number
+  avg_cost_usd: number
+  min_cost_usd: number
+  max_cost_usd: number
+  total_cost_usd: number
+  avg_input_tokens: number
+  avg_output_tokens: number
+  last_at: string
+}
+
+/** What Spyda charges for each Claude feature, in credits (1,000 credits = $1). */
+const CLAUDE_FEATURE_PRICE: Record<string, { label: string; credits: number | null }> = {
+  motion: { label: 'Quick motion (Spyda AI)', credits: 1500 },
+  'motion-research': { label: 'Motion studio: research', credits: 800 },
+  'motion-storyboard': { label: 'Motion studio: storyboard', credits: 800 },
+  'motion-spec': { label: 'Motion studio: motion specification', credits: 800 },
+  'motion-qc': { label: 'Motion studio: quality check', credits: 750 },
+  'motion-production': { label: 'Motion studio: production', credits: 3000 },
+  'video-cut': { label: 'Video AI: cut', credits: 700 },
+  'video-edit': { label: 'Video AI: edit', credits: 700 },
+}
+
+const usd = (n: number) => `$${Number(n).toFixed(Number(n) < 1 ? 3 : 2)}`
+
+/**
+ * What each Claude feature really cost at Anthropic over the chosen period
+ * (claude_usage, recorded by api/_claude-usage.ts), next to what Spyda charges.
+ */
+function ClaudeCostsTab() {
+  const [days, setDays] = useState(30)
+  const [rows, setRows] = useState<ClaudeCostRow[] | null>(null)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let active = true
+    setRows(null); setError('')
+    void supabase.rpc('admin_claude_usage_summary', { p_days: days }).then(({ data, error: rpcError }) => {
+      if (!active) return
+      if (rpcError) {
+        setError(rpcError.code === 'PGRST202'
+          ? 'Claude cost tracking needs the latest Spyda Supabase migration (20261222000000_claude_usage.sql).'
+          : rpcError.message)
+        setRows([])
+        return
+      }
+      setRows(((data ?? []) as ClaudeCostRow[]).map(row => ({ ...row, calls: Number(row.calls) })))
+    })
+    return () => { active = false }
+  }, [days])
+
+  const spydaRows = rows?.filter(row => !row.own_key) ?? []
+  const total = spydaRows.reduce((sum, row) => sum + Number(row.total_cost_usd), 0)
+  const calls = spydaRows.reduce((sum, row) => sum + row.calls, 0)
+
+  return (
+    <section aria-labelledby="claude-costs-heading">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 id="claude-costs-heading" className="font-heading text-xl font-semibold">Claude costs</h2>
+          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">What each Claude call really cost at Anthropic, from the token counts Claude returns, next to what Spyda charges. Calls on a user's own Claude key cost Spyda nothing and are listed separately.</p>
+        </div>
+        <label className="flex items-center gap-2 text-xs text-muted-foreground">Period
+          <select value={days} onChange={event => setDays(Number(event.target.value))} className="h-9 rounded-lg border border-white/[0.1] bg-surface px-2 text-sm text-foreground">
+            <option value={1}>Last 24 hours</option>
+            <option value={7}>Last 7 days</option>
+            <option value={30}>Last 30 days</option>
+            <option value={365}>Last year</option>
+          </select>
+        </label>
+      </div>
+
+      {error ? <p role="alert" className="mt-5 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p> : null}
+
+      {rows === null ? (
+        <p className="mt-6 flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Loading costs</p>
+      ) : !error && rows.length === 0 ? (
+        <p className="mt-6 rounded-xl border border-white/[0.08] bg-surface p-5 text-sm text-muted-foreground">No Claude calls in this period yet. Generate a motion design and its cost appears here.</p>
+      ) : rows.length > 0 ? (
+        <>
+          <div className="mt-5 grid gap-3 sm:grid-cols-2">
+            <div className="rounded-xl border border-white/[0.09] bg-surface p-4"><p className="text-[11px] uppercase tracking-wide text-muted-foreground">Spent at Anthropic</p><p className="mt-1 font-heading text-2xl font-semibold">{usd(total)}</p></div>
+            <div className="rounded-xl border border-white/[0.09] bg-surface p-4"><p className="text-[11px] uppercase tracking-wide text-muted-foreground">Claude calls on Spyda's key</p><p className="mt-1 font-heading text-2xl font-semibold">{fmt(calls)}</p></div>
+          </div>
+          <div className="mt-4 overflow-x-auto rounded-xl border border-white/[0.09]">
+            <table className="w-full min-w-[760px] text-left text-sm">
+              <thead className="bg-white/[0.03] text-[11px] uppercase tracking-wide text-muted-foreground">
+                <tr>
+                  <th className="px-4 py-3 font-semibold">Feature</th>
+                  <th className="px-4 py-3 text-right font-semibold">Calls</th>
+                  <th className="px-4 py-3 text-right font-semibold">Average cost</th>
+                  <th className="px-4 py-3 text-right font-semibold">Cheapest – dearest</th>
+                  <th className="px-4 py-3 text-right font-semibold">Total</th>
+                  <th className="px-4 py-3 text-right font-semibold">Avg tokens in / out</th>
+                  <th className="px-4 py-3 text-right font-semibold">Spyda charges</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map(row => {
+                  const price = CLAUDE_FEATURE_PRICE[row.feature]
+                  const charged = price?.credits != null ? price.credits / 1000 : null
+                  const loss = !row.own_key && charged != null && Number(row.avg_cost_usd) > charged
+                  return (
+                    <tr key={`${row.feature}-${row.own_key}`} className="border-t border-white/[0.06]">
+                      <td className="px-4 py-3"><span className="font-medium">{price?.label ?? row.feature}</span>{row.own_key ? <span className="ml-2 rounded-full border border-white/[0.1] px-2 py-0.5 text-[10px] text-muted-foreground">user's own key</span> : null}</td>
+                      <td className="px-4 py-3 text-right tabular-nums">{fmt(row.calls)}</td>
+                      <td className="px-4 py-3 text-right font-semibold tabular-nums">{usd(row.avg_cost_usd)}</td>
+                      <td className="px-4 py-3 text-right tabular-nums text-muted-foreground">{usd(row.min_cost_usd)} – {usd(row.max_cost_usd)}</td>
+                      <td className="px-4 py-3 text-right tabular-nums">{usd(row.total_cost_usd)}</td>
+                      <td className="px-4 py-3 text-right tabular-nums text-muted-foreground">{fmt(Math.round(Number(row.avg_input_tokens)))} / {fmt(Math.round(Number(row.avg_output_tokens)))}</td>
+                      <td className={`px-4 py-3 text-right tabular-nums ${loss ? 'text-destructive' : 'text-muted-foreground'}`}>{row.own_key ? '10 credits fee' : price?.credits != null ? `${fmt(price.credits)} credits (${usd(charged!)})` : '–'}{loss ? <span className="block text-[10px]">less than it costs</span> : null}</td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-3 text-xs text-muted-foreground">Priced at Claude Opus 5.5 rates: $4 per million tokens read, $20 per million written (reasoning counts as written), $5 per million cached, $0.20 per million read from cache. Motion studio stages are charged on the first run only; the two free reruns still cost Claude calls.</p>
+        </>
+      ) : null}
+    </section>
+  )
+}
+
 function TasksTab() {
   const [welcomeTasks, setWelcomeTasks] = useWelcomeTasks()
 
@@ -935,7 +1061,7 @@ function TaskReviewsTab() {
                       </div>
                     </div>
                   ) : claim.status === 'approved' && !claim.payout_id ? (
-                    <p className="mt-4 rounded-lg border border-amber-500/25 bg-amber-500/[0.06] px-4 py-3 text-xs leading-5 text-amber-200"><span className="font-semibold">Payout receipt not found.</span> Check this Spyda Wallet ID in Users and its wallet activity before sending a one-time 60-credit compensation.</p>
+                    <p className="mt-4 rounded-lg border border-amber-500/25 bg-amber-500/[0.06] px-4 py-3 text-xs leading-5 text-amber-200"><span className="font-semibold">Payout receipt not found.</span> Check this Spyda Wallet ID in Users and its wallet activity before sending a one-time {fmt(claim.credits_awarded || rewardCredits)}-credit compensation.</p>
                   ) : claim.admin_note ? (
                     <p className="mt-4 rounded-lg border border-white/[0.07] bg-black/15 px-4 py-3 text-xs leading-5 text-muted-foreground"><span className="font-semibold text-foreground">Admin note:</span> {claim.admin_note}</p>
                   ) : null}
@@ -974,6 +1100,7 @@ export default function Admin() {
     { id: 'users', label: 'Users', icon: UsersIcon },
     { id: 'task-reviews', label: 'Task Reviews', icon: Gift },
     { id: 'tasks', label: 'Tasks', icon: Gift },
+    { id: 'claude-costs', label: 'Claude costs', icon: Coins },
     { id: 'feedback', label: 'Feedback', icon: MessageSquareText },
   ]
 
@@ -1021,6 +1148,7 @@ export default function Admin() {
         {tab === 'users' && <UsersTab />}
         {tab === 'task-reviews' && <TaskReviewsTab />}
         {tab === 'tasks' && <TasksTab />}
+        {tab === 'claude-costs' && <ClaudeCostsTab />}
         {tab === 'feedback' && <AdminFeedback preview={preview} />}
       </div>
     </div>

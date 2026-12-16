@@ -182,8 +182,10 @@ export async function withMotionStageCharge<T>(
   stage: MotionChargedStage,
   run: () => Promise<T>,
   succeeded: (result: T) => boolean = () => true,
+  /** Claude runs this stage on the person's own key: Spyda's 10-credit fee instead of the stage price. */
+  ownKey = false,
 ): Promise<{ result: T; charge: GenerationCharge & { freeReworks: number } }> {
-  const { data, error } = await billingDb().rpc('reserve_motion_stage', { p_user_id: userId, p_pipeline_id: pipelineId, p_stage: stage });
+  const { data, error } = await billingDb().rpc('reserve_motion_stage', { p_user_id: userId, p_pipeline_id: pipelineId, p_stage: stage, ...(ownKey ? { p_own_key: true } : {}) });
   if (error) {
     const message = String(error.message || '');
     if (error.code === 'P0001' || /not enough/i.test(message)) {

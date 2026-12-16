@@ -418,6 +418,8 @@ export default function Editor() {
   const fitView = useCallback(() => { setZoom(1); setFitKey(key => key + 1) }, [])
   /** Phones: the panels live in a side bar over the right of the screen; the canvas fits into the rest. */
   const [phonePanel, setPhonePanel] = useState(false)
+  /** Phones, Spyda AI open: the chat fills the lower part of the screen and the design sits above it. */
+  const aiPhone = phonePanel && page === 'ai'
   const phonePanelMoved = useRef(false)
   useEffect(() => {
     if (!phonePanelMoved.current) { phonePanelMoved.current = true; return }
@@ -425,7 +427,7 @@ export default function Editor() {
     // The canvas takes its new width at once; two frames later it has measured it.
     let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(fitView) })
     return () => cancelAnimationFrame(frame)
-  }, [phonePanel, fitView])
+  }, [phonePanel, aiPhone, fitView])
   const openPhonePanel = useCallback(() => { if (!window.matchMedia?.('(min-width: 1024px)').matches) setPhonePanel(true) }, [])
 
   const zoomBy = useCallback((factor: number) => setZoom(current => Math.min(8, Math.max(0.25, current * factor))), [])
@@ -999,8 +1001,8 @@ export default function Editor() {
     setNotice({ tone: 'info', text: 'Removing the background. The first time, the cut-out model downloads once.' })
     try {
       const source = await pictureBlob(object)
-      const { removeBackground } = await import('@imgly/background-removal')
-      const cutout = await removeBackground(source, { model: 'isnet_quint8' })
+      const { removePictureBackground } = await import('../lib/background-removal')
+      const cutout = await removePictureBackground(source)
       const id = await putAsset((await pictureAt4K(cutout)).blob)
       applyStep([{ objectId: object.id, property: 'assetRef', value: `asset:${id}` }], 'Remove background')
       setNotice({ tone: 'info', text: 'Background removed. Undo brings it back.' })
@@ -2521,7 +2523,7 @@ export default function Editor() {
         </nav>
 
         {/* Document */}
-        <section className={`mac-window relative flex min-h-0 min-w-0 flex-1 flex-col lg:mr-0 ${phonePanel ? 'mr-[min(62vw,300px)]' : ''}`}>
+        <section className={`mac-window relative flex min-h-0 min-w-0 flex-1 flex-col lg:mr-0 lg:h-auto lg:flex-1 ${aiPhone ? 'h-[42%] flex-none' : phonePanel ? 'mr-[min(62vw,300px)]' : ''}`}>
           <div className="mac-tabs flex h-7 shrink-0 items-end gap-1 border-b border-white/[0.06] bg-[#0d0e10] px-2">
             {designTabs.map(page => {
               const active = page.id === projectId
@@ -2680,9 +2682,9 @@ export default function Editor() {
         </section>
 
         {/* Dock: the studio page, layers, navigator and history */}
-        <aside aria-label="Panels" className={`mac-sidebar absolute inset-y-0 right-0 z-30 flex w-[min(62vw,300px)] flex-col overflow-y-auto border-l border-white/[0.06] bg-[#111214] shadow-[-18px_0_40px_rgba(0,0,0,0.45)] transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] lg:static lg:z-auto lg:h-full lg:w-[288px] lg:translate-x-0 lg:overflow-visible lg:shadow-none ${phonePanel ? 'translate-x-0' : 'pointer-events-none translate-x-full lg:pointer-events-auto'}`}>
-          {/* Quick tools: templates, resizing and the brand kit, one tap each. */}
-          <div className="grid shrink-0 grid-cols-3 gap-1.5 border-b border-white/[0.06] p-2">
+        <aside aria-label="Panels" className={`mac-sidebar absolute z-30 flex flex-col overflow-y-auto border-white/[0.06] lg:border-l lg:border-t-0 ${aiPhone ? 'inset-x-0 bottom-0 top-[42%] w-full border-t' : 'inset-y-0 right-0 w-[min(62vw,300px)] border-l'} bg-[#111214] shadow-[-18px_0_40px_rgba(0,0,0,0.45)] transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] lg:static lg:z-auto lg:h-full lg:w-[288px] lg:translate-x-0 lg:overflow-visible lg:shadow-none ${phonePanel ? 'translate-x-0' : 'pointer-events-none translate-x-full lg:pointer-events-auto'}`}>
+          {/* Quick tools: templates, resizing and the brand kit, one tap each. (Hidden while chatting on a phone, so the chat has the room.) */}
+          <div className={`shrink-0 grid-cols-3 gap-1.5 border-b border-white/[0.06] p-2 lg:grid ${aiPhone ? 'hidden' : 'grid'}`}>
             {([
               { label: 'Templates', title: 'Templates and My Layouts', icon: LayoutTemplate, onClick: () => setLayoutsOpen(true), disabled: !design || !!magic, active: layoutsOpen },
               { label: 'Resize', title: 'Smart Resize: this design in a new size', icon: Maximize2, onClick: () => setSmartResize(true), disabled: !design?.canvas.width || !design.canvas.height || !!magic, active: smartResize },
