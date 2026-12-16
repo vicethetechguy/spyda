@@ -918,7 +918,7 @@ async function produceVersion(p: Pipeline, fixes?: string, onProgress?: (event: 
 
 /* ── 8 production ────────────────────────────────────────────────── */
 
-type LiveBuild = { started: number; thinking: string; code: string; note?: string }
+type LiveBuild = { started: number; thinking: string; code: string; note?: string; connected?: boolean }
 
 /**
  * Claude at work, the way Claude Code shows it: which step it is on, a running
@@ -932,7 +932,7 @@ function LiveBuildView({ live }: { live: LiveBuild }) {
   const seconds = Math.max(0, Math.floor((now - live.started) / 1000))
   const clock = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
   const lines = live.code.trim() ? live.code.trimEnd().split('\n').length : 0
-  const phase = live.code ? 2 : live.thinking ? 1 : 0
+  const phase = live.code ? 2 : live.thinking || live.connected ? 1 : 0
   const steps = ['Reading the approved plan', 'Planning the scenes', lines ? `Writing the animation · ${lines} lines` : 'Writing the animation']
   const plan = live.thinking.trim().split('\n').filter(Boolean).slice(-4).join('\n')
   const tail = live.code.split('\n').slice(-22).join('\n')
@@ -955,6 +955,8 @@ function LiveBuildView({ live }: { live: LiveBuild }) {
       {live.code ? (
         <pre ref={codeRef} className="max-h-[300px] overflow-hidden border-t border-white/[0.06] px-4 py-3 font-mono text-[11px] leading-[1.55] text-primary/80 [mask-image:linear-gradient(to_bottom,transparent,black_28%)]">{tail}</pre>
       ) : null}
+      {phase === 1 && !plan && seconds > 40 ? <p className="border-t border-white/[0.06] px-4 py-2 text-[11.5px] text-muted-foreground">Claude is still planning the scenes. Longer storyboards take a little while before the first line appears.</p> : null}
+      {phase === 0 && seconds > 30 ? <p className="border-t border-white/[0.06] px-4 py-2 text-[11.5px] text-amber-100/80">Still waiting for the server to answer. Your connection may be slow; it keeps trying until Spyda&apos;s time limit.</p> : null}
       {seconds > 200 ? <p className="border-t border-white/[0.06] px-4 py-2 text-[11.5px] text-muted-foreground">Nearly there. If Claude runs past Spyda&apos;s time limit it stops and your credits are refunded.</p> : null}
     </div>
   )
@@ -972,6 +974,7 @@ function ProductionStage({ p, update, run, busy, onGo }: StageProps & { onGo: (s
       const result = await produceVersion(p, undefined, event => setLive(current => {
         if (!current) return current
         if (event.type === 'retry') return { ...current, note: event.reason }
+        if (event.type === 'status') return { ...current, connected: true }
         return { ...current, [event.type]: (current[event.type] + event.text).slice(-60_000) }
       }))
       update(current => ({ ...current, production: { ...current.production, title: result.title, code: result.code, version: current.production.version + 1, error: undefined }, qc: {} }))

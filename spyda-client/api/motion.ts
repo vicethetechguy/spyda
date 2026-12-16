@@ -34,11 +34,14 @@ export const config = {
  *   -> { ok, title, code, model, billing }
  *   Stage 8. Refused (409) until the concept, storyboard and motion spec are
  *   approved, here and in the database.
- *   With stream: true the reply is NDJSON, one event a line, so the app can
- *   show Claude working: { type: 'thinking' | 'code', text } as it goes,
- *   { type: 'ping' } every few seconds, then { type: 'done', ...the reply }
- *   or { type: 'error', error }. Errors before Claude starts (sign-in,
- *   credits, approvals) are ordinary JSON replies as above.
+ *   With stream: true the reply is a text/event-stream (one JSON event per
+ *   'data:' line; proxies pass it straight through, unlike other types they
+ *   may compress and hold back), so the app can show Claude working:
+ *   { type: 'status', text } as soon as Claude has the plan,
+ *   { type: 'thinking' | 'code', text } as it goes, a heartbeat comment every
+ *   few seconds, then { type: 'done', ...the reply } or { type: 'error', error }.
+ *   Errors before Claude starts (sign-in, credits, approvals) are ordinary
+ *   JSON replies as above.
  */
 
 /**
@@ -51,7 +54,7 @@ function liveReply(res: any) {
   const pending: Record<'thinking' | 'code', string> = { thinking: '', code: '' };
   let flushTimer: ReturnType<typeof setTimeout> | null = null;
   let ping: ReturnType<typeof setInterval> | null = null;
-  const write = (event: Record<string, unknown>) => { if (!ended) res.write(`${JSON.stringify(event)}\n`); };
+  const write = (event: Record<string, unknown>) => { if (!ended) res.write(`data: ${JSON.stringify(event)}\n\n`); };
   const flush = () => {
     flushTimer = null;
     for (const type of ['thinking', 'code'] as const) {
@@ -62,11 +65,14 @@ function liveReply(res: any) {
     if (started) return;
     started = true;
     res.statusCode = 200;
-    res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
     res.setHeader('X-Accel-Buffering', 'no');
     res.flushHeaders?.();
-    ping = setInterval(() => write({ type: 'ping' }), 8000);
+    // A first comment opens the stream at once; the heartbeat keeps it moving.
+    if (!ended) res.write(': open\n\n');
+    ping = setInterval(() => { if (!ended) res.write(': ping\n\n'); }, 5000);
   };
   return {
     get started() { return started; },
@@ -110,7 +116,11 @@ export default async function handler(req: any, res: any) {
       const input = readProductionInput(req.body);
       const live = req.body?.stream === true ? liveReply(res) : null;
       try {
-        const { result, charge } = await withMotionStageCharge(user.id, readPipelineId(req.body), 'production', () => produceAnimation(input, claude, live ? event => live.send(event) : undefined), motion => Boolean(motion.code), Boolean(claudeKeyFrom(req)));
+        const { result, charge } = await withMotionStageCharge(user.id, readPipelineId(req.body), 'production', () => {
+          // Credits are reserved: open the stream now, before Claude's first word.
+          live?.send({ type: 'status', text: 'Claude has your approved plan.' });
+          return produceAnimation(input, claude, live ? event => live.send(event) : undefined);
+        }, motion => Boolean(motion.code), Boolean(claudeKeyFrom(req)));
         const reply = { ok: true, ...result, model: MOTION_MODEL, billing: { ...billingSummary(charge), freeReworks: charge.freeReworks } };
         if (live?.started) return live.finish({ type: 'done', ...reply });
         return res.status(200).json(reply);

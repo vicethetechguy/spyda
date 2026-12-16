@@ -44,7 +44,7 @@ const body = {
   duration: 10,
 }
 const request = (extra = {}) => ({ method: 'POST', headers: { authorization: 'Bearer good-jwt' }, body: { ...body, ...extra } })
-const events = (res: any) => res.chunks.join('').trim().split('\n').map((line: string) => JSON.parse(line))
+const events = (res: any) => res.chunks.join('').split('\n').filter((line: string) => line.startsWith('data: ')).map((line: string) => JSON.parse(line.slice(6)))
 
 describe('animation production, streamed live', () => {
   it('sends Claude\'s plan and code as it works, then the finished animation', async () => {
@@ -58,8 +58,10 @@ describe('animation production, streamed live', () => {
     })
     const res = fakeRes()
     await handler(request(), res)
-    expect(res.headers['content-type']).toMatch(/ndjson/)
+    expect(res.headers['content-type']).toMatch(/event-stream/)
+    expect(res.chunks[0]).toBe(': open\n\n')
     const sent = events(res)
+    expect(sent[0]).toMatchObject({ type: 'status' })
     expect(sent).toContainEqual({ type: 'thinking', text: 'Three scenes, logo last.' })
     expect(sent).toContainEqual({ type: 'code', text: 'function draw() {}' })
     expect(sent.at(-1)).toMatchObject({ type: 'done', ok: true, title: 'Launch', code: 'function draw() {}', billing: { creditsCharged: 3000 } })

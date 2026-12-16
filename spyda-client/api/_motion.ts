@@ -109,7 +109,7 @@ export const MOTION_MAX_TOKENS = 32000;
 export const MOTION_TIME_LIMIT_MS = 270_000;
 
 /** What the person can watch while Claude works: its plan (summarized thinking), then the code. */
-export type ClaudeWorkEvent = { type: 'thinking'; text: string } | { type: 'code'; text: string } | { type: 'retry'; reason: string };
+export type ClaudeWorkEvent = { type: 'thinking'; text: string } | { type: 'code'; text: string } | { type: 'retry'; reason: string } | { type: 'status'; text: string };
 
 /** Fast mode is not on every account (or its rate limit is spent): those calls run at standard speed. */
 function fastModeUnavailable(error: any) {

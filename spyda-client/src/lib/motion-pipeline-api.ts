@@ -70,6 +70,7 @@ export type ProductionProgress =
   | { type: 'thinking'; text: string }
   | { type: 'code'; text: string }
   | { type: 'retry'; reason: string }
+  | { type: 'status'; text: string }
 
 /**
  * Builds the animation, streaming Claude's progress to onProgress as it works
@@ -84,7 +85,7 @@ export async function produce(request: ProduceRequest, onProgress?: (event: Prod
   } catch {
     throw new Error('Spyda could not reach the motion service. Check your connection and try again.')
   }
-  if (!/ndjson/.test(response.headers.get('content-type') || '')) {
+  if (!/event-stream|ndjson/.test(response.headers.get('content-type') || '')) {
     // Refused before Claude started (sign-in, credits, approvals), or an older server.
     const payload = await response.json().catch(() => ({ ok: false, error: `Spyda could not reach the motion service (${response.status}).` }))
     if (!response.ok || !payload?.ok) {
@@ -94,6 +95,7 @@ export async function produce(request: ProduceRequest, onProgress?: (event: Prod
     return settle(request.pipelineId, payload)
   }
 
+  // Server-sent events: 'data: {json}' lines; ': ...' lines are the heartbeat.
   const reader = response.body!.getReader()
   const decoder = new TextDecoder()
   let buffered = ''
@@ -104,12 +106,13 @@ export async function produce(request: ProduceRequest, onProgress?: (event: Prod
     while ((newline = buffered.indexOf('\n')) >= 0) {
       const line = buffered.slice(0, newline).trim()
       buffered = buffered.slice(newline + 1)
-      if (!line) continue
+      const json = line.startsWith('data:') ? line.slice(5).trim() : line.startsWith('{') ? line : ''
+      if (!json) continue
       let event: any
-      try { event = JSON.parse(line) } catch { continue }
+      try { event = JSON.parse(json) } catch { continue }
       if (event.type === 'done') return settle(request.pipelineId, event)
       if (event.type === 'error') throw new Error(event.error || 'Spyda could not finish the animation.')
-      if (event.type === 'thinking' || event.type === 'code' || event.type === 'retry') onProgress?.(event)
+      if (event.type === 'thinking' || event.type === 'code' || event.type === 'retry' || event.type === 'status') onProgress?.(event)
     }
     if (done) break
   }
