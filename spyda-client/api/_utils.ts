@@ -1102,6 +1102,7 @@ function getImageEditInputs(recipe: any) {
 }
 
 function buildImageEditForm({
+  outputCompression = 10,
   model,
   prompt,
   size,
@@ -1110,6 +1111,7 @@ function buildImageEditForm({
   maskDataUrl,
   imageFieldName,
 }: {
+  outputCompression?: number;
   model: string;
   prompt: string;
   size: string;
@@ -1124,7 +1126,7 @@ function buildImageEditForm({
   form.append("size", size);
   form.append("quality", quality);
   form.append("output_format", "webp");
-  form.append("output_compression", "10");
+  form.append("output_compression", String(outputCompression));
 
   for (const [index, image] of referenceImages.entries()) {
     const blob = dataUrlToBlob(image.dataUrl);
@@ -1147,6 +1149,7 @@ export function normalizeGeneratedImageOutput(value: string | null | undefined, 
 }
 
 export async function requestOpenAiImageEdit({
+  outputCompression,
   openaiKey,
   model,
   prompt,
@@ -1156,6 +1159,7 @@ export async function requestOpenAiImageEdit({
   maskDataUrl,
   imageFieldName,
 }: {
+  outputCompression?: number;
   openaiKey: string;
   model: string;
   prompt: string;
@@ -1168,7 +1172,7 @@ export async function requestOpenAiImageEdit({
   const response = await fetch("https://api.openai.com/v1/images/edits", {
     method: "POST",
     headers: { "Authorization": `Bearer ${openaiKey}` },
-    body: buildImageEditForm({ model, prompt, size, quality, referenceImages, maskDataUrl, imageFieldName }),
+    body: buildImageEditForm({ model, prompt, size, quality, referenceImages, maskDataUrl, imageFieldName, outputCompression }),
   });
 
   if (!response.ok) {

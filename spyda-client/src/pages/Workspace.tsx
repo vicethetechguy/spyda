@@ -10,6 +10,7 @@ import SidebarNav from '../components/ui/dashboard-sidebar'
 import ChatView, { type ChatSeed } from '../components/chat/ChatView'
 import AmbientField from '../components/AmbientField'
 import BrandStudio from '../components/brand/BrandStudio'
+import NftMaker from '../components/NftMaker'
 import {
   HistoryView,
   ProjectsView,
@@ -280,6 +281,7 @@ export default function Workspace() {
     'p-archived': 'Archived Projects',
     templates: 'Templates',
     'brand-assets': 'Brand assets',
+    'nft-maker': 'NFT Maker',
     whitepaper: 'Whitepaper',
     guides: 'Knowledge base',
     wallet: 'Wallet',
@@ -446,6 +448,7 @@ export default function Workspace() {
           {['projects', 'p-active', 'p-archived'].includes(activeId) && <ProjectsView initialFilter={activeId === 'p-archived' ? 'archived' : 'active'} onOpenProject={handleOpenProject} onNewDesign={() => setActiveId('canvas')} />}
           {activeId === 'templates' && <TemplatesView onUseTemplate={handleUseTemplate} />}
           {activeId === 'brand-assets' && <BrandStudio onUseInChat={text => seedChat({ text })} />}
+          {activeId === 'nft-maker' && <NftMaker key={user?.id} userId={user?.id} provider={aiModel.provider} />}
           {activeId === 'whitepaper' && <WhitepaperView />}
           {activeId === 'guides' && <GuidesView />}
           {activeId === 'wallet' && <WalletView key={walletRefreshKey} onFund={() => setActiveId('fund')} onSend={() => setActiveId('wallet-send')} />}

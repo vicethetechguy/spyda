@@ -42,7 +42,8 @@ export default async function handler(req: any, res: any) {
       return res.status(200).json({ ok: true, ...result });
     }
 
-    if (body.action === 'edit') {
+    if (body.action === 'edit' || body.action === 'nft') {
+      const collectible = body.action === 'nft';
       // Groq has no image model, so generating a version always needs OpenAI.
       if (!openaiKey) return res.status(500).json({ ok: false, error: 'Generating a new version needs OPENAI_API_KEY.' });
       const instruction = String(body.instruction || '').trim();
@@ -51,7 +52,11 @@ export default async function handler(req: any, res: any) {
       if (!image.startsWith('data:image/')) return res.status(400).json({ ok: false, error: 'Import the flyer to edit first.' });
 
       const model = imageModel || 'gpt-image-2';
-      const size = mapOutputSize('flyer', '', model, readDimensions(body.dimensions), true, false);
+      const size = collectible ? '1024x1024' : mapOutputSize('flyer', '', model, readDimensions(body.dimensions), true, false);
+      const references = [{ sectionId: collectible ? 'subject' : 'flyer', dataUrl: image }];
+      if (collectible && typeof body.styleReference === 'string' && body.styleReference.startsWith('data:image/jpeg;base64,')) {
+        references.push({ sectionId: 'collection', dataUrl: body.styleReference });
+      }
       const { result: output, charge } = await withGenerationCharge(
         user.id,
         readModelMode(req, body.modelMode),
@@ -60,15 +65,16 @@ export default async function handler(req: any, res: any) {
           const payload = await requestOpenAiImageEdit({
             openaiKey,
             model,
-            prompt: buildEditPrompt(instruction),
+            prompt: collectible ? instruction.slice(0, 3000) : buildEditPrompt(instruction),
+            outputCompression: collectible ? 95 : 10,
             size,
-            quality: mapQuality('high', model),
-            referenceImages: [{ sectionId: 'flyer', dataUrl: image }],
+            quality: mapQuality(collectible ? 'premium' : 'high', model),
+            referenceImages: references,
             imageFieldName: 'image[]',
           });
           return normalizeGeneratedImageOutput(payload.data?.[0]?.b64_json || payload.data?.[0]?.url);
         },
-        output => Boolean(output),
+        output => collectible ? Boolean(output?.startsWith('data:image/')) : Boolean(output),
       );
       return res.status(200).json({ ok: true, image: output, model, billing: billingSummary(charge) });
     }

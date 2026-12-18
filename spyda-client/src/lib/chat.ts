@@ -258,12 +258,17 @@ export async function requestEdit(
   instruction: string,
   image: string,
   headers: Record<string, string>,
+  action: 'edit' | 'nft' = 'edit',
+  styleReference?: string,
 ) {
   const dimensions = await imageDimensions(image)
   const response = await fetch('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...headers },
-    body: JSON.stringify({ action: 'edit', instruction: withBrandContext(instruction, 3000), image, dimensions }),
+    body: JSON.stringify({
+      action, image, dimensions, styleReference,
+      instruction: action === 'nft' ? instruction : withBrandContext(instruction, 3000),
+    }),
   })
   return readJson<{
     ok: true
