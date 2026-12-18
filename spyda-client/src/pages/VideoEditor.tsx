@@ -564,6 +564,8 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
   const zoom = zoomState.fit ? clamp((lane * 0.94) / Math.max(end, 8), MIN_ZOOM, MAX_ZOOM) : zoomState.value
   const zoomRef = useRef(zoom)
   zoomRef.current = zoom
+  /** Where the ruler ends, in seconds: the playhead can rest anywhere on it, past the last clip too. */
+  const rulerEnd = zoomState.fit ? lane / zoom : Math.max(lane / zoom, end + Math.max(2, end * 0.08))
 
   /* ── history (undo / redo) ───────────────────────────────────────── */
 
@@ -1033,10 +1035,10 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
   }
 
   const seek = useCallback((t: number) => {
-    const next = Math.max(0, Math.min(end, t))
+    const next = Math.max(0, Math.min(Math.max(end, rulerEnd), t))
     if (playing) clock.current = { startedAt: performance.now(), from: next }
     setTime(next)
-  }, [end, playing])
+  }, [end, playing, rulerEnd])
 
   /* ── editing ─────────────────────────────────────────────────────── */
 
@@ -1512,6 +1514,39 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
     const track = OVERLAY_TRACKS.find(candidate => !busy(candidate)) ?? OVERLAY_TRACKS[OVERLAY_TRACKS.length - 1]
     placeMedia(item, { track, at: time })
   }
+  /**
+   * Pictures and videos start where the playhead is, in order. Inside a clip, it is cut there and they go
+   * in between; past the end of the main track they go on V2 from the playhead, full frame.
+   */
+  const addAtPlayhead = (items: MediaItem[]) => {
+    const footage = items.filter(item => item.kind !== 'audio')
+    if (!footage.length) return
+    const at = timeRef.current
+    const main = projectRef.current.clips
+    if (!main.length && at < 0.05) { footage.forEach(item => placeMedia(item)); return }
+    const { placed: laid, total: length } = layout(main)
+    if (at > length + 0.05) {
+      let start = at
+      const added = footage.map(item => {
+        const clip: Clip = { ...makeClip(item), track: 2, start, fit: 'contain', transition: { type: 'cut', duration: 0 } }
+        start += clipLength(clip)
+        return clip
+      })
+      change(current => ({ ...current, overlays: [...(current.overlays ?? []), ...added] }))
+      setSelection({ kind: 'clip', id: added[0].id })
+      return
+    }
+    const inside = laid.find(item => at > item.start + 0.1 && at < item.end - 0.1)
+    // A clean cut in, so the first one starts exactly at the playhead (a transition would pull it earlier).
+    const added = footage.map((item, index) => (index === 0 && at > 0.05 ? { ...makeClip(item), transition: { type: 'cut' as const, duration: 0 } } : makeClip(item)))
+    change(current => {
+      const split = inside ? splitAt(current.clips, at) : null
+      const clips = split ?? current.clips
+      const index = inside ? inside.index + 1 : layout(clips).placed.filter(item => (item.start + item.end) / 2 < at).length
+      return { ...current, clips: [...clips.slice(0, index), ...added, ...clips.slice(index)] }
+    })
+    setSelection({ kind: 'clip', id: added[0].id })
+  }
 
   /* ── Color page ── */
   const setColor = (clip: Clip, patch: Partial<ClipColor>, key?: string) => updateClip(clip.id, current => ({ color: { ...withColor(current.color), ...patch } }), key ?? `color:${clip.id}:${Object.keys(patch).join(',')}`)
@@ -1941,13 +1976,11 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
     mediaRef.current = mediaRef.current.filter(entry => !ids.has(entry.id))
     setMedia(mediaRef.current)
   }
-  /** Several files into the edit: footage at the end in order, sound one after another from the playhead. */
+  /** Several files into the edit: footage in order from the playhead, sound one after another from the playhead. */
   const addManyMedia = (items: MediaItem[]) => {
     let at = time
-    for (const item of items) {
-      if (item.kind === 'audio') { placeMedia(item, { at }); at += item.duration }
-      else placeMedia(item)
-    }
+    for (const item of items) if (item.kind === 'audio') { placeMedia(item, { at }); at += item.duration }
+    addAtPlayhead(items)
     setNotice(`Added ${items.length} files to the edit.`)
   }
   const jumpTo = (next: Selection, at: number) => { setSelection(next); seek(at + 0.01) }
@@ -2029,7 +2062,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
           onFoldersChange={setFolders}
           importing={importing}
           onImport={() => fileRef.current?.click()}
-          onAdd={item => placeMedia(item, item.kind === 'audio' ? { at: time } : {})}
+          onAdd={item => (item.kind === 'audio' ? placeMedia(item, { at: time }) : addAtPlayhead([item]))}
           onLocate={item => { goToPage('edit'); locateMedia(item) }}
           onRemove={removeMedia}
           onAddMany={addManyMedia}
@@ -2271,8 +2304,8 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
                           draggable
                           onDragStart={event => { event.dataTransfer.setData(MEDIA_MIME, item.id); event.dataTransfer.effectAllowed = 'copy' }}
                           onDragEnd={() => setDropMarker(null)}
-                          onClick={() => placeMedia(item, item.kind === 'audio' ? { at: time } : {})}
-                          title={item.sfx ? `Drag onto the SFX track, or click to add ${item.name} at the playhead` : `Drag onto the timeline, or click to add ${item.name}`}
+                          onClick={() => (item.kind === 'audio' ? placeMedia(item, { at: time }) : addAtPlayhead([item]))}
+                          title={item.sfx ? `Drag onto the SFX track, or click to add ${item.name} at the playhead` : `Drag onto the timeline, or click to add ${item.name} at the playhead`}
                           className="block w-full cursor-grab text-left active:cursor-grabbing"
                         >
                           <span className="relative block aspect-video bg-[#16171a]">

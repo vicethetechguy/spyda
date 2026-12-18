@@ -446,7 +446,7 @@ function Inspector({ item, used, folders, onAdd, onLocate, onRemove, onUpdate }:
           {rows.map(([label, value]) => <div key={label} className="contents"><dt className="text-muted-foreground">{label}</dt><dd className="truncate">{value}</dd></div>)}
         </dl>
         <div className="grid grid-cols-2 gap-2">
-          <button type="button" onClick={() => onAdd(item)} className="col-span-2 inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-primary text-[12px] font-semibold text-primary-foreground"><Plus className="h-4 w-4" /> {item.kind === 'audio' ? 'Add at the playhead' : 'Add to the end of the edit'}</button>
+          <button type="button" onClick={() => onAdd(item)} className="col-span-2 inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-primary text-[12px] font-semibold text-primary-foreground"><Plus className="h-4 w-4" /> Add at the playhead</button>
           {used ? <button type="button" onClick={() => onLocate(item)} className="h-8 rounded-lg border border-white/[0.1] text-[11px] font-semibold hover:bg-white/[0.06]">Show in the edit</button> : null}
           {!item.sfx ? <button type="button" onClick={() => onUpdate(item.id, { favourite: !item.favourite })} aria-pressed={Boolean(item.favourite)} className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border text-[11px] font-semibold ${item.favourite ? 'border-amber-300/40 bg-amber-300/10 text-amber-200' : 'border-white/[0.1] hover:bg-white/[0.06]'}`}><Star className="h-3.5 w-3.5" /> {item.favourite ? 'Favourite' : 'Add to favourites'}</button> : null}
           {!item.sfx ? <DeleteMediaButton variant="wide" name={item.name} used={used} onDelete={() => onRemove(item)} className="col-span-2" /> : null}
