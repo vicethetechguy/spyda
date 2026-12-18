@@ -36,6 +36,8 @@ export type DownloadRequest = {
   unlocks?: Array<string | null | undefined>
   /** Pictures: the format to start on. Otherwise the user's last pick. The user can change it on the card. */
   format?: ImageFormat
+  /** Pictures: start with rounded corners on or off. Otherwise the user's last pick. */
+  rounded?: boolean
 }
 
 const savedFormat = (): ImageFormat | null => {
@@ -119,6 +121,10 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
     setPhase({ step: 'confirm' })
     const start = request.format ?? savedFormat() ?? 'png'
     setFormat(start === 'webp' && !canWriteWebp() ? 'png' : start)
+    if (request.rounded !== undefined) setRounded(request.rounded)
+    else {
+      try { setRounded(window.localStorage.getItem('spyda.downloadRounded') !== 'false') } catch { /* storage off */ }
+    }
     setPending({ request, resolve })
   }), [])
 

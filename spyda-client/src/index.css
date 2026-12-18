@@ -1174,3 +1174,39 @@
 @keyframes spyda-install-in { from { opacity: 0; transform: translate(-50%, 18px) scale(0.98); } to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
 .spyda-install-card { animation: spyda-install-in 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 @media (prefers-reduced-motion: reduce) { .spyda-install-card { animation: none; } }
+
+/* NFT Maker showcase frame. A border of light round the featured piece, by
+   rarity: Legendary gold and holographic, Epic violet, Rare blue, Common a
+   quiet line. While a piece is being made, the brand light races round it.
+   Same masked conic ring as the FAQ cards (--faq-bolt). The frame isolates
+   so the blurred glow sits between the panel and the picture (z-index 1). */
+.nft-frame::before,
+.nft-frame::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: 26px;
+  pointer-events: none;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.04));
+}
+.nft-frame::before {
+  padding: 2px;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+.nft-frame::after { z-index: -1; filter: blur(22px); opacity: 0; }
+.nft-frame--rare::before { background: conic-gradient(from var(--faq-bolt), #8bd3ff, rgba(139, 211, 255, 0.2), #8bd3ff); animation: faq-bolt 8s linear infinite; }
+.nft-frame--epic::before,
+.nft-frame--epic::after { background: conic-gradient(from var(--faq-bolt), #f0abfc, #8b5cf6, #8bd3ff, #f0abfc); animation: faq-bolt 6s linear infinite; }
+.nft-frame--epic::after { opacity: 0.35; }
+.nft-frame--legendary::before,
+.nft-frame--legendary::after { background: conic-gradient(from var(--faq-bolt), #fde68a, #f59e0b, #9dfab0, #8bd3ff, #f0abfc, #fde68a); animation: faq-bolt 4.5s linear infinite; }
+.nft-frame--legendary::after { opacity: 0.5; }
+.nft-frame--working::before,
+.nft-frame--working::after { background: conic-gradient(from var(--faq-bolt), transparent 0deg, transparent 190deg, rgba(157, 250, 176, 0.35) 250deg, #9dfab0 310deg, #ffffff 334deg, #8bd3ff 350deg, transparent 360deg); animation: faq-bolt 1.8s linear infinite; }
+.nft-frame--working::after { opacity: 0.6; }
+@keyframes nft-bob { 0%, 100% { transform: translateY(-5px); } 50% { transform: translateY(7px); } }
+@media (prefers-reduced-motion: reduce) {
+  .nft-frame::before, .nft-frame::after { animation: none !important; }
+}

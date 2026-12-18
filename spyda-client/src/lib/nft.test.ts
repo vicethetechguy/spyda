@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { strFromU8, unzipSync } from 'fflate'
 import sharp from 'sharp'
-import { artDirection, collectionZip, validBatch, type Collection } from './nft'
+import { artDirection, collectionZip, traitValue, traitsFor, validBatch, type Collection } from './nft'
 
 const draft: Collection = {
   id: 'draft', name: 'Nightfall', description: 'Guardians', reference: 'private-reference',
@@ -32,6 +32,31 @@ describe('NFT Maker', () => {
   it('varies the direction for every artwork at the maximum supply', () => {
     const directions = Array.from({ length: 50 }, (_, i) => artDirection(draft, i).instruction)
     expect(new Set(directions).size).toBe(50)
+  })
+
+  it('gives every piece its own pose and look while keeping the character', () => {
+    const looks = Array.from({ length: 50 }, (_, i) => traitsFor(i))
+    const key = (i: number) => traitValue(looks[i], 'Pose') + '|' + traitValue(looks[i], 'Expression')
+    expect(new Set(looks.map((_, i) => key(i))).size).toBe(50)
+    for (let i = 1; i < 50; i++) {
+      expect(traitValue(looks[i], 'Pose')).not.toBe(traitValue(looks[i - 1], 'Pose'))
+      expect(traitValue(looks[i], 'Outfit')).not.toBe(traitValue(looks[i - 1], 'Outfit'))
+    }
+    const brief = artDirection(draft, 3).instruction
+    expect(brief).toMatch(/Do NOT copy the reference pose/)
+    expect(brief).not.toMatch(/Preserve the defining subject identity, pose/)
+    expect(brief).toContain(traitValue(looks[3], 'Pose')!)
+    const rarities = new Set(looks.map(look => traitValue(look, 'Rarity')))
+    expect([...rarities].sort()).toEqual(['Common', 'Epic', 'Legendary', 'Rare'])
+  })
+
+  it('writes the traits into each token\'s metadata', async () => {
+    const image = await sharp({ create: { width: 8, height: 8, channels: 3, background: '#123456' } }).webp().toBuffer()
+    const one = { ...draft, supply: 1, editions: 1, art: [{ ...artDirection(draft, 0), image: 'data:image/webp;base64,' + image.toString('base64') }] }
+    const files = unzipSync(new Uint8Array(await (await collectionZip(one, () => {})).arrayBuffer()))
+    const metadata = JSON.parse(strFromU8(files['metadata/0001.json']))
+    const types = metadata.attributes.map((a: { trait_type: string }) => a.trait_type)
+    expect(types).toEqual(expect.arrayContaining(['Pose', 'Expression', 'Outfit', 'Headwear', 'Accessory', 'Shot', 'Rarity']))
   })
 
   it('blocks incomplete batches and invalid counts', async () => {
