@@ -22,6 +22,8 @@ type Sort = 'newest' | 'name' | 'length'
 
 export type MediaPageProps = {
   media: MediaItem[]
+  /** A file to show and select (Spyda AI found it); `at` changes each time. */
+  focus?: { id: string; at: number } | null
   usage: Map<string, number>
   folders: string[]
   onFoldersChange: (folders: string[]) => void
@@ -55,6 +57,11 @@ export default function MediaPage(props: MediaPageProps) {
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<Sort>('newest')
   const [picked, setPicked] = useState<Picked>(NOTHING)
+  useEffect(() => {
+    if (!props.focus) return
+    setBin('all'); setQuery('')
+    setPicked({ ids: [props.focus.id], anchor: props.focus.id })
+  }, [props.focus?.at]) // eslint-disable-line react-hooks/exhaustive-deps
   /** Touch screens have no Ctrl or Shift: in Select mode a tap adds or removes a file. */
   const [selectMode, setSelectMode] = useState(false)
   const [deleteArmed, setDeleteArmed] = useState(false)

@@ -1,5 +1,6 @@
 import { HttpError, billingSummary, requireUser, sendError } from './_billing.js';
 import { VIDEO_AI_MODEL, planCuts, planEdit, readCutInput, readEditInput, readTranscribeInput, transcribe } from './_video-ai.js';
+import { planAssist, readAssistInput, readAssistLimits } from './_video-assist.js';
 import { claudeAvailable, claudeClientFor, explainClaudeKeyError, withClaudeFee } from './_claude.js';
 
 declare const process: {
@@ -22,6 +23,11 @@ export const config = {
  * POST { action: 'edit', request, duration, words, clips, titles, frames }
  *   -> { ok, summary, captions, titles, transitions, model, billing }
  *   The Edit page's plan; same price as a cut plan ('video-cut').
+ *
+ * POST { action: 'assist', page, request, context, frames, history, limits }
+ *   -> { ok, page, plan, model, billing }
+ *   Spyda AI on the Color, Sound, Photo, Export, Media and Mixer pages: a plan
+ *   in that page's own settings (api/_video-assist.ts). 'video-assist' price.
  *
  * Signed-in callers only; this runs on Spyda's Anthropic and Groq accounts.
  */
@@ -54,6 +60,16 @@ export default async function handler(req: any, res: any) {
       const input = readEditInput(req.body);
       const { result, charge } = await withClaudeFee(req, user.id, 'video-cut', () => planEdit(input, claudeClientFor(req)));
       return res.status(200).json({ ok: true, ...result, model: VIDEO_AI_MODEL, ...(charge ? { billing: billingSummary(charge) } : {}) });
+    }
+
+    if (action === 'assist') {
+      if (!claudeAvailable(req)) {
+        return res.status(500).json({ ok: false, error: 'ANTHROPIC_API_KEY is not configured, so Spyda AI cannot edit videos yet.' });
+      }
+      const input = readAssistInput(req.body);
+      const limits = readAssistLimits(req.body);
+      const { result, charge } = await withClaudeFee(req, user.id, 'video-assist', () => planAssist(input, limits, claudeClientFor(req)));
+      return res.status(200).json({ ok: true, page: input.page, plan: result, model: VIDEO_AI_MODEL, ...(charge ? { billing: billingSummary(charge) } : {}) });
     }
 
     throw new HttpError(400, 'Unknown Spyda AI action.');

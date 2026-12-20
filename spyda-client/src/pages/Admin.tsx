@@ -765,6 +765,12 @@ const CLAUDE_FEATURE_PRICE: Record<string, { label: string; credits: number | nu
   'motion-production': { label: 'Motion studio: production', credits: 3000 },
   'video-cut': { label: 'Video AI: cut', credits: 700 },
   'video-edit': { label: 'Video AI: edit', credits: 700 },
+  'video-color': { label: 'Video AI: color', credits: 250 },
+  'video-sound': { label: 'Video AI: sound', credits: 250 },
+  'video-photo': { label: 'Video AI: photo', credits: 250 },
+  'video-export': { label: 'Video AI: export', credits: 250 },
+  'video-media': { label: 'Video AI: media', credits: 250 },
+  'video-mixer': { label: 'Video AI: mixer', credits: 250 },
 }
 
 const usd = (n: number) => `$${Number(n).toFixed(Number(n) < 1 ? 3 : 2)}`

@@ -7,6 +7,8 @@ import {
   type Adjust, type PhotoEdit, type PhotoShape, type PhotoText,
 } from '../../lib/photo-edit'
 import { Image as ImageIcon, Loader2, Plus, Redo2, Trash2, Undo2, Upload, Wand2 } from '../ui/icons'
+import SpydaAiChat, { SPYDA_AI_ASIDE, type AssistResult } from './SpydaAiPanel'
+import { ASSIST_CREDITS, applyPhotoPlan, photoChanges, photoContext, requestAssist } from '../../lib/video/assist'
 
 /**
  * The Photo page: edit the pictures in your media without leaving the
@@ -51,7 +53,7 @@ function Range({ label, value, min, max, step = 0.01, onChange, reset = 0, forma
   )
 }
 
-export default function PhotoPage({ photos, onSave, onImport }: { photos: MediaItem[]; onSave: (file: File, to: SaveTo) => Promise<void>; onImport: () => void }) {
+export default function PhotoPage({ photos, onSave, onImport, aiOpen = false, onAiClose }: { photos: MediaItem[]; onSave: (file: File, to: SaveTo) => Promise<void>; onImport: () => void; aiOpen?: boolean; onAiClose?: () => void }) {
   const [photoId, setPhotoId] = useState<string | null>(photos[0]?.id ?? null)
   const photo = photos.find(item => item.id === photoId) ?? photos[0] ?? null
   const [edit, setEditState] = useState<PhotoEdit>(() => (photo ? edits.get(photo.id) ?? structuredClone(NEW_EDIT) : structuredClone(NEW_EDIT)))
@@ -246,7 +248,7 @@ export default function PhotoPage({ photos, onSave, onImport }: { photos: MediaI
   const updateShape = (patch: Partial<PhotoShape>, record = false) => selectedShape && setEdit(current => ({ ...current, shapes: current.shapes.map(item => (item.id === selectedShape.id ? { ...item, ...patch } : item)) }), record)
 
   const removeBackground = async () => {
-    if (!photo || !source) return
+    if (!photo || !source) return false
     setBusy('Removing the background… (the first time downloads the model once)')
     setMessage(null)
     try {
@@ -262,8 +264,10 @@ export default function PhotoPage({ photos, onSave, onImport }: { photos: MediaI
       setSource(cut)
       setEdit(current => ({ ...current }))
       setMessage('Background removed. Pick a colour behind it, or keep it see-through.')
+      return true
     } catch (error) {
       setMessage(error instanceof Error ? `The background could not be removed: ${error.message}` : 'The background could not be removed.')
+      return false
     } finally {
       setBusy(null)
     }
@@ -304,6 +308,53 @@ export default function PhotoPage({ photos, onSave, onImport }: { photos: MediaI
       </div>
     )
   }
+
+  /** Spyda AI on the Photo page: looks at the photo, plans the look, text, crop and background. */
+  const runAssist = async (request: string, history: Array<{ role: 'user' | 'assistant'; text: string }>, step: (index: number) => void): Promise<AssistResult> => {
+    const canvas = display.current
+    if (!photo || !canvas) throw new Error('Pick a photo first.')
+    const small = document.createElement('canvas')
+    const scale = Math.min(1, 768 / Math.max(canvas.width, canvas.height))
+    small.width = Math.max(1, Math.round(canvas.width * scale)); small.height = Math.max(1, Math.round(canvas.height * scale))
+    small.getContext('2d')!.drawImage(canvas, 0, 0, small.width, small.height)
+    step(1)
+    const forPhoto = photo
+    const { plan, billing } = await requestAssist({ page: 'photo', request, history, frames: [{ label: 'The photo as it looks now:', image: small.toDataURL('image/jpeg', 0.75) }], context: photoContext(edit, { name: photo.name, width: photo.width, height: photo.height }, cutouts.has(photo.id)) })
+    if (billing) window.dispatchEvent(new CustomEvent('spyda:wallet', { detail: { balance: billing.walletBalance } }))
+    step(2)
+    return {
+      summary: plan.summary,
+      changes: photoChanges(plan, PHOTO_FILTERS),
+      applyLabel: 'Apply to the photo',
+      apply: async () => {
+        if (photo?.id !== forPhoto.id) throw new Error('That plan was for another photo. Go back to it to apply it.')
+        const before = edit, beforeAspect = aspect
+        setEdit(current => applyPhotoPlan(current, plan, () => newId('text')))
+        if (plan.aspect !== 'keep' && plan.aspect !== 'free') applyAspect(plan.aspect)
+        const cut = plan.remove_background && !cutouts.has(forPhoto.id) ? await removeBackground() : false
+        return () => { setEdit(() => before); setAspect(beforeAspect); if (cut) restoreBackground() }
+      },
+    }
+  }
+  const assistant = (
+    <SpydaAiChat
+      page="Photo"
+      subtitle="Edits this photo from a description"
+      intro="What should this photo look like?"
+      placeholder="e.g. “brighter, remove the background”"
+      credits={ASSIST_CREDITS}
+      steps={['Looking at your photo', 'Claude Opus 5.5 is editing', 'Writing the changes']}
+      blocked={photo ? null : 'Import a photo first.'}
+      suggestions={[
+        { label: 'Brighter and cleaner', request: 'Make the photo brighter and cleaner: fix the exposure and any colour cast, a little more clarity. Keep it natural.' },
+        { label: 'Remove the background', request: 'Remove the background so only the subject is left.' },
+        { label: 'Instagram-ready 4:5', request: 'Make it ready for the Instagram feed: crop to 4:5 and give it a vivid, polished look.' },
+        { label: 'Warm golden-hour look', request: 'Give it a warm golden-hour look.' },
+      ]}
+      run={runAssist}
+      onClose={() => onAiClose?.()}
+    />
+  )
 
   const crop = edit.crop
   return (
@@ -523,6 +574,7 @@ export default function PhotoPage({ photos, onSave, onImport }: { photos: MediaI
           )}
         </div>
       </aside>
+      {aiOpen && onAiClose ? <aside aria-label="Spyda AI" className={SPYDA_AI_ASIDE}>{assistant}</aside> : null}
     </div>
   )
 }

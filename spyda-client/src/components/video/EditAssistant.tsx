@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import BrandMentionMenu from '../brand/BrandMentionMenu'
-import { Check, Loader2, Sparkles, X } from '../ui/icons'
+import { SpydaAiHeader } from './SpydaAiPanel'
+import { Check, Loader2, Sparkles } from '../ui/icons'
 import { CUT_AI_CREDITS, hearEdit, stillTimes } from '../../lib/video/cut-ai'
 import { TITLE_STYLE_LABEL, editClipList, requestEditPlan, type EditPlan } from '../../lib/video/edit-ai'
 import { TRANSITIONS } from '../../lib/video/renderer'
@@ -121,14 +122,7 @@ export default function EditAssistant({ project, media, captureStills, onApply, 
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center gap-2 border-b border-white/[0.06] px-4 py-3">
-        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/15 text-primary"><Sparkles className="h-4 w-4" /></span>
-        <div className="min-w-0 flex-1">
-          <p className="text-[13px] font-semibold">Spyda AI · Edit</p>
-          <p className="text-[10px] text-muted-foreground">Captions, titles and transitions by Claude Opus 5.5</p>
-        </div>
-        <button type="button" onClick={onClose} aria-label="Close Spyda AI" className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-white/[0.08] hover:text-foreground"><X className="h-4 w-4" /></button>
-      </div>
+      <SpydaAiHeader page="Edit" subtitle="Captions, titles and transitions by Claude Opus 5.5" busy={working} onClose={onClose} />
 
       <div className="min-h-0 flex-1 overflow-y-auto p-4">
         {!project.clips.length ? (

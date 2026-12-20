@@ -21,6 +21,8 @@ import { BUNDLED_FAMILIES, loadFontPreviews, previewFamily } from '../lib/fonts'
 import VoiceStudio from '../components/video/VoiceStudio'
 import CutAssistant from '../components/video/CutAssistant'
 import EditAssistant from '../components/video/EditAssistant'
+import PageAssistant from '../components/video/PageAssistant'
+import { SPYDA_AI_ASIDE } from '../components/video/SpydaAiPanel'
 import { applyEditPlan } from '../lib/video/edit-ai'
 import { fastExport, fastExportExtension, type FrameSource } from '../lib/video/fast-export'
 import { rippleCut, savedSeconds, type Range as CutRange } from '../lib/video/cut-ai'
@@ -493,6 +495,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
   const [previewing, setPreviewing] = useState<string | null>(null)
   const previewAudio = useRef<HTMLAudioElement | null>(null)
   const [mediaQuery, setMediaQuery] = useState('')
+  const [mediaFocus, setMediaFocus] = useState<{ id: string; at: number } | null>(null)
   const [zoomState, setZoomState] = useState<{ fit: boolean; value: number }>({ fit: true, value: 60 })
   const [viewWidth, setViewWidth] = useState(900)
   const [exporting, setExporting] = useState<number | null>(null)
@@ -507,6 +510,8 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
   const [cutPreview, setCutPreview] = useState<CutRange[] | null>(null)
   // Spyda AI on the Edit page; it takes the inspector's place while open.
   const [editAiOpen, setEditAiOpen] = useState(false)
+  // Spyda AI on the other pages (Media, Photo, Color, Mixer, Sound, Export): one switch, kept as you move between them.
+  const [assistOpen, setAssistOpen] = useState(false)
   const [dropping, setDropping] = useState(false)
   const [dropMarker, setDropMarker] = useState<{ track: LaneId; x: number } | null>(null)
   const [quality, setQuality] = useState<(typeof QUALITIES)[number]['value']>(() => QUALITIES.find(item => item.value === initial.quality)?.value ?? 'high')
@@ -1985,6 +1990,33 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
   }
   const jumpTo = (next: Selection, at: number) => { setSelection(next); seek(at + 0.01) }
 
+  const foldersRef = useRef(folders)
+  foldersRef.current = folders
+  /** Spyda AI for the Media, Color, Mixer, Sound and Export pages. */
+  const pageAssistant = (which: 'media' | 'color' | 'mixer' | 'sound' | 'export') => (
+    <PageAssistant
+      page={which}
+      project={project}
+      media={media}
+      usage={usage}
+      folders={folders}
+      exportSettings={{ format: format.id, fps, quality }}
+      captureStills={captureStills}
+      change={update => change(update)}
+      current={() => projectRef.current}
+      onExportSettings={next => {
+        setFormat(FORMATS.find(item => item.id === next.format) ?? FORMATS[0])
+        setFps((FRAME_RATES.find(rate => rate === next.fps) ?? 30) as (typeof FRAME_RATES)[number])
+        setQuality(next.quality)
+      }}
+      onMediaChange={(next, nextFolders) => { mediaRef.current = next; setMedia(next); setFolders(nextFolders) }}
+      currentMedia={() => ({ media: mediaRef.current, folders: foldersRef.current })}
+      onAddToTimeline={addManyMedia}
+      onFound={item => setMediaFocus({ id: item.id, at: Date.now() })}
+      onClose={() => setAssistOpen(false)}
+    />
+  )
+
   const fontOptions = BUNDLED_FAMILIES.map(font => ({ value: font.family, label: font.family, style: { fontFamily: previewFamily(font.family) } }))
   const canUndo = history.current.past.length > 0
   const canRedo = history.current.future.length > 0
@@ -2041,6 +2073,16 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
           <SpydaSelect ariaLabel="Frame rate" value={fps} onChange={setFps} options={FRAME_RATES.map(rate => ({ value: rate, label: `${rate} fps` }))} className="hidden h-8 rounded-md bg-white/[0.06] px-2.5 text-[11px] hover:bg-white/[0.1] md:inline-flex" />
           <SpydaSelect ariaLabel="Export quality" value={quality} onChange={setQuality} options={QUALITIES.map(item => ({ value: item.value, label: `${item.label} quality` }))} menuWidth={170} className="hidden h-8 rounded-md bg-white/[0.06] px-2.5 text-[11px] hover:bg-white/[0.1] md:inline-flex" />
+          {(() => {
+            const open = page === 'cut' ? cutAiOpen : page === 'edit' ? editAiOpen : assistOpen
+            const toggle = () => (page === 'cut' ? setCutAiOpen : page === 'edit' ? setEditAiOpen : setAssistOpen)(value => !value)
+            return (
+              <button type="button" onClick={toggle} aria-pressed={open} title={`Spyda AI on the ${page} page`} aria-label="Spyda AI"
+                className={`spyda-ai-toggle inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-[11px] font-semibold transition-colors sm:px-3 ${open ? 'border-primary/40 bg-primary/[0.14] text-primary' : 'border-white/[0.1] text-foreground hover:border-primary/30 hover:bg-primary/[0.06]'}`}>
+                <Sparkles className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Spyda AI</span>
+              </button>
+            )
+          })()}
           <button type="button" onClick={() => setSellOpen(true)} disabled={!placed.length} title="Sell this project, editable, on the marketplace" aria-label="Sell" className="inline-flex h-8 items-center gap-1.5 rounded-md border border-primary/30 bg-primary/[0.08] px-2.5 sm:px-3 text-[11px] font-semibold text-primary hover:bg-primary/[0.15] disabled:opacity-40">
             <Store className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Sell</span>
           </button>
@@ -2054,9 +2096,12 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
         </div>
       </header>
 
+      <div className={`min-h-0 min-w-0 flex-1 ${page === 'media' || page === 'photo' || page === 'sound' || page === 'export' ? 'flex' : 'hidden'}`}>
+      <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
       {page === 'media' ? (
         <MediaPage
           media={media}
+          focus={mediaFocus}
           usage={usage}
           folders={folders}
           onFoldersChange={setFolders}
@@ -2077,6 +2122,8 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
       ) : null}
       {page === 'photo' ? (
         <PhotoPage
+          aiOpen={assistOpen}
+          onAiClose={() => setAssistOpen(false)}
           photos={media.filter(item => item.kind === 'image' && !item.sfx)}
           onImport={() => fileRef.current?.click()}
           onSave={async (file, to) => {
@@ -2139,6 +2186,11 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
           history={exportsDone}
         />
       ) : null}
+      </div>
+      {assistOpen && (page === 'media' || page === 'sound' || page === 'export') ? (
+        <aside aria-label="Spyda AI" className={SPYDA_AI_ASIDE}>{pageAssistant(page)}</aside>
+      ) : null}
+      </div>
       <div className={`mac-workspace min-h-0 flex-1 ${page === 'edit' || page === 'cut' || page === 'color' || page === 'mixer' ? 'flex' : 'hidden'}`}>
         {page === 'mixer' ? (
           <aside className="mac-sidebar flex w-[270px] shrink-0 flex-col overflow-y-auto border-r border-white/[0.06] bg-[#111214] p-3">
@@ -2518,7 +2570,10 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
         </section>
 
         {/* Right: inspector */}
-        {page === 'mixer' ? (() => {
+        {assistOpen && (page === 'color' || page === 'mixer') ? (
+          <aside aria-label="Spyda AI" className={SPYDA_AI_ASIDE}>{pageAssistant(page)}</aside>
+        ) : null}
+        {page === 'mixer' && !assistOpen ? (() => {
           const clip = selectedClip && selection?.kind === 'clip' ? selectedClip : null
           const isOverlay = Boolean(clip && project.overlays?.some(item => item.id === clip.id))
           const mix = withMix(clip?.mix)
@@ -2625,7 +2680,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
             </aside>
           )
         })() : null}
-        {page === 'color' ? (
+        {page === 'color' && !assistOpen ? (
           <aside className="mac-sidebar flex w-[300px] shrink-0 flex-col gap-4 overflow-y-auto border-l border-white/[0.06] bg-[#111214] p-3">
             <div>
               <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Before and after</p>
@@ -2644,7 +2699,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
           </aside>
         ) : null}
         {page === 'cut' && cutAiOpen ? (
-          <aside aria-label="Spyda AI" className="mac-sidebar fixed inset-x-0 bottom-0 z-40 flex h-[72dvh] flex-col overflow-hidden rounded-t-2xl border-t border-white/[0.08] bg-[#111214] shadow-[0_-20px_60px_rgba(0,0,0,0.5)] lg:static lg:z-auto lg:h-auto lg:w-[320px] lg:shrink-0 lg:rounded-none lg:border-l lg:border-t-0 lg:shadow-none">
+          <aside aria-label="Spyda AI" className={SPYDA_AI_ASIDE}>
             <CutAssistant
               project={project}
               media={media}
@@ -2667,7 +2722,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
           </aside>
         ) : null}
         {page === 'edit' && editAiOpen ? (
-          <aside aria-label="Spyda AI" className="mac-sidebar fixed inset-x-0 bottom-0 z-40 flex h-[72dvh] flex-col overflow-hidden rounded-t-2xl border-t border-white/[0.08] bg-[#111214] shadow-[0_-20px_60px_rgba(0,0,0,0.5)] lg:static lg:z-auto lg:h-auto lg:w-[320px] lg:shrink-0 lg:rounded-none lg:border-l lg:border-t-0 lg:shadow-none">
+          <aside aria-label="Spyda AI" className={SPYDA_AI_ASIDE}>
             <EditAssistant
               project={project}
               media={media}
