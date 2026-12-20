@@ -1231,3 +1231,24 @@
   .spyda-orb--busy > span:first-child, .spyda-ai-shimmer, .spyda-ai-rise { animation: none; }
   .spyda-ai-shimmer { color: inherit; background: none; }
 }
+.spyda-bubble-ai {
+  background: linear-gradient(180deg, rgba(255,255,255,0.065), rgba(255,255,255,0.04));
+  border: 1px solid rgba(255,255,255,0.07);
+  box-shadow: 0 1px 0 rgba(255,255,255,0.04) inset, 0 8px 24px -14px rgba(0,0,0,0.7);
+}
+.spyda-bubble-me {
+  color: #06150b;
+  background: linear-gradient(160deg, #b6fcc5, #8ef0a4 55%, #74e08e);
+  box-shadow: 0 8px 22px -12px rgba(157,250,176,0.55);
+}
+.spyda-typing-dot { width: 6px; height: 6px; border-radius: 9999px; background: rgba(157,250,176,0.85); animation: spyda-typing 1.2s ease-in-out infinite; }
+.spyda-typing-dot:nth-child(2) { animation-delay: 0.15s; }
+.spyda-typing-dot:nth-child(3) { animation-delay: 0.3s; }
+@keyframes spyda-typing { 0%, 60%, 100% { transform: translateY(0); opacity: 0.4; } 30% { transform: translateY(-3px); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .spyda-typing-dot { animation: none; }
+}
+.spyda-avatar-glow { opacity: 0.55; transition: opacity 200ms ease; }
+.spyda-avatar--busy .spyda-avatar-glow { animation: spyda-avatar-pulse 1.4s ease-in-out infinite; }
+@keyframes spyda-avatar-pulse { 0%, 100% { opacity: 0.35; transform: scale(0.9); } 50% { opacity: 0.9; transform: scale(1.15); } }
+@media (prefers-reduced-motion: reduce) { .spyda-avatar--busy .spyda-avatar-glow { animation: none; } }
