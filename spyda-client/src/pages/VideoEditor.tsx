@@ -543,6 +543,29 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
   const audio = useRef<{ context: AudioContext; recorder: MediaStreamAudioDestinationNode; gains: Map<HTMLMediaElement, GainNode>; lanes: Map<HTMLMediaElement, SoundLane>; buses: Record<SoundLane, Bus>; master: GainNode; limiter: DynamicsCompressorNode; meter: AnalyserNode } | null>(null)
   const fileRef = useRef<HTMLInputElement | null>(null)
   const scrollerRef = useRef<HTMLDivElement | null>(null)
+  // How much of the window the timeline (or the Color page's clip strip) takes;
+  // the viewer gets the rest. Dragged by the bar above it, kept between visits.
+  const [viewportHeight, setViewportHeight] = useState(() => (typeof window === 'undefined' ? 900 : window.innerHeight))
+  useEffect(() => {
+    const onResize = () => setViewportHeight(window.innerHeight)
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+  const [bottomShare, setBottomShare] = useState(() => {
+    const saved = typeof window === 'undefined' ? NaN : Number(window.localStorage.getItem('spyda.video.timelineShare'))
+    return Number.isFinite(saved) && saved >= 0.15 && saved <= 0.6 ? saved : 0.32
+  })
+  useEffect(() => { window.localStorage.setItem('spyda.video.timelineShare', String(bottomShare)) }, [bottomShare])
+  const bottomHeight = (natural: number) => Math.max(150, Math.min(natural, Math.round(viewportHeight * bottomShare)))
+  const dragBottom = (event: ReactPointerEvent) => {
+    event.preventDefault()
+    const target = event.currentTarget as HTMLElement
+    target.setPointerCapture(event.pointerId)
+    const move = (next: PointerEvent) => setBottomShare(clamp((window.innerHeight - next.clientY) / window.innerHeight, 0.15, 0.6))
+    const up = () => { target.removeEventListener('pointermove', move); target.removeEventListener('pointerup', up) }
+    target.addEventListener('pointermove', move)
+    target.addEventListener('pointerup', up)
+  }
   const lastSeek = useRef(new WeakMap<HTMLMediaElement, number>())
   const clock = useRef({ startedAt: 0, from: 0 })
   const history = useRef({ past: [] as VideoProject[], future: [] as VideoProject[], key: '', at: 0 })
@@ -2975,8 +2998,15 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
       </div>
 
       {/* Timeline */}
-      <div className={`mac-timeline shrink-0 border-t border-white/[0.06] bg-[#0f1012] ${page === 'edit' || page === 'cut' || page === 'mixer' ? '' : 'hidden'}`} style={{ height: 24 + 78 + 36 * 4 + 40 * overlayLanes.length + 38 }}>
-        <div className="flex h-full">
+      {page === 'edit' || page === 'cut' || page === 'mixer' || page === 'color' ? (
+        <div role="separator" aria-orientation="horizontal" aria-label="Resize the timeline" title="Drag to give the viewer or the timeline more room (double-click to reset)"
+          onPointerDown={dragBottom} onDoubleClick={() => setBottomShare(0.32)}
+          className="group relative z-10 -mb-1 flex h-2 shrink-0 cursor-row-resize items-center justify-center">
+          <span className="h-1 w-10 rounded-full bg-white/15 transition-colors group-hover:bg-primary/70 group-active:bg-primary" />
+        </div>
+      ) : null}
+      <div className={`mac-timeline shrink-0 overflow-y-auto overflow-x-hidden border-t border-white/[0.06] bg-[#0f1012] ${page === 'edit' || page === 'cut' || page === 'mixer' ? '' : 'hidden'}`} style={{ height: bottomHeight(24 + 78 + 36 * 4 + 40 * overlayLanes.length + 38) }}>
+        <div className="flex" style={{ height: 24 + 78 + 36 * 4 + 40 * overlayLanes.length + 38 }}>
           <div className="shrink-0 border-r border-white/[0.06] pt-6 text-[10px] text-muted-foreground" style={{ width: TRACK_HEAD }}>
             {overlayLanes.map(track => <p key={track} className="flex h-[40px] items-center gap-1.5 px-3" title={`Video track ${track}: drawn on top of the tracks below it`}><Layers className="h-3.5 w-3.5" /> V{track}</p>)}
             <p className="flex h-[78px] items-center gap-1.5 px-3"><Clapperboard className="h-3.5 w-3.5" /> V1 Video</p>
@@ -3200,7 +3230,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
         const clip = selectedClip && selection?.kind === 'clip' ? selectedClip : null
         const color = withColor(clip?.color)
         return (
-          <div className="mac-timeline flex h-[330px] shrink-0 flex-col border-t border-white/[0.06] bg-[#0f1012]">
+          <div className="mac-timeline flex shrink-0 flex-col overflow-y-auto border-t border-white/[0.06] bg-[#0f1012]" style={{ height: bottomHeight(330) }}>
             <div className="flex h-[74px] shrink-0 items-center gap-2 overflow-x-auto border-b border-white/[0.06] px-3" role="listbox" aria-label="Clips to grade">
               {allClips.map((item, index) => {
                 const thumb = mediaFor(item.clip)?.thumbnail

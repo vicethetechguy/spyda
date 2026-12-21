@@ -22,6 +22,8 @@ import { STUDIO_TEMPLATES } from '../lib/studio/templates'
 import SliderValue from '../components/ui/SliderValue'
 import AssistPanel, { type AssistCopy, type AssistEntry } from '../components/editor/AssistPanel'
 import { applyStudioOperations, picturesUsed, describeStudio } from '../lib/studio/assist'
+import { asksForWholeDocument, batchSizeFor, buildBatches, buildReferences, requestOutline, requestPages, type BuildLevel } from '../lib/studio/build'
+import StudioBuildCard, { type BuildProgress } from '../components/studio/StudioBuildCard'
 import { requestToolAssist } from '../lib/chat'
 import { TOOLS_MODEL_MODE, spydaRequestHeaders } from '../lib/spyda-api'
 
@@ -443,6 +445,9 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
   const [assistEntries, setAssistEntries] = useState<AssistEntry[]>([])
   const [assistDraft, setAssistDraft] = useState('')
   const [assistBusy, setAssistBusy] = useState(false)
+  // A whole ebook or deck: Spyda asks how many pages and how smart before it builds.
+  const [build, setBuild] = useState<{ topic: string; attached: Reference[]; progress: BuildProgress } | null>(null)
+  const stopBuild = useRef(false)
   const assistPanelRef = useRef<HTMLDivElement | null>(null)
   const [revealAssist, setRevealAssist] = useState(0)
   // On phones the inspector sits under the page: bring Spyda AI into view when it is opened.
@@ -502,11 +507,21 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
     setDoc(following)
   }, [])
 
+  /** The person's pictures that Spyda placed are stored like any upload. */
+  const storePictures = async (operations: unknown[], pictures: string[]) => {
+    const stored: string[] = []
+    for (const number of picturesUsed(operations)) {
+      const source = pictures[number - 1]
+      if (source) stored[number - 1] = assetIdToRef(await putAsset(await (await fetch(source)).blob()))
+    }
+    return stored
+  }
+
   /** Spyda AI: the document out as JSON, checked operations back in, one undo step. */
-  const runAssist = useCallback(async (instruction: string, attached: Reference[] = []) => {
+  const runEdit = useCallback(async (instruction: string, attached: Reference[] = [], echo = true) => {
     if (assistBusy) return
     const entry = (role: AssistEntry['role'], text: string, error = false): AssistEntry => ({ id: `${Date.now()}-${Math.random()}`, role, text, error })
-    setAssistEntries(current => [...current, entry('user', instruction)])
+    if (echo) setAssistEntries(current => [...current, entry('user', instruction)])
     setAssistDraft('')
     setAssistBusy(true)
     const asked = docRef.current
@@ -519,12 +534,7 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
       )
       // Apply to the document as it is now: edits made while Spyda worked are kept.
       // The person's pictures that Spyda placed are stored like any upload.
-      const stored: string[] = []
-      for (const number of picturesUsed(result.operations)) {
-        const source = result.pictures[number - 1]
-        if (source) stored[number - 1] = assetIdToRef(await putAsset(await (await fetch(source)).blob()))
-      }
-      const applied = applyStudioOperations(docRef.current, result.operations, stored)
+      const applied = applyStudioOperations(docRef.current, result.operations, await storePictures(result.operations, result.pictures))
       if (applied.applied) {
         change(() => applied.doc)
         const firstNew = applied.addedPageIds[0]
@@ -542,6 +552,79 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
       setAssistBusy(false)
     }
   }, [assistBusy, change, selection.page])
+
+  /** A new request: a whole ebook or deck gets the setup card first; anything else is an edit. */
+  const runAssist = useCallback((instruction: string, attached: Reference[] = []) => {
+    if (assistBusy) return
+    const building = build && build.progress.stage !== 'setup' && build.progress.stage !== 'finished'
+    if (building) return
+    if (isStarterDoc(docRef.current) || asksForWholeDocument(instruction)) {
+      setAssistEntries(current => [...current, { id: `${Date.now()}-${Math.random()}`, role: 'user', text: instruction }])
+      setAssistDraft('')
+      setBuild({ topic: instruction, attached, progress: { stage: 'setup' } })
+      return
+    }
+    setBuild(null)
+    void runEdit(instruction, attached)
+  }, [assistBusy, build, runEdit])
+
+  /** Plans the outline (free), then writes and charges the pages a few at a time; each batch is one undo step. */
+  const runBuild = useCallback(async (pages: number, level: BuildLevel) => {
+    if (!build || assistBusy) return
+    const { topic, attached } = build
+    const say = (text: string, error = false) => setAssistEntries(current => [...current, { id: `${Date.now()}-${Math.random()}`, role: 'assistant', text, error }])
+    const progress = (next: BuildProgress) => setBuild(current => (current ? { ...current, progress: next } : current))
+    stopBuild.current = false
+    setAssistBusy(true)
+    progress({ stage: 'outline' })
+    let done = 0
+    let written = 0
+    let spent = 0
+    let total = pages
+    try {
+      const headers = await spydaRequestHeaders({ openai: '', groq: '' }, TOOLS_MODEL_MODE)
+      const references = await buildReferences(topic, attached)
+      const asked = docRef.current
+      const base = { topic, level, kind: asked.kind, pageSize: { width: asked.size.width, height: asked.size.height }, references }
+      const outline = await requestOutline({ ...base, pages }, headers)
+      total = outline.pages.length
+      // A blank starter document is replaced by the new pages once the first batch lands.
+      const starter = isStarterDoc(asked) ? new Set(asked.pages.map(item => item.id)) : null
+      for (const [from, to] of buildBatches(total, batchSizeFor(level))) {
+        if (stopBuild.current) break
+        progress({ stage: 'writing', done, to, total, spent })
+        const recent = describeStudio(docRef.current, 0).pages.filter(item => !starter?.has(item.id)).slice(-2)
+        const result = await requestPages({ ...base, outline, from, to, recent }, headers)
+        spent += result.billing?.creditsCharged ?? 0
+        const applied = applyStudioOperations(docRef.current, result.operations, await storePictures(result.operations, result.pictures))
+        if (applied.applied) {
+          const kept = starter ? applied.doc.pages.filter(item => !starter.has(item.id)) : applied.doc.pages
+          const next = kept.length ? { ...applied.doc, pages: kept } : applied.doc
+          change(() => next)
+          if (!written) {
+            const first = next.pages.findIndex(item => item.id === applied.addedPageIds[0])
+            setSelection({ page: Math.max(0, first), element: null })
+          }
+          written += applied.addedPageIds.length
+          setPlayKey(key => key + 1)
+        }
+        done = to
+      }
+      const stopped = stopBuild.current && done < total ? 'You stopped the build.' : undefined
+      progress({ stage: 'finished', done, total, spent, stopped })
+      say(stopped
+        ? `Stopped after ${written} ${asked.kind === 'ebook' ? 'pages' : 'slides'} of "${outline.title}". Ask me to continue any time.`
+        : `Built "${outline.title}": ${written} ${asked.kind === 'ebook' ? 'pages' : 'slides'}, ${spent.toLocaleString()} credits. Each batch is one step you can undo; ask me to change anything.`)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Spyda AI could not build the document.'
+      // Nothing written: the message alone says it. Otherwise the card keeps the tally of what was paid.
+      if (written) progress({ stage: 'finished', done, total, spent, stopped: message })
+      else setBuild(null)
+      say(written ? `${message} The ${written} pages already written are kept.` : message, true)
+    } finally {
+      setAssistBusy(false)
+    }
+  }, [assistBusy, build, change])
 
   const pageIndex = clamp(selection.page, 0, doc.pages.length - 1)
   const page = doc.pages[pageIndex]
@@ -922,7 +1005,11 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
           </div>
           {inspectorTab === 'ai' ? (
             <div ref={assistPanelRef} className="flex min-h-[420px] flex-1 flex-col p-3">
-              <AssistPanel entries={assistEntries} draft={assistDraft} setDraft={setAssistDraft} onSend={runAssist} busy={assistBusy} blank={isStarterDoc(doc)} copy={ASSIST_COPY[doc.kind]} />
+              <AssistPanel entries={assistEntries} draft={assistDraft} setDraft={setAssistDraft} onSend={runAssist} busy={assistBusy} blank={isStarterDoc(doc)} copy={ASSIST_COPY[doc.kind]}
+                extra={build ? (
+                  <StudioBuildCard topic={build.topic} kind={doc.kind} progress={build.progress} onStart={runBuild} onStop={() => { stopBuild.current = true }}
+                    onCancel={() => { const { topic, attached } = build; setBuild(null); void runEdit(topic, attached, false) }} />
+                ) : null} />
             </div>
           ) : selected ? (
             <>

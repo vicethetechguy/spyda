@@ -1,5 +1,6 @@
 import { buildEditPrompt, chatProviderOrder, readTurns, requestChatReply } from './_chat.js';
 import { readAssistInput, requestAssist } from './_assist.js';
+import { planOutline, readBuildInput, writePages } from './_studio-build.js';
 import { readReferences, referencePictures, referencesBlock } from './_references.js';
 import { billingSummary, isByok, readModelMode, requireUser, sendError, withGenerationCharge } from './_billing.js';
 import { imageModel, mapOutputSize, mapQuality, normalizeGeneratedImageOutput, requestOpenAiImageEdit } from './_utils.js';
@@ -34,6 +35,18 @@ export default async function handler(req: any, res: any) {
 
     const openaiKey = String(req.headers?.['x-spyda-openai-key'] || '').trim() || process.env.OPENAI_API_KEY || '';
     const groqKey = String(req.headers?.['x-spyda-groq-key'] || '').trim() || process.env.GROQ_API_KEY || '';
+
+    // Studio: a whole ebook or deck, planned first (free), then written in charged batches.
+    if (body.action === 'studio-build') {
+      if (!openaiKey) return res.status(500).json({ ok: false, error: 'Building ebooks and slides needs OPENAI_API_KEY.' });
+      const input = readBuildInput(body);
+      if (input.phase === 'outline') {
+        const { outline } = await planOutline(input, openaiKey);
+        return res.status(200).json({ ok: true, outline });
+      }
+      const { result, charge } = await writePages(user.id, input, openaiKey);
+      return res.status(200).json({ ok: true, ...result, billing: billingSummary(charge) });
+    }
 
     // Spyda AI in canvas mode: layer operations for the editor to validate and apply.
     if (body.action === 'assist') {

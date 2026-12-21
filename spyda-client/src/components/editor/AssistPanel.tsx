@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { ArrowUp, AtSign, Loader2, Mic, Paperclip, Sparkles, Square } from '../ui/icons'
 import { useSpeechInput } from '../chat/useSpeechInput'
 import BrandMentionMenu from '../brand/BrandMentionMenu'
@@ -24,6 +24,8 @@ type AssistPanelProps = {
   blank: boolean
   /** Words and ideas for a tool other than the design canvas. */
   copy?: AssistCopy
+  /** A card shown after the messages (Studio's build setup and progress); it shows its own progress. */
+  extra?: ReactNode
 }
 
 export type AssistCopy = {
@@ -57,7 +59,7 @@ const CANVAS_COPY: AssistCopy = {
   busy: 'Spyda is designing…',
 }
 
-export default function AssistPanel({ entries, draft, setDraft, onSend, busy, blank, copy = CANVAS_COPY }: AssistPanelProps) {
+export default function AssistPanel({ entries, draft, setDraft, onSend, busy, blank, copy = CANVAS_COPY, extra }: AssistPanelProps) {
   const listRef = useRef<HTMLDivElement | null>(null)
   const inputRef = useRef<HTMLTextAreaElement | null>(null)
   const spokenBase = useRef('')
@@ -74,7 +76,7 @@ export default function AssistPanel({ entries, draft, setDraft, onSend, busy, bl
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' })
-  }, [entries.length, busy])
+  }, [entries.length, busy, Boolean(extra)])
 
   const submit = () => {
     const text = draft.trim()
@@ -116,7 +118,8 @@ export default function AssistPanel({ entries, draft, setDraft, onSend, busy, bl
             </p>
           </div>
         ))}
-        {busy ? (
+        {extra}
+        {busy && !extra ? (
           <p className="flex items-center gap-2 text-xs text-muted-foreground" role="status">
             <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" /> {copy.busy}
           </p>
