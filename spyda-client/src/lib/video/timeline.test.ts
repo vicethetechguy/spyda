@@ -134,3 +134,33 @@ describe('overlay entrances and exits', () => {
     expect(clipMoveAt(clip, 6, 6).opacity).toBeCloseTo(0)
   })
 })
+
+describe('frame size from footage', () => {
+  it('uses a preset when the footage is that shape', async () => {
+    const { formatFor } = await import('./timeline')
+    expect(formatFor(3840, 2160).id).toBe('landscape')
+    expect(formatFor(720, 1280).id).toBe('portrait')
+    expect(formatFor(1080, 1350).id).toBe('post')
+  })
+  it('uses the footage\'s own shape otherwise, and reads it back', async () => {
+    const { formatFor, formatById } = await import('./timeline')
+    const own = formatFor(1366, 620)
+    expect(own).toMatchObject({ id: 'source-1920x872', width: 1920, height: 872 })
+    expect(formatById(own.id)).toEqual(own)
+    const tall = formatFor(886, 1920)
+    expect(tall.height).toBe(1920)
+    expect(tall.width % 2).toBe(0)
+    expect(formatById('nonsense').id).toBe('landscape')
+  })
+})
+
+describe('retired effects', () => {
+  it('keeps every effect on its own shader number', async () => {
+    const { EFFECTS, effectCode } = await import('./renderer')
+    const codes = EFFECTS.map(effect => effectCode(effect.id))
+    expect(new Set(codes).size).toBe(EFFECTS.length)
+    expect(effectCode('none')).toBe(0)
+    expect(effectCode('mirror')).toBe(0)
+    expect(EFFECTS.some(effect => (effect.id as string) === 'mirror')).toBe(false)
+  })
+})

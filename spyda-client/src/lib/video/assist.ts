@@ -164,7 +164,9 @@ export const FORMAT_LABEL: Record<ExportPlan['format'], string> = { landscape: '
 export const QUALITY_LABEL: Record<ExportPlan['quality'], string> = { standard: 'Standard quality', high: 'High quality', max: 'Maximum quality' }
 
 export function exportContext(settings: { format: string; fps: number; quality: string; length: number; clips: number }) {
-  return `Current export settings: format ${settings.format}, ${settings.fps} fps, quality ${settings.quality}. The edit is ${secs(settings.length)} long with ${settings.clips} clips.`
+  const own = /^source-(\d+)x(\d+)$/.exec(settings.format)
+  const format = own ? `the footage's own shape (${own[1]} × ${own[2]}); only change it when the person asks for a platform's shape` : settings.format
+  return `Current export settings: format ${format}, ${settings.fps} fps, quality ${settings.quality}. The edit is ${secs(settings.length)} long with ${settings.clips} clips.`
 }
 
 export function exportChanges(plan: ExportPlan, before: { format: string; fps: number; quality: string }) {

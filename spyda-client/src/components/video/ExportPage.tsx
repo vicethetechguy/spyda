@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { FORMATS, formatTime } from '../../lib/video/timeline'
+import { formatById, formatTime } from '../../lib/video/timeline'
 import { canFastExport, exportBitrate } from '../../lib/video/fast-export'
 import { Check, Download, Loader2, Smartphone, Monitor, Square, Clapperboard } from '../ui/icons'
 
@@ -9,7 +9,7 @@ import { Check, Download, Loader2, Smartphone, Monitor, Square, Clapperboard } f
  * name the file, then export. Recent exports from this visit are listed.
  */
 
-type FormatId = (typeof FORMATS)[number]['id']
+type FormatId = string
 type Preset = { id: string; name: string; detail: string; format: FormatId; fps: number; icon: typeof Smartphone }
 
 const PRESETS: Preset[] = [
@@ -50,7 +50,7 @@ export default function ExportPage({ projectName, format, onFormat, fps, onFps, 
   const toValue = range === 'all' ? end : Math.max(fromValue, Math.min(end, Number(to) || end))
   const length = toValue - fromValue
   const active = PRESETS.find(preset => preset.format === format && preset.fps === fps)
-  const size = FORMATS.find(item => item.id === format) ?? FORMATS[0]
+  const size = formatById(format)
   const ready = clipCount > 0 && length >= 0.2 && exporting == null
   const estimate = useMemo(() => {
     const bits = quality === 'max' ? 2 : quality === 'standard' ? 0.5 : 1

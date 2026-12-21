@@ -27,12 +27,12 @@ export default function PageAssistant(props: {
   media: MediaItem[]
   usage: Map<string, number>
   folders: string[]
-  exportSettings: { format: ExportPlan['format']; fps: number; quality: ExportPlan['quality'] }
+  exportSettings: { format: string; fps: number; quality: ExportPlan['quality'] }
   captureStills: (times: number[]) => Promise<Array<{ t: number; image: string }>>
   change: (update: (current: VideoProject) => VideoProject) => void
   /** The project as it is now (for undo, which may run after other edits). */
   current: () => VideoProject
-  onExportSettings: (settings: { format: ExportPlan['format']; fps: number; quality: ExportPlan['quality'] }) => void
+  onExportSettings: (settings: { format: string; fps: number; quality: ExportPlan['quality'] }) => void
   onMediaChange: (media: MediaItem[], folders: string[]) => void
   currentMedia: () => { media: MediaItem[]; folders: string[] }
   onAddToTimeline: (items: MediaItem[]) => void

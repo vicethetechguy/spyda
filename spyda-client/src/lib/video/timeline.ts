@@ -476,10 +476,40 @@ export function audioFade(item: AudioTrackItem, local: number) {
   return Math.max(0, Math.min(1, value))
 }
 
-/** Picks the project size closest to a picture's shape. */
-export function formatFor(width: number, height: number) {
+/** A frame size: one of the presets, or the exact shape of an upload ('source-1920x872'). */
+export type VideoFormat = { id: string; name: string; width: number; height: number }
+
+const even = (value: number) => Math.max(2, Math.round(value / 2) * 2)
+function ratioName(width: number, height: number) {
+  const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a)
+  const d = gcd(width, height), w = width / d, h = height / d
+  return w <= 50 && h <= 50 ? `${w}:${h}` : `${(width / height).toFixed(2)}:1`
+}
+
+/** The exact shape of an upload, its long side at about 1920 (both sides even). */
+export function sourceFormat(width: number, height: number): VideoFormat {
+  const scale = 1920 / Math.max(width, height, 1)
+  const w = even(width * scale), h = even(height * scale)
+  return { id: `source-${w}x${h}`, name: `Your video · ${ratioName(w, h)} · ${w} × ${h}`, width: w, height: h }
+}
+
+/** The frame for an id: a preset, an upload's shape, else 16:9. */
+export function formatById(id: string | null | undefined): VideoFormat {
+  const preset = FORMATS.find(item => item.id === id)
+  if (preset) return preset
+  const match = /^source-(\d{2,5})x(\d{2,5})$/.exec(id ?? '')
+  return match ? sourceFormat(Number(match[1]), Number(match[2])) : FORMATS[0]
+}
+
+/**
+ * The frame for footage of this size: a preset when the footage is that
+ * shape (within 1%), otherwise the footage's own shape, so nothing is
+ * cropped, boxed in or left outside the frame.
+ */
+export function formatFor(width: number, height: number): VideoFormat {
   const aspect = width / Math.max(1, height)
-  return FORMATS.reduce((best, format) => (Math.abs(Math.log(format.width / format.height / aspect)) < Math.abs(Math.log(best.width / best.height / aspect)) ? format : best))
+  const preset = FORMATS.find(format => Math.abs(Math.log(format.width / format.height / aspect)) < 0.01)
+  return preset ?? sourceFormat(width, height)
 }
 
 /**

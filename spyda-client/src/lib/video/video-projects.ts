@@ -1,5 +1,6 @@
 import { deleteAsset, getAssetBlob, putAsset } from '../asset-store'
-import type { MediaItem, VideoProject } from './timeline'
+import { EFFECTS } from './renderer'
+import type { Clip, MediaItem, VideoProject } from './timeline'
 
 /**
  * Saved video projects. The edit itself (clips, titles, audio, size, frame
@@ -30,11 +31,20 @@ export type SavedVideoProject = {
   cover?: string | null
 }
 
+/** An effect Spyda no longer has (Mirror) becomes no effect, so the clip plays normally. */
+const known = new Set<string>(EFFECTS.map(effect => effect.id))
+const tidyClip = (clip: Clip): Clip => (known.has(clip.effect) ? clip : { ...clip, effect: 'none' })
+function tidy(saved: SavedVideoProject): SavedVideoProject {
+  const project = saved.project
+  if (!project?.clips) return saved
+  return { ...saved, project: { ...project, clips: project.clips.map(tidyClip), ...(project.overlays ? { overlays: project.overlays.map(tidyClip) } : {}) } }
+}
+
 function read(): SavedVideoProject[] {
   try {
     const raw = window.localStorage.getItem(KEY)
     const parsed = raw ? JSON.parse(raw) : []
-    return Array.isArray(parsed) ? parsed.filter(item => item && typeof item.id === 'string') : []
+    return Array.isArray(parsed) ? parsed.filter(item => item && typeof item.id === 'string').map(tidy) : []
   } catch {
     return []
   }

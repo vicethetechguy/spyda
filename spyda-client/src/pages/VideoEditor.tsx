@@ -13,9 +13,9 @@ import {
   type ClipFit, type ClipLayer, type ClipTransform, type EffectId, type Grade, type TransitionId,
 } from '../lib/video/renderer'
 import {
-  CLIP_MOTIONS, FORMATS, TITLE_DEFAULTS, activeAt, audioFade, clipLength, clipOpacity, clipTransformAt, formatFor, formatTime, layout, makeClip, makeTitle,
+  CLIP_MOTIONS, FORMATS, TITLE_DEFAULTS, activeAt, audioFade, clipLength, clipOpacity, clipTransformAt, formatById, formatFor, formatTime, layout, makeClip, makeTitle,
   newId, sourceTime, splitAt, titleFrame,
-  CLIP_MOVES, DEFAULT_KEY, DEFAULT_MASK, DEFAULT_STYLE, MARKER_COLORS, channelGain, clipMoveAt, withSound, withStyle, type ClipMoveType, type ClipStyle, type SoundLane, type SoundMix, OVERLAY_TRACKS, hexToRgb, withMix, type ClipKey, type ClipMask, duckingAt, keyframeValues, placeOverlays, splitAudioAt, type AudioTrackItem, type Clip, type Keyframe, type ClipMotion, type MediaItem, type Placed, type Title, type TitleAnimation, type VideoProject,
+  CLIP_MOVES, DEFAULT_KEY, DEFAULT_MASK, DEFAULT_STYLE, MARKER_COLORS, channelGain, clipMoveAt, withSound, withStyle, type ClipMoveType, type ClipStyle, type SoundLane, type SoundMix, OVERLAY_TRACKS, hexToRgb, withMix, type ClipKey, type ClipMask, duckingAt, keyframeValues, placeOverlays, splitAudioAt, type AudioTrackItem, type Clip, type Keyframe, type ClipMotion, type MediaItem, type Placed, type Title, type TitleAnimation, type VideoProject, type VideoFormat,
 } from '../lib/video/timeline'
 import { BUNDLED_FAMILIES, loadFontPreviews, previewFamily } from '../lib/fonts'
 import VoiceStudio from '../components/video/VoiceStudio'
@@ -139,7 +139,7 @@ type LeftTab = 'media' | 'timeline' | 'effects' | 'transitions' | 'titles'
 type MediaFilter = 'all' | 'video' | 'image' | 'audio' | 'sfx' | 'unused'
 type AudioLane = 'voice' | 'music' | 'sfx'
 type LaneId = 'video' | AudioLane | 'v2' | 'v3'
-type Format = (typeof FORMATS)[number]
+type Format = VideoFormat
 
 /** Drag payloads inside the editor. */
 const MEDIA_MIME = 'application/x-spyda-media'
@@ -478,7 +478,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
   const download = useDownload()
   // The saved project this studio opened (a blank one when it is new).
   const [initial] = useState<SavedVideoProject>(() => readVideoProject(projectId) ?? { ...blankVideoProject(), id: projectId })
-  const [format, setFormat] = useState<Format>(() => FORMATS.find(item => item.id === initial.format) ?? FORMATS[0])
+  const [format, setFormat] = useState<Format>(() => formatById(initial.format))
   const [project, setProject] = useState<VideoProject>(initial.project)
   const [projectName, setProjectName] = useState(initial.name)
   const [folders, setFolders] = useState<string[]>(initial.folders ?? [])
@@ -991,6 +991,15 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
     if (waits.length) await Promise.all(waits)
   }, [elementFor, route])
 
+  /** The size menu: the presets, the first footage's own shape, and the current size. */
+  const formatOptions = (() => {
+    const first = project.clips[0] ? media.find(item => item.id === project.clips[0].mediaId) : undefined
+    const own = first?.width && first.height ? formatFor(first.width, first.height) : null
+    const list: VideoFormat[] = [...FORMATS]
+    for (const extra of [own, format]) if (extra && !list.some(item => item.id === extra.id)) list.unshift(extra)
+    return list
+  })()
+
   /* ── the clock ───────────────────────────────────────────────────── */
 
   const stop = useCallback(() => {
@@ -1152,7 +1161,10 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
       const best = formatFor(item.width, item.height)
       if (best.id !== format.id) {
         setFormat(best)
-        setNotice(`Matched the size to your ${item.kind === 'image' ? 'picture' : 'video'} (${best.name.split(' · ')[0]}). Change it in the size menu.`)
+        const what = item.kind === 'image' ? 'picture' : 'video'
+        setNotice(best.id.startsWith('source-')
+          ? `Made the frame your ${what}'s own shape (${best.width} × ${best.height}), so it fills it edge to edge. Change it in the size menu.`
+          : `Matched the size to your ${what} (${best.name.split(' · ')[0]}). Change it in the size menu.`)
       }
     }
     const clip = makeClip(item)
@@ -1479,8 +1491,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
           overlays: (data.project.overlays ?? []).map(clip => ({ ...clip, mediaId: remap(clip.mediaId) })),
           audio: data.project.audio.map(track => ({ ...track, mediaId: remap(track.mediaId) })),
         }
-        const nextFormat = FORMATS.find(item => item.id === data.format)
-        if (nextFormat) setFormat(nextFormat)
+        if (data.format) setFormat(formatById(data.format))
         if (FRAME_RATES.includes(data.fps as (typeof FRAME_RATES)[number])) setFps(data.fps as (typeof FRAME_RATES)[number])
         const nextQuality = QUALITIES.find(item => item.value === data.quality)
         if (nextQuality) setQuality(nextQuality.value)
@@ -2033,7 +2044,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
       change={update => change(update)}
       current={() => projectRef.current}
       onExportSettings={next => {
-        setFormat(FORMATS.find(item => item.id === next.format) ?? FORMATS[0])
+        setFormat(formatById(next.format))
         setFps((FRAME_RATES.find(rate => rate === next.fps) ?? 30) as (typeof FRAME_RATES)[number])
         setQuality(next.quality)
       }}
@@ -2093,8 +2104,8 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
         <SpydaSelect
           ariaLabel="Video size"
           value={format.id as string}
-          onChange={value => setFormat(FORMATS.find(item => item.id === value) ?? FORMATS[0])}
-          options={FORMATS.map(item => ({ value: item.id as string, label: item.name }))}
+          onChange={value => setFormat(formatById(value))}
+          options={formatOptions.map(item => ({ value: item.id, label: item.name }))}
           menuWidth={200}
           className="ml-1 hidden h-7 rounded-md bg-white/[0.06] px-2.5 text-[11px] hover:bg-white/[0.1] sm:inline-flex"
         />
@@ -2202,7 +2213,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
         <ExportPage
           projectName={projectName}
           format={format.id}
-          onFormat={id => setFormat(FORMATS.find(item => item.id === id) ?? FORMATS[0])}
+          onFormat={id => setFormat(formatById(id))}
           fps={fps}
           onFps={setFps}
           quality={quality}

@@ -16,7 +16,6 @@ export const EFFECTS = [
   { id: 'chromatic', name: 'Chromatic' },
   { id: 'glow', name: 'Glow' },
   { id: 'pixelate', name: 'Pixelate' },
-  { id: 'mirror', name: 'Mirror' },
   { id: 'duotone', name: 'Duotone' },
   { id: 'neon-edges', name: 'Neon edges' },
   { id: 'dreamy', name: 'Dreamy' },
@@ -48,6 +47,15 @@ export const TRANSITIONS = [
 ] as const
 
 export type EffectId = (typeof EFFECTS)[number]['id']
+
+/**
+ * Each effect's number in the shader. Fixed, so taking an effect out of the
+ * list does not shift the others. Slot 10 was Mirror (removed: it flipped half
+ * of every picture, which breaks text and faces); clips that still name it
+ * play with no effect.
+ */
+const SHADER_FX = ['none', 'cinematic', 'bw-film', 'vintage', 'glitch', 'vhs', 'grain', 'chromatic', 'glow', 'pixelate', '', 'duotone', 'neon-edges', 'dreamy', 'light-leak', 'sharpen', 'blur', 'shake', 'zoom-pulse', 'rgb-wave'] as const
+export const effectCode = (id: string | undefined) => Math.max(0, id ? SHADER_FX.indexOf(id as (typeof SHADER_FX)[number]) : 0)
 export type TransitionId = (typeof TRANSITIONS)[number]['id']
 
 /** Colour grade, in the order the shader reads them. */
@@ -233,11 +241,6 @@ vec3 spatial(sampler2D tex, vec4 fit, vec2 uv, int fx, float amt, float t) {
     vec2 aspect = vec2(uRes.x / uRes.y, 1.0);
     vec2 u = (floor(uv * cells * aspect) + 0.5) / (cells * aspect);
     return raw(tex, fit, u).rgb;
-  }
-  if (fx == 10) { // mirror
-    vec2 u = uv;
-    u.x = u.x < 0.5 ? u.x : 1.0 - u.x;
-    return raw(tex, fit, mix(uv, u, amt)).rgb;
   }
   if (fx == 12) { // neon edges
     vec2 px = 1.0 / uRes;
@@ -742,7 +745,7 @@ export class VideoRenderer {
       gl.activeTexture(gl.TEXTURE0)
     }
     gl.uniform1fv(this.u(program, 'uGrade'), GRADE_KEYS.map(key => layer.grade[key]))
-    gl.uniform1i(this.u(program, 'uFx'), Math.max(0, EFFECTS.findIndex(effect => effect.id === layer.effect)))
+    gl.uniform1i(this.u(program, 'uFx'), effectCode(layer.effect))
     gl.uniform1f(this.u(program, 'uAmt'), layer.amount)
     gl.uniform1f(this.u(program, 'uTime'), layer.time)
     gl.drawArrays(gl.TRIANGLES, 0, 6)
