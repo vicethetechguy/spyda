@@ -99,7 +99,7 @@ function VideoMirror({ source, time, recording }: { source: HTMLCanvasElement | 
   )
 }
 
-export default function VoiceStudio({ at, onClose, onAdd, onPlayVideo, onStopVideo, onSeekVideo, videoSource, hasVideo = false }: {
+export default function VoiceStudio({ at, onClose, onAdd, onPlayVideo, onStopVideo, onSeekVideo, videoSource, videoTime, hasVideo = false }: {
   /** Where the take goes on the Voice track, in seconds. */
   at: number
   onClose: () => void
@@ -110,6 +110,8 @@ export default function VoiceStudio({ at, onClose, onAdd, onPlayVideo, onStopVid
   onSeekVideo?: (time: number) => void
   /** The editor's preview canvas, shown live while you record. */
   videoSource?: HTMLCanvasElement | null
+  /** The editor's playhead, so the time on the video is live while it plays. */
+  videoTime?: number
   /** Whether the edit has any clips to watch. */
   hasVideo?: boolean
 }) {
@@ -341,7 +343,7 @@ export default function VoiceStudio({ at, onClose, onAdd, onPlayVideo, onStopVid
 
       {phase.step !== 'review' ? (
         <div className="flex flex-col items-center gap-4 py-2">
-          {hasVideo && videoSource ? <VideoMirror source={videoSource} recording={phase.step === 'recording'} time={phase.step === 'recording' && playAlong ? formatTime(at + elapsed) : formatTime(at)} /> : null}
+          {hasVideo && videoSource ? <VideoMirror source={videoSource} recording={phase.step === 'recording'} time={formatTime(phase.step === 'recording' && playAlong ? videoTime ?? at + elapsed : at)} /> : null}
           <div className={`relative w-full overflow-hidden rounded-2xl bg-black/40 ring-1 ${phase.step === 'recording' ? 'ring-primary/40' : 'ring-white/[0.06]'}`}>
             <canvas ref={canvas} width={640} height={hasVideo && videoSource ? 64 : 120} className={`block w-full ${hasVideo && videoSource ? 'h-16' : 'h-[120px]'}`} />
             {phase.step === 'ready' ? <p className="absolute inset-0 flex items-center justify-center text-[12px] text-muted-foreground">Your voice will show here</p> : null}
@@ -376,7 +378,7 @@ export default function VoiceStudio({ at, onClose, onAdd, onPlayVideo, onStopVid
         </div>
       ) : (
         <div className="space-y-4">
-          {hasVideo && videoSource && withVideo ? <VideoMirror source={videoSource} recording={false} time={formatTime(at)} /> : null}
+          {hasVideo && videoSource && withVideo ? <VideoMirror source={videoSource} recording={false} time={formatTime(playing && videoTime != null ? videoTime : at)} /> : null}
           <div className="flex items-center gap-3 rounded-2xl bg-white/[0.03] p-3 ring-1 ring-white/[0.06]">
             <button type="button" onClick={() => (playing ? stopPlayback() : void listen(voice))} aria-label={playing ? 'Pause' : `Play ${voice.name}`} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
               {rendering === voice.id ? <Loader2 className="h-4 w-4 animate-spin" /> : playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4 translate-x-[1px]" />}

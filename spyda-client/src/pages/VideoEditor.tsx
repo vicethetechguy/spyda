@@ -1065,6 +1065,8 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
   const seek = useCallback((t: number) => {
     const next = Math.max(0, Math.min(Math.max(end, rulerEnd), t))
     if (playing) clock.current = { startedAt: performance.now(), from: next }
+    // Set now, so a play() straight after starts here (the voice recorder seeks, then plays).
+    timeRef.current = next
     setTime(next)
   }, [end, playing, rulerEnd])
 
@@ -2119,6 +2121,20 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
         </div>
       </header>
 
+      {/* The voice recorder sits outside the pages, so it shows from any page (a dialog inside a hidden page opens unseen and blocks everything). */}
+      {recordingVoice != null ? (
+        <VoiceStudio
+          at={recordingVoice}
+          onClose={() => setRecordingVoice(null)}
+          onAdd={async (file, at) => { await importFiles([file], { at, lane: 'voice' }); setNotice(`Added ${file.name.replace(/\.wav$/, '')} to the Voice track.`) }}
+          onPlayVideo={play}
+          onStopVideo={stop}
+          onSeekVideo={seek}
+          videoSource={outputRef.current}
+          videoTime={time}
+          hasVideo={project.clips.length + (project.overlays?.length ?? 0) > 0}
+        />
+      ) : null}
       <div className={`min-h-0 min-w-0 flex-1 ${page === 'media' || page === 'photo' || page === 'sound' || page === 'export' ? 'flex' : 'hidden'}`}>
       <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
       {page === 'media' ? (
@@ -2177,18 +2193,6 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
           onRemove={id => { musicElements.current.get(id)?.pause(); change(current => ({ ...current, audio: current.audio.filter(item => item.id !== id) })) }}
           onImport={() => fileRef.current?.click()}
           onRecord={() => { stop(); setRecordingVoice(timeRef.current) }}
-        />
-      ) : null}
-      {recordingVoice != null ? (
-        <VoiceStudio
-          at={recordingVoice}
-          onClose={() => setRecordingVoice(null)}
-          onAdd={async (file, at) => { await importFiles([file], { at, lane: 'voice' }); setNotice(`Added ${file.name.replace(/\.wav$/, '')} to the Voice track.`) }}
-          onPlayVideo={play}
-          onStopVideo={stop}
-          onSeekVideo={seek}
-          videoSource={outputRef.current}
-          hasVideo={project.clips.length + (project.overlays?.length ?? 0) > 0}
         />
       ) : null}
       {page === 'export' ? (
