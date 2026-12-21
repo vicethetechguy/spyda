@@ -5,6 +5,7 @@ import { useAuth } from '../../lib/AuthContext'
 import { supabase } from '../../lib/supabase'
 import { devPreviewEnabled } from '../../lib/dev-preview'
 import { formatTime } from '../../lib/video/timeline'
+import { denoiseBuffer } from '../../lib/video/denoise'
 import { FREE_VOICES, PAID_VOICES, VOICE_BUNDLE_PRICE, VOICE_PRICE, VOICE_STYLES, applyVoice, toWav, type VoiceMood, type VoiceStyle } from '../../lib/video/voice-styles'
 
 /**
@@ -127,6 +128,10 @@ export default function VoiceStudio({ at, onClose, onAdd, onPlayVideo, onStopVid
   const [adding, setAdding] = useState(false)
   const [confirm, setConfirm] = useState<string | null>(null)
   const [unlocking, setUnlocking] = useState(false)
+  /** Background noise taken out of the take before any voice style. */
+  const [denoiseOn, setDenoiseOn] = useState(true)
+  const [cleanTake, setCleanTake] = useState<{ of: AudioBuffer; buffer: AudioBuffer } | null>(null)
+  const [cleaning, setCleaning] = useState<number | null>(null)
   const { owns, unlock, balance, signedIn, ownedCount } = useUnlocks()
 
   const stream = useRef<MediaStream | null>(null)
@@ -255,12 +260,24 @@ export default function VoiceStudio({ at, onClose, onAdd, onPlayVideo, onStopVid
     setPhase({ step: 'ready' })
   }
 
-  const take = phase.step === 'review' ? phase.take : null
+  const rawTake = phase.step === 'review' ? phase.take : null
+  useEffect(() => {
+    if (!rawTake || !denoiseOn || cleanTake?.of === rawTake) return
+    const controller = new AbortController()
+    setCleaning(0)
+    denoiseBuffer(rawTake, { strength: 0.6, signal: controller.signal, onProgress: setCleaning })
+      .then(buffer => setCleanTake({ of: rawTake, buffer }))
+      .catch(caught => { if ((caught as Error)?.name !== 'AbortError') { setDenoiseOn(false); setError('The noise could not be removed from this take. You can still use it as it is.') } })
+      .finally(() => { if (!controller.signal.aborted) setCleaning(null) })
+    return () => { controller.abort(); setCleaning(null) }
+  }, [cleanTake, denoiseOn, rawTake])
+  /** The take the voice styles start from: cleaned when noise removal is on and ready. */
+  const take = !rawTake ? null : denoiseOn ? (cleanTake?.of === rawTake ? cleanTake.buffer : null) : rawTake
   /** The take in a style: whole when it can be used, the first seconds as a taster when it is locked. */
   const render = useCallback(async (style: VoiceStyle) => {
-    if (!take) throw new Error('No take yet.')
+    if (!take) throw new Error(denoiseOn ? 'Still removing the noise. One moment.' : 'No take yet.')
     const full = owns(style)
-    const key = `${style.id}:${full ? 'full' : 'taste'}`
+    const key = `${denoiseOn ? 'clean' : 'raw'}:${style.id}:${full ? 'full' : 'taste'}`
     const cached = rendered.current.get(key)
     if (cached) return cached
     setRendering(style.id)
@@ -271,11 +288,13 @@ export default function VoiceStudio({ at, onClose, onAdd, onPlayVideo, onStopVid
     } finally {
       setRendering(current => (current === style.id ? null : current))
     }
-  }, [owns, take])
+  }, [denoiseOn, owns, take])
 
   const listen = async (style: VoiceStyle) => {
     stopPlayback()
     setVoiceId(style.id)
+    // Still cleaning: the voice is picked, and plays once the take is ready.
+    if (!take) return
     try {
       const buffer = await render(style)
       const ctx = new AudioContext()
@@ -330,7 +349,7 @@ export default function VoiceStudio({ at, onClose, onAdd, onPlayVideo, onStopVid
   const footer = phase.step === 'review' ? (
     <div className="flex w-full flex-wrap items-center gap-2">
       <button type="button" className={`${ui.secondary} w-full sm:mr-auto sm:w-auto`} onClick={() => { stopPlayback(); setPhase({ step: 'ready' }) }} disabled={adding}><RotateCcw className="h-3.5 w-3.5" /> Record again</button>
-      <button type="button" className={`${ui.primary} w-full sm:w-auto`} onClick={() => { void add() }} disabled={adding || rendering != null}>
+      <button type="button" className={`${ui.primary} w-full sm:w-auto`} onClick={() => { void add() }} disabled={adding || rendering != null || !take}>
         {adding ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : owns(voice) ? <Check className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
         {owns(voice) ? `Add to the Voice track at ${formatTime(at)}` : `Unlock ${voice.name} to add it`}
       </button>
@@ -380,13 +399,14 @@ export default function VoiceStudio({ at, onClose, onAdd, onPlayVideo, onStopVid
         <div className="space-y-4">
           {hasVideo && videoSource && withVideo ? <VideoMirror source={videoSource} recording={false} time={formatTime(playing && videoTime != null ? videoTime : at)} /> : null}
           <div className="flex items-center gap-3 rounded-2xl bg-white/[0.03] p-3 ring-1 ring-white/[0.06]">
-            <button type="button" onClick={() => (playing ? stopPlayback() : void listen(voice))} aria-label={playing ? 'Pause' : `Play ${voice.name}`} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
+            <button type="button" onClick={() => (playing ? stopPlayback() : void listen(voice))} disabled={!take && !playing} aria-label={playing ? 'Pause' : `Play ${voice.name}`} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
               {rendering === voice.id ? <Loader2 className="h-4 w-4 animate-spin" /> : playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4 translate-x-[1px]" />}
             </button>
             <div className="min-w-0 flex-1">
               <p className="truncate text-[13px] font-semibold">{voice.name} {!owns(voice) ? <span className="ml-1 text-[11px] font-normal text-muted-foreground">· taster, first {PREVIEW_LOCKED_SECONDS} s</span> : null}</p>
-              <p className="truncate text-[11px] text-muted-foreground">{voice.blurb} · take {formatTime(take!.duration)}</p>
+              <p className="truncate text-[11px] text-muted-foreground">{cleaning != null ? `Removing background noise… ${Math.round(cleaning * 100)}%` : `${voice.blurb} · take ${formatTime(rawTake!.duration)}`}</p>
             </div>
+            <button type="button" aria-pressed={denoiseOn} onClick={() => { stopPlayback(); setDenoiseOn(on => !on) }} title="Takes hiss, hum, fans and room sound out of your take, keeping your voice" className={`${ui.chip} shrink-0`}>Remove noise</button>
             {hasVideo ? <button type="button" aria-pressed={withVideo} onClick={() => { stopPlayback(); setWithVideo(on => !on) }} title="Play the video with the voice, to check the timing" className={`${ui.chip} shrink-0`}>With video</button> : null}
           </div>
 

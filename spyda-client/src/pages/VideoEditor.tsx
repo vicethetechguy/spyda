@@ -19,6 +19,7 @@ import {
 } from '../lib/video/timeline'
 import { BUNDLED_FAMILIES, loadFontPreviews, previewFamily } from '../lib/fonts'
 import VoiceStudio from '../components/video/VoiceStudio'
+import NoiseRemover from '../components/video/NoiseRemover'
 import CutAssistant from '../components/video/CutAssistant'
 import EditAssistant from '../components/video/EditAssistant'
 import PageAssistant from '../components/video/PageAssistant'
@@ -972,6 +973,8 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
       if (!item) continue
       let element = musicElements.current.get(track.id)
       if (!element) { element = new Audio(item.url); element.crossOrigin = 'anonymous'; musicElements.current.set(track.id, element) }
+      // The clip now uses another file (its noise removed): play that one.
+      else if (element.src !== new URL(item.url, window.location.href).href) { element.pause(); element.src = item.url }
       const local = t - track.start
       const on = local >= 0 && local < track.out - track.in
       if (!on) { if (!element.paused) element.pause(); continue }
@@ -2973,6 +2976,19 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
                 <Slider label="Fade in" value={selectedAudio.fadeIn} min={0} max={Math.min(10, length / 2)} step={0.1} onChange={fadeIn => updateAudio(selectedAudio.id, { fadeIn })} format={value => `${value.toFixed(1)}s`} />
                 <Slider label="Fade out" value={selectedAudio.fadeOut} min={0} max={Math.min(10, length / 2)} step={0.1} onChange={fadeOut => updateAudio(selectedAudio.id, { fadeOut })} format={value => `${value.toFixed(1)}s`} />
                 <button type="button" onClick={() => end > 0 && updateAudio(selectedAudio.id, { start: 0, out: Math.min(info?.duration ?? selectedAudio.out, selectedAudio.in + total), fadeOut: Math.max(selectedAudio.fadeOut, 1.5) })} disabled={!total} className="h-7 w-full rounded-md bg-white/[0.05] text-[10px] font-semibold hover:bg-white/[0.1] disabled:opacity-40">Fit to the video, with a fade out</button>
+                {info && !info.sfx ? (
+                  <NoiseRemover
+                    url={info.url}
+                    name={info.name}
+                    from={selectedAudio.in}
+                    to={selectedAudio.out}
+                    onApply={async file => {
+                      const item = await addMediaFile(file)
+                      updateAudio(selectedAudio.id, { mediaId: item.id })
+                      setNotice(`Removed the background noise from ${info.name.replace(/\.[a-z0-9]+$/i, '')}. Ctrl+Z puts the original back.`)
+                    }}
+                  />
+                ) : null}
                 <div className="mt-2 rounded-lg border border-white/[0.07] bg-white/[0.02] p-2">
                   <label className="flex items-center justify-between gap-2 text-[11px] font-semibold">
                     Lower music while someone speaks
