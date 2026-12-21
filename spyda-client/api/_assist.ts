@@ -141,9 +141,10 @@ Rules:
 
 export type AssistLayer = Record<string, unknown>;
 export type AssistSurface = 'canvas' | 'studio' | 'doc' | 'sheet';
+/** `sites`: what the websites named in the request show, read on the server. */
 export type AssistInput =
-  | { surface: 'canvas'; instruction: string; canvas: { width: number; height: number }; layers: AssistLayer[]; references: Reference[] }
-  | { surface: 'studio' | 'doc' | 'sheet'; instruction: string; document: Record<string, unknown>; references: Reference[] };
+  | { surface: 'canvas'; instruction: string; canvas: { width: number; height: number }; layers: AssistLayer[]; references: Reference[]; sites?: string }
+  | { surface: 'studio' | 'doc' | 'sheet'; instruction: string; document: Record<string, unknown>; references: Reference[]; sites?: string };
 export type AssistResult = { reply: string; operations: unknown[] };
 
 export function readAssistInput(body: any): AssistInput {
@@ -180,8 +181,14 @@ export function userContent(text: string, references: Reference[]) {
   return [{ type: 'text', text }, ...pictures.map(url => ({ type: 'image_url', image_url: { url, detail: 'high' } }))];
 }
 
+/** What the websites named in the request show, read on the server just before (api/chat.ts). */
+function sitesBlock(sites?: string) {
+  if (!sites) return '';
+  return `\n\nThe websites named in the request were read just now; this is what they show. Use it as the request asks: their words for content, their colours (as exact hex) and fonts (or the nearest available font) for the look. Do not say you cannot access these websites. If one could not be read, say so plainly and work from the rest.\n${sites}`;
+}
+
 export function buildAssistMessages(input: AssistInput) {
-  const references = referencesBlock(input.references, PLACING[input.surface]);
+  const references = referencesBlock(input.references, PLACING[input.surface]) + sitesBlock(input.sites);
   if (input.surface !== 'canvas') {
     const system = input.surface === 'studio' ? STUDIO_SYSTEM_PROMPT : input.surface === 'doc' ? DOC_SYSTEM_PROMPT : SHEET_SYSTEM_PROMPT;
     return [

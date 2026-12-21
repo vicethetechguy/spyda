@@ -1,6 +1,6 @@
 import { buildEditPrompt, chatProviderOrder, readTurns, requestChatReply } from './_chat.js';
 import { readAssistInput, requestAssist } from './_assist.js';
-import { planOutline, readBuildInput, writePages } from './_studio-build.js';
+import { planOutline, readBuildInput, readLinkedSites, writePages } from './_studio-build.js';
 import { readReferences, referencePictures, referencesBlock } from './_references.js';
 import { billingSummary, isByok, readModelMode, requireUser, sendError, withGenerationCharge } from './_billing.js';
 import { imageModel, mapOutputSize, mapQuality, normalizeGeneratedImageOutput, requestOpenAiImageEdit } from './_utils.js';
@@ -52,7 +52,10 @@ export default async function handler(req: any, res: any) {
     if (body.action === 'assist') {
       const keys = { groq: groqKey, openai: openaiKey };
       const mode = readModelMode(req, body.modelMode);
-      const result = await requestAssist(readAssistInput(body), keys, chatProviderOrder(mode, keys), mode === 'openai-astra');
+      const input = readAssistInput(body);
+      // Websites named in the request are read here, so Spyda AI works from what they actually show.
+      input.sites = await readLinkedSites(input.instruction);
+      const result = await requestAssist(input, keys, chatProviderOrder(mode, keys), mode === 'openai-astra');
       return res.status(200).json({ ok: true, ...result });
     }
 

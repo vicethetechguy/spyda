@@ -145,3 +145,13 @@ describe('Studio build: the subject comes from the person and their website', ()
     expect(block).toMatch(/sample text, so replace them with the person's own subject/);
   });
 });
+
+describe('Every Spyda AI request reads the websites it names', () => {
+  it('passes what the website shows to the edit path, and forbids "I cannot access it"', async () => {
+    const { buildAssistMessages } = await import('../../api/_assist.js');
+    const messages = buildAssistMessages({ surface: 'studio', instruction: 'Use the colours of spydadesign.xyz on all slides', document: { pages: [] }, references: [], sites: 'Website https://spydadesign.xyz/ (read just now):\nBrand colours in its CSS, most used first: #9DFAB0' });
+    const text = JSON.stringify(messages[1].content);
+    expect(text).toContain('#9DFAB0');
+    expect(text).toContain('Do not say you cannot access these websites');
+  });
+});

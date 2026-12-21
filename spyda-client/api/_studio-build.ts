@@ -99,7 +99,10 @@ export async function readLinkedSites(topic: string, read: (url: string) => Prom
         site.description && `Description: ${site.description}`,
         site.headings.length ? `Headings: ${site.headings.join(' / ')}` : '',
         `Page text:\n${site.text}`,
-        site.colors.length ? `Brand colours in its CSS (use only when the person gave no reference pictures): ${site.colors.slice(0, 6).map(color => color.hex).join(', ')}` : '',
+        // Its look, for when the person asks for the website's style or gave no reference pictures.
+        site.colors.length ? `Brand colours in its CSS, most used first: ${site.colors.slice(0, 8).map(color => `${color.hex}${color.names.length ? ` (${color.names.slice(0, 2).join(', ')})` : ''}`).join('; ')}` : '',
+        site.themeColor ? `Theme colour: ${site.themeColor}` : '',
+        site.fonts.length ? `Fonts in its CSS, most used first: ${site.fonts.slice(0, 5).join(', ')}` : '',
       ].filter(Boolean).join('\n');
     } catch (error) {
       return `Website ${link}: could not be read (${error instanceof Error ? error.message : 'no answer'}).`;
