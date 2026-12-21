@@ -199,7 +199,7 @@ export function FeedbackHost() {
         <button
           type="button"
           onClick={openBox}
-          className="spyda-glass fixed inset-x-0 bottom-5 z-[90] mx-auto flex w-fit max-w-[calc(100vw-2rem)] items-center gap-2.5 rounded-full bg-[#0b1310]/90 py-2 pl-2 pr-4 text-[12px] text-white/80 shadow-[0_18px_50px_rgba(0,0,0,0.55)] backdrop-blur-xl animate-fade-in"
+          className="spyda-glass fixed inset-x-0 bottom-20 z-[90] mx-auto flex w-fit sm:left-auto sm:right-5 sm:mx-0 max-w-[calc(100vw-2rem)] items-center gap-2.5 rounded-full bg-[#0b1310]/90 py-2 pl-2 pr-4 text-[12px] text-white/80 shadow-[0_18px_50px_rgba(0,0,0,0.55)] backdrop-blur-xl animate-fade-in"
         >
           {touch ? (
             <span className="grid h-6 w-6 place-items-center rounded-full bg-primary/20 text-primary"><MessageSquareText className="h-3.5 w-3.5" /></span>

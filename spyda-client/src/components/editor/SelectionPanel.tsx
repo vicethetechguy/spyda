@@ -2,6 +2,8 @@ import type { ReactElement } from 'react'
 import type { DesignObject } from '../../core/design-document'
 import { Copy, Layers, Trash2 } from '../ui/icons'
 import EffectsPanel from './EffectsPanel'
+import type { CombineMode } from '../../lib/shape-combine'
+import { canCombine } from '../../lib/editor-objects'
 
 /**
  * The inspector for several layers at once: align them to each other (or to
@@ -24,16 +26,24 @@ function Glyph({ children }: { children: ReactElement }) {
   return <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>
 }
 
-const button = 'flex h-8 min-w-0 flex-1 items-center justify-center rounded-md border border-white/[0.08] bg-white/[0.04] text-muted-foreground hover:border-white/20 hover:bg-white/[0.08] hover:text-foreground transition-colors disabled:pointer-events-none disabled:opacity-30'
+const COMBINE: Array<{ mode: CombineMode; label: string; hint: string; glyph: ReactElement }> = [
+  { mode: 'unite', label: 'Join', hint: 'Join into one shape', glyph: <path d="M4 4h11v5h5v11H9v-5H4Z" fill="currentColor" /> },
+  { mode: 'subtract', label: 'Cut', hint: 'Cut the front shapes out of the back one', glyph: <><path d="M4 4h11v5H9v6H4Z" fill="currentColor" /><path d="M15 9h5v11H9v-5" strokeDasharray="2 2.5" /></> },
+  { mode: 'intersect', label: 'Overlap', hint: 'Keep only where they overlap', glyph: <><path d="M4 4h11v11H4zM9 9h11v11H9z" strokeDasharray="2 2.5" /><path d="M9 9h6v6H9z" fill="currentColor" /></> },
+  { mode: 'exclude', label: 'Split', hint: 'Remove where they overlap', glyph: <path d="M4 4h11v5H9v6H4ZM15 9h5v11H9v-5h6Z" fill="currentColor" /> },
+]
+
+const button = 'spyda-glass flex h-8 min-w-0 flex-1 items-center justify-center rounded-md text-muted-foreground hover:text-foreground disabled:pointer-events-none disabled:opacity-30'
 
 export default function SelectionPanel({
-  objects, onAlign, onDistribute, onGroup, onUngroup, onDuplicate, onDelete, onOpacity, onFx, onPreview, alignTo, onAlignTo,
+  objects, onAlign, onDistribute, onGroup, onUngroup, onCombine, onDuplicate, onDelete, onOpacity, onFx, onPreview, alignTo, onAlignTo,
 }: {
   objects: DesignObject[]
   onAlign: (mode: AlignMode) => void
   onDistribute: (axis: 'x' | 'y') => void
   onGroup: () => void
   onUngroup: () => void
+  onCombine: (mode: CombineMode) => void
   onDuplicate: () => void
   onDelete: () => void
   onOpacity: (value: number) => void
@@ -45,6 +55,7 @@ export default function SelectionPanel({
   const groupIds = new Set(objects.map(object => object.relationships.groupId))
   const oneGroup = groupIds.size === 1 && !groupIds.has(null)
   const anyGrouped = objects.some(object => object.relationships.groupId)
+  const combinable = objects.filter(object => canCombine(object) && !object.protection.locked).length
   const opacity = Math.round((objects.reduce((sum, object) => sum + object.transform.opacity, 0) / objects.length) * 100)
 
   return (
@@ -89,6 +100,20 @@ export default function SelectionPanel({
         </div>
         <p className="mt-1.5 text-[10px] leading-4 text-muted-foreground">A group selects, moves and animates as one. Alt-click picks one layer inside it.</p>
       </section>
+
+      {combinable > 1 ? (
+        <section className="border-b border-white/[0.06] px-0.5 py-2.5">
+          <h3 className="mb-2 text-[10px] font-semibold text-foreground/90">Combine shapes</h3>
+          <div className="flex gap-1.5">
+            {COMBINE.map(({ mode, label, hint, glyph }) => (
+              <button key={mode} type="button" onClick={() => onCombine(mode)} title={hint} className={`${button} !h-12 flex-col gap-1 text-[9.5px] font-medium`}>
+                <Glyph>{glyph}</Glyph>{label}
+              </button>
+            ))}
+          </div>
+          {combinable < objects.length ? <p className="mt-1.5 text-[10px] leading-4 text-muted-foreground">Uses the {combinable} filled shapes you picked. Text, pictures and lines stay as they are.</p> : null}
+        </section>
+      ) : null}
 
       <section className="border-b border-white/[0.06] px-0.5 py-2.5">
         <h3 className="mb-2 text-[10px] font-semibold text-foreground/90">Opacity</h3>

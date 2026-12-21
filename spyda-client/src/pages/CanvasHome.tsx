@@ -1,6 +1,10 @@
 import { SecureImage } from '../components/secure/SecureMedia'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { AnimatePresence } from 'motion/react'
+import * as m from 'motion/react-m'
+import { LEAVE, SlidingPill } from '../components/ui/MotionKit'
+import { useEnter } from '../lib/use-enter'
 import CreateDesignDialog from '../components/CreateDesignDialog'
 import { useAuth } from '../lib/AuthContext'
 import { createBlankCanvasProject } from '../lib/canvas-launch'
@@ -200,6 +204,8 @@ export default function CanvasHome() {
   const { user } = useAuth()
   const designs = useDesigns()
   const [tab, setTab] = useState<Tab>('home')
+  const pageRef = useRef<HTMLDivElement>(null)
+  useEnter(pageRef, tab)
   const [creating, setCreating] = useState(false)
   const [lesson, setLesson] = useState<Essential | null>(null)
   const [query, setQuery] = useState('')
@@ -235,16 +241,19 @@ export default function CanvasHome() {
 
   const grid = (projects: StoredProject[], onOpen = open) => (
     <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-x-5 gap-y-6">
+      <AnimatePresence mode="popLayout" initial={false}>
       {projects.map(project => (
+        <m.div layout="position" exit={{ opacity: 0, scale: 0.94, transition: LEAVE }} key={project.id}>
         <DesignCard
-          key={project.id}
           project={project}
           onOpen={() => onOpen(project)}
           onFavorite={() => toggle(project, 'favorite')}
           onTemplate={() => toggle(project, 'template')}
           onDelete={() => setToDelete(project)}
         />
+        </m.div>
       ))}
+      </AnimatePresence>
     </div>
   )
   const newButton = (
@@ -253,7 +262,7 @@ export default function CanvasHome() {
     </button>
   )
   const essentials = (
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(165px,1fr))] gap-3.5">
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(145px,1fr))] gap-3.5">
       {ESSENTIALS.map(item => <EssentialCard key={item.id} item={item} onOpen={() => setLesson(item)} />)}
     </div>
   )
@@ -283,8 +292,9 @@ export default function CanvasHome() {
       </header>
 
       {/* Tabs */}
-      <nav aria-label="Canvas home" className="flex shrink-0 items-center justify-center gap-1 overflow-x-auto border-b border-white/[0.06] px-4 py-2">
-        <div role="tablist" className="flex items-center gap-1">
+      <nav aria-label="Canvas home" className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-white/[0.06] px-4 py-2">
+        {/* mx-auto, not centring: on a phone a centred row hides its first tabs. */}
+        <div role="tablist" className="mx-auto flex items-center gap-1">
           {TABS.map(item => (
             <button
               key={item.id}
@@ -292,15 +302,16 @@ export default function CanvasHome() {
               role="tab"
               aria-selected={tab === item.id}
               onClick={() => setTab(item.id)}
-              className={`h-8 whitespace-nowrap rounded-lg px-5 text-[12.5px] font-medium transition-colors ${tab === item.id ? 'bg-primary text-primary-foreground' : 'text-foreground/85 hover:bg-white/[0.06]'}`}
+              className={`relative isolate h-8 whitespace-nowrap rounded-lg px-5 text-[12.5px] font-medium transition-colors ${tab === item.id ? 'text-primary-foreground' : 'text-foreground/85 hover:bg-white/[0.06]'}`}
             >
+              {tab === item.id ? <SlidingPill id="canvas-home-tab" className="rounded-lg bg-primary" /> : null}
               {item.label}
             </button>
           ))}
         </div>
       </nav>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-7 [scrollbar-width:thin]">
+      <div ref={pageRef} className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-7 [scrollbar-width:thin]">
         <div className="mx-auto max-w-[1400px]">
           {tab !== 'home' && tab !== 'learn' ? (
             <div className="mb-5 flex items-center gap-2">
@@ -359,9 +370,10 @@ export default function CanvasHome() {
 
       <CreateDesignDialog open={creating} onClose={() => setCreating(false)} onChat={() => navigate('/workspace')} />
 
+      <AnimatePresence>
       {lesson ? (
-        <div role="dialog" aria-modal="true" aria-label={lesson.title} className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4 backdrop-blur-sm" onClick={() => setLesson(null)}>
-          <div className="w-full max-w-md overflow-hidden rounded-2xl bg-[#17181b] ring-1 ring-white/10" onClick={event => event.stopPropagation()}>
+        <m.div key="lesson" exit={{ opacity: 0 }} transition={LEAVE} role="dialog" aria-modal="true" aria-label={lesson.title} className="sheet-fade fixed inset-0 z-50 grid place-items-center bg-black/60 p-4 backdrop-blur-sm" onClick={() => setLesson(null)}>
+          <div className="sheet-in w-full max-w-md overflow-hidden rounded-2xl bg-[#17181b] ring-1 ring-white/10" onClick={event => event.stopPropagation()}>
             <div className="relative grid h-36 place-items-center" style={{ background: lesson.art }}>
               <lesson.icon className="h-14 w-14 text-white/90" strokeWidth={1.4} />
               <button type="button" onClick={() => setLesson(null)} aria-label="Close" className="absolute right-3 top-3 grid h-7 w-7 place-items-center rounded-full bg-black/40 text-white hover:bg-black/60"><X className="h-4 w-4" /></button>
@@ -382,12 +394,14 @@ export default function CanvasHome() {
               </div>
             </div>
           </div>
-        </div>
+        </m.div>
       ) : null}
+      </AnimatePresence>
 
+      <AnimatePresence>
       {toDelete ? (
-        <div role="alertdialog" aria-modal="true" aria-label="Delete design" className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-sm rounded-2xl bg-[#17181b] p-5 ring-1 ring-white/10">
+        <m.div key="delete" exit={{ opacity: 0 }} transition={LEAVE} role="alertdialog" aria-modal="true" aria-label="Delete design" className="sheet-fade fixed inset-0 z-50 grid place-items-center bg-black/60 p-4 backdrop-blur-sm">
+          <div className="sheet-in w-full max-w-sm rounded-2xl bg-[#17181b] p-5 ring-1 ring-white/10">
             <h2 className="text-[15px] font-semibold">Delete “{toDelete.name}”?</h2>
             <p className="mt-1.5 text-[12.5px] leading-5 text-muted-foreground">The design and all its pages are removed from this device. This can't be undone.</p>
             <div className="mt-5 flex justify-end gap-2">
@@ -395,8 +409,9 @@ export default function CanvasHome() {
               <button type="button" onClick={confirmDelete} className="h-8 rounded-full bg-red-500 px-4 text-[12px] font-semibold text-white">Delete</button>
             </div>
           </div>
-        </div>
+        </m.div>
       ) : null}
+      </AnimatePresence>
     </main>
   )
 }

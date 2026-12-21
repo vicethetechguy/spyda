@@ -587,8 +587,9 @@
 }
 
 @keyframes landing-enter {
-  from { opacity: 0; transform: translateY(14px); }
-  to { opacity: 1; transform: none; }
+  /* Movement only: the headline is readable from the first frame, however slow the device. */
+  from { transform: translateY(14px); }
+  to { transform: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1062,7 +1063,8 @@
  */
 @media (max-width: 1023px) {
   .spyda-editor { height: auto !important; min-height: 100dvh; overflow: visible !important; }
-  .spyda-editor .mac-workspace { flex-direction: column; flex: none !important; min-height: 0; }
+  /* Full width even inside a row (the video Media and Export pages), where it would grow to its content. */
+  .spyda-editor .mac-workspace { flex-direction: column; flex: none !important; width: 100%; min-width: 0; min-height: 0; }
   .spyda-editor .mac-workspace > * { width: 100% !important; max-width: 100%; flex: none !important; }
   .spyda-editor .mac-workspace > :not(.mac-sidebar) { order: -1; height: 58vh; min-height: 300px; }
   /* The video page switcher stays at the bottom of the screen while the page scrolls. */
@@ -1169,6 +1171,31 @@
 @keyframes motion-stage { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 .motion-stage { animation: motion-stage 380ms cubic-bezier(0.16, 1, 0.3, 1) both; }
 @media (prefers-reduced-motion: reduce) { .motion-stage { animation: none; } }
+
+/* Shared movement: entrances. Sliding and leaving are Motion's (components/ui/MotionKit.tsx). */
+@keyframes sheet-in { from { opacity: 0; transform: translateY(14px) scale(0.97); } }
+@keyframes sheet-fade { from { opacity: 0; } }
+@keyframes landing-bar-in { from { opacity: 0; transform: translateY(-16px); } }
+@keyframes route-line { from { transform: scaleX(0); } to { transform: scaleX(0.92); } }
+.sheet-in { animation: sheet-in 280ms cubic-bezier(0.16, 1, 0.3, 1); }
+.sheet-fade { animation: sheet-fade 160ms ease-out; }
+.card-in { animation: sheet-fade 200ms ease-out; }
+.landing-bar { animation: landing-bar-in 320ms cubic-bezier(0.16, 1, 0.3, 1); }
+/* Waits a moment, so pages that open at once never show it. */
+.route-line {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 9998;
+  height: 2px;
+  transform-origin: 0 50%;
+  background: linear-gradient(90deg, #12866f, #9dfab0);
+  box-shadow: 0 0 10px rgba(157, 250, 176, 0.6);
+  animation: route-line 6s cubic-bezier(0.1, 0.7, 0.2, 1) 140ms both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheet-in, .sheet-fade, .card-in, .landing-bar { animation: none; }
+  .route-line { animation-duration: 1ms; }
+}
 
 /* Install card (components/InstallCard.tsx): slides up from the bottom. */
 @keyframes spyda-install-in { from { opacity: 0; transform: translate(-50%, 18px) scale(0.98); } to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
@@ -1278,7 +1305,7 @@
       0 8px 20px -8px rgb(0 0 0 / 0.6);
   }
   .spyda-glass:active:not(:disabled) {
-    transform: translateY(0.5px);
+    transform: scale(0.98);
   }
   .spyda-glass:focus-visible {
     outline: 2px solid hsl(var(--primary) / 0.7);

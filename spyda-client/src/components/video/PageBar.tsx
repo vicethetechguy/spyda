@@ -1,4 +1,5 @@
 import { Clapperboard, Download, Image as ImageIcon, Library, MusicNote, Palette, Scissors, Sparkles, type LucideIcon } from '../ui/icons'
+import { SlidingPill } from '../ui/MotionKit'
 import type { StudioPage } from '../../lib/video/studio-pages'
 
 /**
@@ -33,8 +34,9 @@ export default function PageBar({ page, onChange }: { page: StudioPage; onChange
               disabled={Boolean(item.soon)}
               onClick={() => onChange(item.id)}
               title={item.soon ? `${item.label}, coming soon: ${item.soon}` : `${item.label}: ${item.hint} (Shift+${item.key})`}
-              className={`relative inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[11px] font-semibold sm:px-3.5 transition-colors ${active ? 'bg-white/[0.14] text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_1px_3px_rgba(0,0,0,0.35)]' : item.soon ? 'cursor-default text-muted-foreground/45' : 'text-muted-foreground hover:bg-white/[0.06] hover:text-foreground'}`}
+              className={`relative isolate inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[11px] font-semibold sm:px-3.5 transition-colors ${active ? 'text-foreground' : item.soon ? 'cursor-default text-muted-foreground/45' : 'text-muted-foreground hover:bg-white/[0.06] hover:text-foreground'}`}
             >
+              {active ? <SlidingPill id="video-page" className="rounded-full bg-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_1px_3px_rgba(0,0,0,0.35)]" /> : null}
               <item.icon className={`h-3.5 w-3.5 ${active ? 'text-primary' : ''}`} />
               <span className={active ? '' : 'hidden sm:inline'}>{item.label}</span>
               {item.soon ? <span className="rounded-full bg-white/[0.06] px-1.5 py-px text-[8px] font-medium uppercase tracking-wider">Soon</span> : null}

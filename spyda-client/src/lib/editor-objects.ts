@@ -225,3 +225,9 @@ export function shapeLayer(document: DesignDocument, item: LibraryShape, options
   if (item.native === 'line') return makeLayer(document, 'line', shared)
   return makeLayer(document, 'path', { ...shared, points: item.points, closed: !item.open })
 }
+
+/** Filled shapes that can be joined to or cut from each other: not lines, pictures or colour glows. */
+export function canCombine(object: DesignObject) {
+  if (object.kind !== 'shape' || !object.transform.bounds || object.style.fx?.aura) return false
+  return object.geometry?.type !== 'line' && !(object.geometry?.type === 'path' && object.geometry.closed === false)
+}

@@ -2,6 +2,7 @@ import { SecureImage } from '../components/secure/SecureMedia'
 import { spydaAlert } from '../components/SpydaDialog'
 import { useState, useRef, useCallback, useEffect, useMemo, type FormEvent } from 'react'
 import { useAuth } from '../lib/AuthContext'
+import { useEnter } from '../lib/use-enter'
 import { supabase } from '../lib/supabase'
 import { type AtomBox } from '../lib/design'
 import {  } from '../lib/layout-grid'
@@ -183,6 +184,8 @@ export default function Workspace() {
   const [activeId, setActiveId] = useState(() => {
     try { return new URLSearchParams(window.location.search).get('view') || 'canvas' } catch { return 'canvas' }
   })
+  const contentRef = useRef<HTMLDivElement>(null)
+  useEnter(contentRef, activeId)
   const [aiModel, setAiModel] = useState<AiModel>(() => AI_MODELS.find(model => model.id === 'groq')!)
   const [topbarSlot, setTopbarSlot] = useState<HTMLElement | null>(null)
   const [chatSeed, setChatSeed] = useState<ChatSeed | null>(null)
@@ -445,7 +448,7 @@ export default function Workspace() {
         </div>
 
         {/* Page Content */}
-        <div className={`min-h-0 flex-1 flex flex-col ${activeId === 'canvas' ? 'overflow-hidden' : 'overflow-y-auto'}`}>
+        <div ref={contentRef} className={`min-h-0 flex-1 flex flex-col ${activeId === 'canvas' ? 'overflow-hidden' : 'overflow-y-auto'}`}>
           {activeId === 'canvas' && (
             <ChatView
               modelProvider={aiModel.provider}

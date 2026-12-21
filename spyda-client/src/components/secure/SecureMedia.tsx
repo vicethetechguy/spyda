@@ -1,4 +1,4 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import { Pause, Play } from '../ui/icons'
 import { paintWatermark, useUnlocked, watermarkLogo } from '../../lib/watermark'
 
@@ -56,17 +56,21 @@ type SecureImageProps = {
   clean?: boolean
   /** What a paid download unlocks this picture by; defaults to `src`. */
   unlockKey?: string
+  /** Shown in the picture's place when it can't be loaded. */
+  missing?: ReactNode
 }
 
 /** Use like <img>: same classes (object-fit works on a canvas too). */
-export function SecureImage({ src, alt = '', className = '', style, onLoad, onClick, maxEdge = MAX_EDGE, clean, unlockKey }: SecureImageProps) {
+export function SecureImage({ src, alt = '', className = '', style, onLoad, onClick, maxEdge = MAX_EDGE, clean, unlockKey, missing }: SecureImageProps) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const [ready, setReady] = useState(false)
+  const [failed, setFailed] = useState(false)
   const unlocked = useUnlocked(clean ? null : unlockKey ?? src)
   const marked = !clean && !unlocked
 
   useEffect(() => {
     setReady(false)
+    setFailed(false)
     if (!src) return
     let active = true
     Promise.all([decode(src), marked ? watermarkLogo() : null]).then(([picture, logo]) => {
@@ -91,9 +95,13 @@ export function SecureImage({ src, alt = '', className = '', style, onLoad, onCl
       context.drawImage(buffer, 0, 0)
       setReady(true)
       onLoad?.()
-    }).catch(() => undefined)
+    }).catch(() => { if (active) setFailed(true) })
     return () => { active = false }
   }, [src, maxEdge, marked]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (missing && (failed || !src)) {
+    return <div role="img" aria-label={alt || undefined} className="flex h-full w-full flex-col items-center justify-center gap-2 text-[11px] text-muted-foreground">{missing}</div>
+  }
 
   return (
     <canvas

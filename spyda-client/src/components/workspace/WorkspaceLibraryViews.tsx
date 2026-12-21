@@ -5,6 +5,9 @@ import { useDownload } from '../DownloadProvider'
 import SpydaSelect from '../ui/SpydaSelect'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { AnimatePresence } from 'motion/react'
+import * as m from 'motion/react-m'
+import { LEAVE, SlidingPill } from '../ui/MotionKit'
 import {
   AlertTriangle,
   Clapperboard,
@@ -474,8 +477,9 @@ export function TemplatesView({ onUseTemplate }: { onUseTemplate: (source: strin
             role="tab"
             aria-selected={section === value}
             onClick={() => { setSection(value); setCategory('All') }}
-            className={`inline-flex h-9 items-center gap-2 rounded-lg px-4 text-xs font-semibold transition-colors ${section === value ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+            className={`relative isolate inline-flex h-9 items-center gap-2 rounded-lg px-4 text-xs font-semibold transition-colors ${section === value ? 'text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`}
           >
+            {section === value ? <SlidingPill id="market-section" className="rounded-lg bg-primary" /> : null}
             <Icon className="h-4 w-4" /> {label}
             <span className={`rounded-full px-1.5 text-[10px] ${section === value ? 'bg-black/15' : 'bg-white/[0.06]'}`}>
               {[...community, ...builtIns].filter(item => item.section === value).length}
@@ -500,13 +504,14 @@ export function TemplatesView({ onUseTemplate }: { onUseTemplate: (source: strin
       )}
 
       <div className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
+        <AnimatePresence mode="popLayout" initial={false}>
         {visible.map(item => {
           const isApplying = applying === item.key
           const paid = item.kind === 'community' && item.price > 0 && !item.owned
           return (
-            <article key={item.key} className="group flex flex-col overflow-hidden rounded-lg border border-white/[0.08] bg-surface">
+            <m.article layout="position" layoutDependency={`${section} ${category} ${ownerOnly}`} exit={{ opacity: 0, scale: 0.97, transition: LEAVE }} key={item.key} className="card-in group flex flex-col overflow-hidden rounded-xl bg-surface shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
               <div className="relative aspect-[4/5] overflow-hidden bg-[#0a0a0c]">
-                <SecureImage clean={!!item.template} src={item.source} alt={`${item.name} template`} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]" />
+                <SecureImage missing={<><LayoutTemplate className="h-7 w-7" strokeWidth={1.4} /><span>Preview unavailable</span></>} clean={!!item.template} src={item.source} alt={`${item.name} template`} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]" />
                 {item.template?.editable && (
                   <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded bg-primary/90 px-2 py-1 text-[9px] font-semibold uppercase text-primary-foreground" title={item.section === 'motion' ? 'Opens in the video editor with every clip, title and sound' : 'Opens in the canvas with every layer'}>Editable</span>
                 )}
@@ -543,9 +548,10 @@ export function TemplatesView({ onUseTemplate }: { onUseTemplate: (source: strin
                     : paid ? <>Use · {item.price.toLocaleString()}<SpydaCreditMark className="h-3.5 w-3.5" /></> : 'Use template'}
                 </button>
               </div>
-            </article>
+            </m.article>
           )
         })}
+        </AnimatePresence>
       </div>
 
       {!loadingMarket && !visible.length && (

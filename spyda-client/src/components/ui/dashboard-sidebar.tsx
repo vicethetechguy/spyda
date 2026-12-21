@@ -22,6 +22,12 @@ import {
 } from './icons';
 import InstallAppButton from '../InstallAppButton';
 import BrandMark from '../brand/BrandMark';
+import { SlidingPill } from './MotionKit';
+import { preloadPage, type PageName } from '../../lib/route-preload';
+
+/** Items that open another page: pointing at one starts its download. */
+const PAGE_OF: Record<string, PageName> = { drive: 'drive', design: 'canvas', motion: 'motion', video: 'video', studio: 'studio' };
+const warm = (id: string) => { if (PAGE_OF[id]) preloadPage(PAGE_OF[id]); };
 
 /** Spyda AI is the product itself, so its nav item carries the live liquid-metal mark. */
 // Takes the lucide icon props so it can sit in the same slot, and ignores them:
@@ -332,12 +338,14 @@ function SidebarRail({ currentId, onSelect, taskBadge, className }: {
 }
 
 /** One button in the green pill rail: a round icon, its label beside it when the rail is open. */
-function PillItem({ item, active, expanded, onSelect }: { item: NavItemData; active: boolean; expanded: boolean; onSelect: (id: string) => void }) {
+function PillItem({ item, active, expanded, onSelect, pillId }: { item: NavItemData; active: boolean; expanded: boolean; onSelect: (id: string) => void; pillId: string }) {
   const isMark = item.icon === SpydaAiIcon;
   return (
     <button
       type="button"
       onClick={() => onSelect(item.id)}
+      onPointerEnter={() => warm(item.id)}
+      onFocus={() => warm(item.id)}
       title={expanded ? undefined : item.title}
       aria-label={item.title}
       aria-current={active ? 'page' : undefined}
@@ -346,14 +354,15 @@ function PillItem({ item, active, expanded, onSelect }: { item: NavItemData; act
       } ${expanded && active ? 'bg-white/[0.1]' : expanded ? 'hover:bg-white/[0.06]' : ''}`}
     >
       <span
-        className={`grid h-10 w-10 shrink-0 place-items-center rounded-full transition-transform duration-300 ease-[cubic-bezier(.34,1.56,.64,1)] group-hover:scale-110 group-active:scale-[0.88] ${
+        className={`relative isolate grid h-10 w-10 shrink-0 place-items-center rounded-full transition-[transform,color] duration-300 ease-[cubic-bezier(.34,1.56,.64,1)] group-hover:scale-110 group-active:scale-[0.88] ${
           active
             ? isMark
-              ? 'bg-[#0b1412] ring-2 ring-white/90 shadow-[0_4px_14px_rgba(0,0,0,0.35)]'
-              : 'bg-white text-[#0b3d2e] shadow-[0_4px_14px_rgba(0,0,0,0.35)]'
+              ? ''
+              : 'text-[#0b3d2e]'
             : ''
         }`}
       >
+        {active ? <SlidingPill id={pillId} className={`rounded-full shadow-[0_4px_14px_rgba(0,0,0,0.35)] ${isMark ? 'bg-[#0b1412] ring-2 ring-white/90' : 'bg-white'}`} /> : null}
         <item.icon className="h-[18px] w-[18px]" strokeWidth={1.8} />
       </span>
       {expanded ? <span className={`pill-label min-w-0 flex-1 truncate whitespace-nowrap text-left text-[13px] ${active ? 'font-semibold' : 'font-medium'}`}>{item.title}</span> : null}
@@ -384,6 +393,8 @@ function PillRail({ currentId, onSelect, taskBadge, expanded, onToggle, classNam
   onToggle?: () => void;
   className: string;
 }) {
+  // The phone drawer and the desktop rail are both in the page, so each has its own highlight.
+  const pillId = React.useId();
   const isActive = (item: NavItemData) =>
     item.id === currentId || Boolean(item.children?.some(child => child.id === currentId));
   return (
@@ -421,6 +432,7 @@ function PillRail({ currentId, onSelect, taskBadge, expanded, onToggle, classNam
                 active={isActive(item)}
                 expanded={expanded}
                 onSelect={onSelect}
+                pillId={pillId}
               />
             ))}
           </React.Fragment>
@@ -429,7 +441,7 @@ function PillRail({ currentId, onSelect, taskBadge, expanded, onToggle, classNam
       <div className={`relative mt-2 flex flex-col gap-1 border-t border-white/10 pt-2 ${expanded ? 'px-2' : 'items-center px-1'}`}>
         {expanded ? <div className="pill-label mb-1"><InstallAppButton /></div> : null}
         {spydaAccountItems.items.map(item => (
-          <PillItem key={item.id} item={item} active={item.id === currentId} expanded={expanded} onSelect={onSelect} />
+          <PillItem key={item.id} item={item} active={item.id === currentId} expanded={expanded} onSelect={onSelect} pillId={pillId} />
         ))}
         {onToggle ? (
           <button type="button" onClick={onToggle} aria-label={expanded ? 'Show icons only' : 'Show names'} title={expanded ? 'Show icons only' : 'Show names'}

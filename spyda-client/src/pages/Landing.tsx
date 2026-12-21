@@ -52,6 +52,7 @@ import BrandMark from '../components/brand/BrandMark'
 import HeroField from '../components/HeroField'
 import SpydaCoin from '../components/SpydaCoin'
 import SpydaMotionReel from '../components/SpydaMotionReel'
+import LandingBar from '../components/landing/LandingBar'
 import { useCardDeck } from '../components/landing/useCardDeck'
 
 /* ── Hero mockup: a faithful miniature of the real Spyda workspace (chat-first, icon rail) ── */
@@ -488,7 +489,7 @@ const samples = [
   'spyda-sample-10.jpeg', 'spyda-sample-11.jpeg', 'spyda-sample-12.jpeg',
 ]
 
-const navLinks = [
+const navLinks: ReadonlyArray<readonly [string, string]> = [
   ['#problem', 'Why Spyda'],
   ['#how', 'How it works'],
   ['#features', 'What you control'],
@@ -553,6 +554,7 @@ export default function Landing() {
 
   return (
     <div className="min-h-screen overflow-x-hidden bg-background font-sans text-foreground">
+      <LandingBar links={navLinks} />
       <main>
         {/* Hero: one rounded panel holding the nav, the promise and the ribbon. */}
         <section className="p-2 sm:p-3">
@@ -564,9 +566,9 @@ export default function Landing() {
                 <BrandMark size={32} animated />
                 <span className="font-heading text-lg font-semibold text-white">Spyda</span>
               </Link>
-              <nav className="hidden items-center gap-7 lg:flex" aria-label="Sections">
+              <nav className="hidden items-center gap-7 xl:flex" aria-label="Sections">
                 {navLinks.map(([href, label]) => (
-                  <a key={href} href={href} className="relative font-heading text-[11px] font-medium uppercase tracking-[0.16em] text-white/80 transition-colors after:absolute after:-bottom-1 after:left-0 after:h-px after:w-full after:origin-left after:scale-x-0 after:bg-white after:transition-transform hover:text-white hover:after:scale-x-100">
+                  <a key={href} href={href} className="relative whitespace-nowrap font-heading text-[11px] font-medium uppercase tracking-[0.16em] text-white/80 transition-colors after:absolute after:-bottom-1 after:left-0 after:h-px after:w-full after:origin-left after:scale-x-0 after:bg-white after:transition-transform hover:text-white hover:after:scale-x-100">
                     {label}
                   </a>
                 ))}
@@ -584,8 +586,8 @@ export default function Landing() {
                     <span className="hidden font-heading text-[11px] font-semibold uppercase tracking-[0.14em] xl:inline">Install Spyda</span>
                   </button>
                 )}
-                <Link to="/auth" className="hidden h-10 items-center px-3 font-heading text-[11px] font-semibold uppercase tracking-[0.14em] text-white/85 transition-colors hover:text-white sm:inline-flex">Sign in</Link>
-                <Link to="/auth" className="inline-flex h-10 items-center gap-2 rounded-full bg-primary px-4 font-heading text-[11px] font-semibold uppercase tracking-[0.14em] text-primary-foreground transition-all hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] sm:px-5">
+                <Link to="/auth" className="hidden h-10 items-center whitespace-nowrap px-3 font-heading text-[11px] font-semibold uppercase tracking-[0.14em] text-white/85 transition-colors hover:text-white sm:inline-flex">Sign in</Link>
+                <Link to="/auth" className="inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-full bg-primary px-4 font-heading text-[11px] font-semibold uppercase tracking-[0.14em] text-primary-foreground transition-all hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] sm:px-5">
                   Open Spyda
                 </Link>
               </div>

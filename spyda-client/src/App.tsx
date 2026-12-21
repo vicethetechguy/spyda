@@ -11,6 +11,9 @@ import SpydaSplash from './components/SpydaSplash'
 import WorkspaceErrorBoundary from './components/WorkspaceErrorBoundary'
 import { supabase } from './lib/supabase'
 import { devPreviewEnabled } from './lib/dev-preview'
+import { pages, trackPage } from './lib/route-preload'
+import { MotionRoot } from './components/ui/MotionKit'
+import RouteMotion from './components/RouteMotion'
 
 // Only the landing page is on the critical path. The workspace, admin and auth
 // screens (and Paystack, which the workspace pulls in) download when visited,
@@ -23,7 +26,7 @@ const CHUNK_RELOAD_KEY = 'spyda.chunkReloadAt'
  * from reloading forever.
  */
 function lazyRoute<T extends React.ComponentType>(load: () => Promise<{ default: T }>) {
-  return lazy(() => load().catch(error => {
+  return lazy(() => trackPage(load).catch(error => {
     try {
       const last = Number(window.sessionStorage.getItem(CHUNK_RELOAD_KEY) || 0)
       if (Date.now() - last > 30_000) {
@@ -38,26 +41,26 @@ function lazyRoute<T extends React.ComponentType>(load: () => Promise<{ default:
   }))
 }
 
-const Workspace = lazyRoute(() => import('./pages/Workspace'))
-const Auth = lazyRoute(() => import('./pages/Auth'))
-const Beta = lazyRoute(() => import('./pages/Beta'))
-const Admin = lazyRoute(() => import('./pages/Admin'))
-const Notifications = lazyRoute(() => import('./pages/Notifications'))
-const Editor = lazyRoute(() => import('./pages/Editor'))
-const NewCanvas = lazyRoute(() => import('./pages/NewCanvas'))
-const CanvasHome = lazyRoute(() => import('./pages/CanvasHome'))
-const MotionPipeline = lazyRoute(() => import('./pages/MotionPipeline'))
+const Workspace = lazyRoute(pages.workspace)
+const Auth = lazyRoute(pages.auth)
+const Beta = lazyRoute(pages.beta)
+const Admin = lazyRoute(pages.admin)
+const Notifications = lazyRoute(pages.notifications)
+const Editor = lazyRoute(pages.editor)
+const NewCanvas = lazyRoute(pages.newCanvas)
+const CanvasHome = lazyRoute(pages.canvas)
+const MotionPipeline = lazyRoute(pages.motion)
 
 /** One editor per design: opening another design from the canvas mounts a fresh editor. */
 function KeyedEditor() {
   const { projectId } = useParams<{ projectId: string }>()
   return <Editor key={projectId} />
 }
-const VideoEditor = lazyRoute(() => import('./pages/VideoEditor'))
-const Studio = lazyRoute(() => import('./pages/Studio'))
-const Drive = lazyRoute(() => import('./pages/Drive'))
-const DocsEditor = lazyRoute(() => import('./pages/DocsEditor'))
-const SheetsEditor = lazyRoute(() => import('./pages/SheetsEditor'))
+const VideoEditor = lazyRoute(pages.video)
+const Studio = lazyRoute(pages.studio)
+const Drive = lazyRoute(pages.drive)
+const DocsEditor = lazyRoute(pages.docs)
+const SheetsEditor = lazyRoute(pages.sheets)
 
 /** Each Doc or Sheet mounts its own editor. */
 function KeyedDocs() {
@@ -143,13 +146,17 @@ function App() {
   }
 
   return (
+    <MotionRoot>
     <AuthProvider>
       <BrowserRouter>
+        <RouteMotion />
         <DownloadProvider>
         <TooltipLayer />
         <SpydaDialogHost />
         <FeedbackHost />
         <InstallCard />
+        {/* The only boundary: with one per page, every move would flash the loading screen
+            instead of keeping the current page up (see RouteMotion). */}
         <Suspense fallback={<SpydaSplash message="Loading" />}>
         <Routes>
           <Route path="/" element={<Landing />} />
@@ -165,38 +172,28 @@ function App() {
           } />
           <Route path="/notifications" element={
             <ProtectedRoute>
-              <Suspense fallback={<SpydaSplash message="Opening notifications" />}>
-                <Notifications />
-              </Suspense>
+              <Notifications />
             </ProtectedRoute>
           } />
           <Route path="/motion" element={
             <ProtectedRoute>
-              <Suspense fallback={<SpydaSplash message="Opening motion studio" />}>
-                <MotionPipeline />
-              </Suspense>
+              <MotionPipeline />
             </ProtectedRoute>
           } />
           <Route path="/canvas" element={
             <ProtectedRoute>
-              <Suspense fallback={<SpydaSplash message="Opening canvas mode" />}>
-                <CanvasHome />
-              </Suspense>
+              <CanvasHome />
             </ProtectedRoute>
           } />
           <Route path="/editor/new" element={
             <ProtectedRoute>
-              <Suspense fallback={<SpydaSplash message="Opening canvas mode" />}>
-                <NewCanvas />
-              </Suspense>
+              <NewCanvas />
             </ProtectedRoute>
           } />
           <Route path="/editor/:projectId" element={
             <ProtectedRoute>
               <WorkspaceErrorBoundary>
-                <Suspense fallback={<SpydaSplash message="Opening the layer editor" />}>
-                  <KeyedEditor />
-                </Suspense>
+                <KeyedEditor />
               </WorkspaceErrorBoundary>
             </ProtectedRoute>
           } />
@@ -204,9 +201,7 @@ function App() {
             <Route key={path} path={path} element={
               <ProtectedRoute>
                 <WorkspaceErrorBoundary>
-                  <Suspense fallback={<SpydaSplash message="Opening Studio" />}>
-                    <Studio />
-                  </Suspense>
+                  <Studio />
                 </WorkspaceErrorBoundary>
               </ProtectedRoute>
             } />
@@ -214,9 +209,7 @@ function App() {
           <Route path="/video" element={
             <ProtectedRoute>
               <WorkspaceErrorBoundary>
-                <Suspense fallback={<SpydaSplash message="Opening the video editor" />}>
-                  <VideoEditor />
-                </Suspense>
+                <VideoEditor />
               </WorkspaceErrorBoundary>
             </ProtectedRoute>
           } />
@@ -224,9 +217,7 @@ function App() {
             <Route key={path} path={path} element={
               <ProtectedRoute>
                 <WorkspaceErrorBoundary>
-                  <Suspense fallback={<SpydaSplash message="Opening Spyda Drive" />}>
-                    <Drive />
-                  </Suspense>
+                  <Drive />
                 </WorkspaceErrorBoundary>
               </ProtectedRoute>
             } />
@@ -234,18 +225,14 @@ function App() {
           <Route path="/docs/:docId" element={
             <ProtectedRoute>
               <WorkspaceErrorBoundary>
-                <Suspense fallback={<SpydaSplash message="Opening Spyda Docs" />}>
-                  <KeyedDocs />
-                </Suspense>
+                <KeyedDocs />
               </WorkspaceErrorBoundary>
             </ProtectedRoute>
           } />
           <Route path="/sheets/:sheetId" element={
             <ProtectedRoute>
               <WorkspaceErrorBoundary>
-                <Suspense fallback={<SpydaSplash message="Opening Spyda Sheets" />}>
-                  <KeyedSheets />
-                </Suspense>
+                <KeyedSheets />
               </WorkspaceErrorBoundary>
             </ProtectedRoute>
           } />
@@ -255,6 +242,7 @@ function App() {
         </DownloadProvider>
       </BrowserRouter>
     </AuthProvider>
+    </MotionRoot>
   )
 }
 

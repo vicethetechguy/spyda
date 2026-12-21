@@ -3,6 +3,9 @@ import type { Reference } from '../lib/references'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { ColorSourcesProvider, ColorSwatch, usePhotoPalettesFromUrls } from '../components/ui/ColorPicker'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { AnimatePresence } from 'motion/react'
+import * as m from 'motion/react-m'
+import { LEAVE, SlidingPill } from '../components/ui/MotionKit'
 import {
   ArrowDown, ArrowLeft, ArrowUp, BookOpen, Clapperboard, Copy, Download, ImagePlus, Loader2, LogOut, Mic, Monitor, Play, Plus, Redo2, Shapes, Sparkles, Trash2, Type, Undo2, Upload, X,
 } from '../components/ui/icons'
@@ -281,8 +284,9 @@ function TemplateGallery({ onUse }: { onUse: (id: string) => void }) {
         </div>
       </div>
       <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <AnimatePresence mode="popLayout" initial={false}>
         {previews.filter(({ template }) => filter === 'all' || template.kind === filter).map(({ template, doc }) => (
-          <button key={template.id} type="button" onClick={() => onUse(template.id)} className="spyda-glass group overflow-hidden rounded-2xl bg-[#111214] text-left transition-all hover:-translate-y-0.5">
+          <m.button layout="position" exit={{ opacity: 0, scale: 0.97, transition: LEAVE }} key={template.id} type="button" onClick={() => onUse(template.id)} className="spyda-glass group overflow-hidden rounded-2xl bg-[#111214] text-left">
             <span className="flex h-44 items-center justify-center gap-2 overflow-hidden bg-[#0c0d0f] p-3">
               {doc.pages.slice(0, doc.size.width / doc.size.height < 0.8 ? 3 : 2).map((pageItem, index) => {
                 const ratio = doc.size.width / doc.size.height
@@ -303,8 +307,9 @@ function TemplateGallery({ onUse }: { onUse: (id: string) => void }) {
               <span className="mt-1 block text-[11px] leading-4 text-muted-foreground">{template.description}</span>
               <span className="mt-2.5 inline-flex h-7 items-center rounded-md bg-primary/15 px-2.5 text-[11px] font-semibold text-primary opacity-0 transition-opacity group-hover:opacity-100">Use this template</span>
             </span>
-          </button>
+          </m.button>
         ))}
+        </AnimatePresence>
       </div>
     </section>
   )
@@ -1016,7 +1021,8 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
         <aside className="mac-sidebar flex w-[300px] shrink-0 flex-col overflow-y-auto border-l border-white/[0.06] bg-[#111214]">
           <div role="tablist" aria-label="Inspector" className="sticky top-0 z-10 flex shrink-0 gap-1 border-b border-white/[0.06] bg-[#111214] p-1.5">
             {([['design', 'Design'], ['ai', 'Spyda AI']] as const).map(([id, label]) => (
-              <button key={id} type="button" role="tab" aria-selected={inspectorTab === id} onClick={() => setInspectorTab(id)} className={`inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-md text-[11px] font-semibold transition-colors ${inspectorTab === id ? 'bg-white/[0.08] text-foreground' : 'text-muted-foreground hover:bg-white/[0.04] hover:text-foreground'}`}>
+              <button key={id} type="button" role="tab" aria-selected={inspectorTab === id} onClick={() => setInspectorTab(id)} className={`relative isolate inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-md text-[11px] font-semibold transition-colors ${inspectorTab === id ? 'text-foreground' : 'text-muted-foreground hover:bg-white/[0.04] hover:text-foreground'}`}>
+                {inspectorTab === id ? <SlidingPill id="studio-inspector" className="rounded-md bg-white/[0.08]" /> : null}
                 {id === 'ai' ? <Sparkles className={`h-3.5 w-3.5 ${inspectorTab === id ? 'text-primary' : ''}`} /> : null}{label}
                 {id === 'ai' && assistBusy ? <Loader2 className="h-3 w-3 animate-spin text-primary" /> : null}
               </button>

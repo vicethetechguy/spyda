@@ -23,7 +23,7 @@ import {
 import { CUTOUT_KINDS } from '../core/layer-extraction'
 import { ARTBOARD_MAX, ARTBOARD_MIN, type DesignEditIntent } from '../core/constraint-engine'
 import { putAsset } from '../lib/asset-store'
-import { makeLayer, pathFromPoints, shapeLayer, type NewLayerKind } from '../lib/editor-objects'
+import { canCombine, makeLayer, pathFromPoints, shapeLayer, type NewLayerKind } from '../lib/editor-objects'
 import { describeCanvas, translateOperations } from '../lib/canvas-assist'
 import { prepareImage, requestCanvasAssist } from '../lib/chat'
 import { TOOLS_MODEL_MODE, spydaRequestHeaders } from '../lib/spyda-api'
@@ -61,6 +61,7 @@ import { newMask, type PhotoMask } from '../lib/photo-masks'
 import LayerCanvas from '../components/editor/LayerCanvas'
 import PropertiesPanel from '../components/editor/PropertiesPanel'
 import SelectionPanel, { type AlignMode } from '../components/editor/SelectionPanel'
+import type { CombineMode } from '../lib/shape-combine'
 import LayerList from '../components/editor/LayerList'
 import AssetsPanel from '../components/editor/AssetsPanel'
 import { useAssetImages } from '../components/editor/useAssetImages'
@@ -1394,6 +1395,24 @@ export default function Editor() {
     if (grouped.length) applyStep(grouped.map(object => ({ objectId: object.id, property: 'groupId' as const, value: null })), 'Ungroup')
   }
 
+  /** One new shape in place of the chosen ones, as a single step to undo. */
+  const combineSelection = async (mode: CombineMode) => {
+    const layers = editableSelection.filter(canCombine)
+    if (!design || layers.length < 2) return
+    try {
+      const { COMBINE_LABELS, combineShapes } = await import('../lib/shape-combine')
+      const layer = combineShapes(design, layers, mode)
+      if (!layer) { setNotice({ tone: 'info', text: 'Those shapes leave nothing behind. Move them so they overlap, then try again.' }); return }
+      applyStep([
+        ...layers.map(object => ({ objectId: object.id, property: 'removed' as const, value: true })),
+        { objectId: layer.id, property: 'create', value: layer },
+      ], COMBINE_LABELS[mode])
+      setSelection([layer.id])
+    } catch {
+      setNotice({ tone: 'error', text: 'Those shapes could not be combined. Check your connection and try again.' })
+    }
+  }
+
   /** Copies of every selected layer; grouped copies form a new group of their own. */
   const duplicateSelection = () => {
     if (!editableSelection.length) return
@@ -1791,6 +1810,7 @@ export default function Editor() {
       onDistribute={distribute}
       onGroup={groupSelection}
       onUngroup={ungroupSelection}
+      onCombine={mode => void combineSelection(mode)}
       onDuplicate={duplicateSelection}
       onDelete={deleteSelection}
       onOpacity={value => applyStep(editableSelection.map(object => ({ objectId: object.id, property: 'opacity' as const, value })), 'Opacity', 'opacity:selection')}
