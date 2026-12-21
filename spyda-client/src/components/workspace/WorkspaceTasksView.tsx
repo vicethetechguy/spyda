@@ -88,7 +88,7 @@ export function WelcomeRewardPrompt({
       <div role="dialog" aria-modal="true" aria-labelledby="welcome-reward-title" className="relative w-full max-w-[520px] overflow-hidden rounded-xl border border-primary/25 bg-[#080b09] shadow-[0_30px_100px_rgba(0,0,0,.65)]">
         <div className="absolute inset-x-0 top-0 h-1 bg-[linear-gradient(90deg,#9dfab0,#8bd3ff,#ffffff)]" />
         <div className="absolute right-0 top-0 h-44 w-44 bg-primary/[0.08] blur-[70px]" />
-        <button type="button" onClick={onDismiss} aria-label="Dismiss reward" className="absolute right-4 top-4 z-10 inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.08] bg-black/20 text-muted-foreground transition-colors hover:text-foreground">
+        <button type="button" onClick={onDismiss} aria-label="Dismiss reward" className="spyda-glass absolute right-4 top-4 z-10 inline-flex h-8 w-8 items-center justify-center rounded-lg bg-black/20 text-muted-foreground transition-colors hover:text-foreground">
           <X className="h-4 w-4" />
         </button>
 
@@ -283,10 +283,10 @@ export function TasksView({
                     <p className="mt-2 text-xs font-semibold text-primary">{task.account}</p>
                   </div>
                   <div className="flex gap-2 sm:justify-end">
-                    <a href={task.url} target="_blank" rel="noreferrer" className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg border border-white/[0.1] px-3 text-xs font-semibold transition-colors hover:bg-white/[0.05] sm:flex-none">
+                    <a href={task.url} target="_blank" rel="noreferrer" className="spyda-glass inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg px-3 text-xs font-semibold transition-colors hover:bg-white/[0.05] sm:flex-none">
                       Open X <ExternalLink className="h-3.5 w-3.5" />
                     </a>
-                    <button type="button" onClick={() => void toggleTask(task.id)} disabled={locked || savingTask !== null} className={`inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg px-3 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 sm:min-w-[132px] sm:flex-none ${completed ? 'border border-primary/25 bg-primary/10 text-primary' : 'bg-primary text-primary-foreground hover:bg-primary/90'}`}>
+                    <button type="button" onClick={() => void toggleTask(task.id)} disabled={locked || savingTask !== null} className={`spyda-glass inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg px-3 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 sm:min-w-[132px] sm:flex-none ${completed ?'bg-primary/10 text-primary':'bg-primary text-primary-foreground hover:bg-primary/90'}`}>
                       {savingTask === task.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : completed ? <Check className="h-3.5 w-3.5" /> : null}
                       {completed ? 'Completed' : 'Mark complete'}
                     </button>
@@ -402,7 +402,7 @@ function CommunityTasksSection() {
             <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-primary">New opportunities</p>
             <h2 className="mt-2 font-heading text-2xl font-semibold">Earn while you build with Spyda.</h2>
           </div>
-          <button type="button" onClick={() => void load()} className="inline-flex h-9 items-center rounded-lg border border-white/[0.1] px-3 text-xs font-semibold text-muted-foreground hover:text-foreground">Refresh</button>
+          <button type="button" onClick={() => void load()} className="spyda-glass inline-flex h-9 items-center rounded-lg px-3 text-xs font-semibold text-muted-foreground hover:text-foreground">Refresh</button>
         </div>
       </div>
       <div className="p-4 sm:p-6">
@@ -413,7 +413,7 @@ function CommunityTasksSection() {
             const pending = task.claim_status === 'pending'
             return <article key={task.id} className={`rounded-xl border p-5 ${complete ? 'border-primary/25 bg-primary/[0.035]' : 'border-white/[0.08] bg-black/10'}`}>
               <div className="flex items-start justify-between gap-3"><div><h3 className="font-heading text-base font-semibold">{task.title}</h3><p className="mt-2 text-xs leading-5 text-muted-foreground">{task.description}</p></div><span className="shrink-0 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">+{task.reward_credits} credits</span></div>
-              {task.action_url && <a href={task.action_url} target="_blank" rel="noreferrer" className="mt-4 inline-flex h-9 items-center gap-2 rounded-lg border border-white/[0.1] px-3 text-xs font-semibold hover:bg-white/[0.05]">{task.action_label}<ExternalLink className="h-3.5 w-3.5" /></a>}
+              {task.action_url && <a href={task.action_url} target="_blank" rel="noreferrer" className="spyda-glass mt-4 inline-flex h-9 items-center gap-2 rounded-lg px-3 text-xs font-semibold hover:bg-white/[0.05]">{task.action_label}<ExternalLink className="h-3.5 w-3.5" /></a>}
               {complete ? <p className="mt-4 flex items-center gap-2 text-xs font-semibold text-primary"><Check className="h-4 w-4" /> {task.credits_awarded} credits awarded</p> : pending ? <p className="mt-4 flex items-center gap-2 text-xs font-semibold text-[#8bd3ff]"><Clock3 className="h-4 w-4" /> Proof submitted for review</p> : <div className="mt-4"><label className="block text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Proof of completion</label><p className="mt-1 text-xs leading-5 text-muted-foreground">{task.verification_hint}</p><div className="mt-3 flex gap-2"><input value={proofs[task.id] || ''} onChange={event => setProofs(current => ({ ...current, [task.id]: event.target.value }))} placeholder="Link, @handle, or short proof" className="h-10 min-w-0 flex-1 rounded-lg border border-white/[0.1] bg-background/70 px-3 text-xs outline-none focus:border-primary/50" /><button type="button" onClick={() => void submit(task)} disabled={busyId === task.id} className="inline-flex h-10 shrink-0 items-center gap-2 rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground disabled:opacity-50">{busyId === task.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ShieldCheck className="h-3.5 w-3.5" />} Submit</button></div></div>}
               {task.claim_status === 'rejected' && task.admin_note && <p className="mt-3 rounded-lg border border-amber-500/25 bg-amber-500/[0.06] p-3 text-xs leading-5 text-amber-200">{task.admin_note}</p>}
             </article>

@@ -79,7 +79,7 @@ function FeedbackEdgeTab({ onOpen }: { onOpen: () => void }) {
       }}
       onPointerCancel={() => { drag.current = null }}
       style={{ top: `${top}%` }}
-      className="fixed right-0 z-[85] flex -translate-y-1/2 touch-none select-none flex-col items-center gap-1.5 rounded-l-2xl border border-r-0 border-white/[0.14] bg-[linear-gradient(180deg,#0f7a59_0%,#0a4a37_100%)] px-1.5 py-3 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18),-8px_10px_30px_rgba(0,0,0,0.45)] active:brightness-110"
+      className="spyda-glass fixed right-0 z-[85] flex -translate-y-1/2 touch-none select-none flex-col items-center gap-1.5 rounded-l-2xl border-r-0 bg-[linear-gradient(180deg,#0f7a59_0%,#0a4a37_100%)] px-1.5 py-3 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18),-8px_10px_30px_rgba(0,0,0,0.45)] active:brightness-110"
     >
       <MessageSquareText className="h-4 w-4" />
       <span className="text-[10px] font-semibold tracking-[0.08em] [writing-mode:vertical-rl] rotate-180">Feedback</span>
@@ -199,7 +199,7 @@ export function FeedbackHost() {
         <button
           type="button"
           onClick={openBox}
-          className="fixed inset-x-0 bottom-5 z-[90] mx-auto flex w-fit max-w-[calc(100vw-2rem)] items-center gap-2.5 rounded-full border border-white/[0.12] bg-[#0b1310]/90 py-2 pl-2 pr-4 text-[12px] text-white/80 shadow-[0_18px_50px_rgba(0,0,0,0.55)] backdrop-blur-xl animate-fade-in"
+          className="spyda-glass fixed inset-x-0 bottom-5 z-[90] mx-auto flex w-fit max-w-[calc(100vw-2rem)] items-center gap-2.5 rounded-full bg-[#0b1310]/90 py-2 pl-2 pr-4 text-[12px] text-white/80 shadow-[0_18px_50px_rgba(0,0,0,0.55)] backdrop-blur-xl animate-fade-in"
         >
           {touch ? (
             <span className="grid h-6 w-6 place-items-center rounded-full bg-primary/20 text-primary"><MessageSquareText className="h-3.5 w-3.5" /></span>
@@ -260,7 +260,7 @@ export function FeedbackHost() {
                         role="radio"
                         aria-checked={chosen}
                         onClick={() => setKind(id)}
-                        className={`flex flex-col items-center gap-1 rounded-xl border py-2 text-[11px] font-medium transition-[background-color,border-color,color,transform] active:scale-[0.97] ${chosen ? 'border-primary/40 bg-primary/[0.1] text-white' : 'border-white/[0.07] bg-white/[0.025] text-white/60 hover:bg-white/[0.05] hover:text-white/85'}`}
+                        className={`spyda-glass flex flex-col items-center gap-1 rounded-xl py-2 text-[11px] font-medium transition-[background-color,color,transform] active:scale-[0.97] ${chosen ?'bg-primary/[0.1] text-white':'text-white/60 hover:bg-white/[0.05] hover:text-white/85'}`}
                       >
                         <Icon className={`h-4 w-4 ${chosen ? tint : ''}`} />
                         {label}

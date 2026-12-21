@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
-import AssistPanel, { type AssistCopy, type AssistEntry } from '../editor/AssistPanel'
+import AssistPanel, { sentAttachments, type AssistCopy, type AssistEntry } from '../editor/AssistPanel'
 import { Loader2, Sparkles, X } from '../ui/icons'
 import type { Reference } from '../../lib/references'
 
@@ -22,7 +22,7 @@ export function useToolAssist(work: (instruction: string, attached: Reference[])
   const send = useCallback(async (instruction: string, attached: Reference[] = []) => {
     if (busyRef.current) return
     busyRef.current = true
-    setEntries(current => [...current, entry('user', instruction)])
+    setEntries(current => [...current, { ...entry('user', instruction), attachments: sentAttachments(attached) }])
     setDraft('')
     setBusy(true)
     try {
@@ -55,7 +55,7 @@ export function ToolAssistButton({ open, busy, onClick }: { open: boolean; busy?
       aria-pressed={open}
       aria-label="Spyda AI"
       title="Work with Spyda AI"
-      className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-[12px] font-semibold transition-colors sm:px-3 ${open ? 'border-primary/50 bg-primary/15 text-primary' : 'border-white/[0.1] hover:bg-white/[0.08]'}`}
+      className={`spyda-glass inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-semibold transition-colors sm:px-3 ${open ?'bg-primary/15 text-primary':'hover:bg-white/[0.08]'}`}
     >
       {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
       <span className="hidden sm:inline">Spyda AI</span>

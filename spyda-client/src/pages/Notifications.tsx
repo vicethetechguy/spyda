@@ -130,7 +130,7 @@ export default function Notifications() {
             onClick={goBack}
             aria-label="Back"
             title="Back"
-            className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-white/[0.1] bg-white/[0.04] text-white/80 transition-[background-color,color,transform] hover:bg-white/[0.08] hover:text-white active:scale-95"
+            className="spyda-glass grid h-10 w-10 shrink-0 place-items-center rounded-full text-white/80 transition-[background-color,color,transform] hover:bg-white/[0.08] hover:text-white active:scale-95"
           >
             <ArrowLeft className="h-[18px] w-[18px]" strokeWidth={2.2} />
           </button>

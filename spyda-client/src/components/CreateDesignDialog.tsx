@@ -177,14 +177,14 @@ function Carousel({ title, children }: { title: string; children: React.ReactNod
           {children}
         </div>
         {!edges.start ? (
-          <button type="button" onClick={() => page(-1)} aria-label={`Scroll ${title} back`} className="absolute left-0 top-[66px] flex h-10 w-10 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/10 bg-[#202226] text-foreground shadow-[0_6px_18px_rgba(0,0,0,0.45)] transition-colors hover:bg-[#2a2d31]">
+          <button type="button" onClick={() => page(-1)} aria-label={`Scroll ${title} back`} className="spyda-glass absolute left-0 top-[66px] flex h-10 w-10 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-[#202226] text-foreground shadow-[0_6px_18px_rgba(0,0,0,0.45)] transition-colors hover:bg-[#2a2d31]">
             <ChevronRight className="h-4 w-4 rotate-180" />
           </button>
         ) : null}
         {!edges.end ? (
           <>
             <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-16 bg-gradient-to-l from-[#0f1012] to-transparent" />
-            <button type="button" onClick={() => page(1)} aria-label={`Scroll ${title} forward`} className="absolute right-0 top-[66px] flex h-10 w-10 -translate-y-1/2 translate-x-1/3 items-center justify-center rounded-full border border-white/10 bg-[#202226] text-foreground shadow-[0_6px_18px_rgba(0,0,0,0.45)] transition-colors hover:bg-[#2a2d31]">
+            <button type="button" onClick={() => page(1)} aria-label={`Scroll ${title} forward`} className="spyda-glass absolute right-0 top-[66px] flex h-10 w-10 -translate-y-1/2 translate-x-1/3 items-center justify-center rounded-full bg-[#202226] text-foreground shadow-[0_6px_18px_rgba(0,0,0,0.45)] transition-colors hover:bg-[#2a2d31]">
               <ChevronRight className="h-4 w-4" />
             </button>
           </>
@@ -313,7 +313,7 @@ export default function CreateDesignDialog({ open, onClose, current, onContinue,
           <button
             type="button"
             onClick={() => { onClose(); onContinue?.() }}
-            className="group mt-4 flex w-full items-center gap-4 rounded-[18px] border border-primary/25 bg-[linear-gradient(120deg,rgba(157,250,176,0.10),rgba(18,134,111,0.06)_45%,rgba(255,255,255,0.02))] p-3 text-left transition-colors hover:border-primary/50 sm:gap-5 sm:p-4"
+            className="spyda-glass group mt-4 flex w-full items-center gap-4 rounded-[18px] bg-primary/15 bg-[linear-gradient(120deg,rgba(157,250,176,0.10),rgba(18,134,111,0.06)_45%,rgba(255,255,255,0.02))] p-3 text-left transition-colors sm:gap-5 sm:p-4"
           >
             <SecureImage src={current.image} alt="" className="h-[92px] w-[74px] shrink-0 rounded-[10px] object-cover ring-1 ring-white/10 sm:h-[108px] sm:w-[86px]" />
             <span className="min-w-0 flex-1">
@@ -356,7 +356,7 @@ export default function CreateDesignDialog({ open, onClose, current, onContinue,
       <section>
         <h3 className="font-heading text-[18px] font-semibold">{results.length ? `Results for “${query.trim()}”` : `Nothing matches “${query.trim()}”`}</h3>
         {results.length ? grid(results) : (
-          <button type="button" onClick={() => { setQuery(''); setCategory('custom') }} className="mt-4 inline-flex h-10 items-center gap-2 rounded-full border border-white/10 px-4 text-[13px] text-foreground/90 hover:border-primary/40">
+          <button type="button" onClick={() => { setQuery(''); setCategory('custom') }} className="spyda-glass mt-4 inline-flex h-10 items-center gap-2 rounded-full px-4 text-[13px] text-foreground/90">
             <Maximize2 className="h-4 w-4 text-primary" /> Make a custom size instead
           </button>
         )}

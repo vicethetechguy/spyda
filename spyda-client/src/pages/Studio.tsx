@@ -20,7 +20,7 @@ import { EXPORT_FORMATS, exportDoc, type ExportFormat } from '../lib/studio/expo
 import { videoStill } from '../lib/studio/render'
 import { STUDIO_TEMPLATES } from '../lib/studio/templates'
 import SliderValue from '../components/ui/SliderValue'
-import AssistPanel, { type AssistCopy, type AssistEntry } from '../components/editor/AssistPanel'
+import AssistPanel, { sentAttachments, type AssistCopy, type AssistEntry } from '../components/editor/AssistPanel'
 import { applyStudioOperations, picturesUsed, describeStudio } from '../lib/studio/assist'
 import { asksForWholeDocument, batchSizeFor, buildBatches, buildReferences, requestOutline, requestPages, type BuildLevel } from '../lib/studio/build'
 import StudioBuildCard, { type BuildProgress } from '../components/studio/StudioBuildCard'
@@ -180,7 +180,7 @@ function ColorField({ label, value, onChange, allowNone }: { label: string; valu
 
 function Toggle({ label, active, onClick, children }: { label: string; active: boolean; onClick: () => void; children: ReactNode }) {
   return (
-    <button type="button" title={label} aria-label={label} aria-pressed={active} onClick={onClick} className={`flex h-8 min-w-0 flex-1 items-center justify-center rounded-md border text-[11px] transition-colors ${active ? 'border-primary/50 bg-primary/15 text-primary' : 'border-white/[0.08] bg-white/[0.04] text-muted-foreground hover:border-white/20 hover:text-foreground'}`}>
+    <button type="button" title={label} aria-label={label} aria-pressed={active} onClick={onClick} className={`spyda-glass flex h-8 min-w-0 flex-1 items-center justify-center rounded-md text-[11px] transition-colors ${active ?'bg-primary/15 text-primary':'text-muted-foreground hover:text-foreground'}`}>
       {children}
     </button>
   )
@@ -249,10 +249,10 @@ function Presenter({ doc, urls, start, onClose }: { doc: StudioDoc; urls: Map<st
         </div>
       </div>
       <div className="flex h-16 shrink-0 items-center justify-center gap-3">
-        <button type="button" onClick={() => go(index - 1)} disabled={index === 0} aria-label="Previous page" className="h-11 w-11 rounded-full border border-white/20 bg-white/[0.08] text-lg hover:bg-primary/20 disabled:opacity-30">‹</button>
+        <button type="button" onClick={() => go(index - 1)} disabled={index === 0} aria-label="Previous page" className="spyda-glass h-11 w-11 rounded-full text-lg hover:bg-primary/20 disabled:opacity-30">‹</button>
         <span className="min-w-[70px] text-center text-[13px] font-semibold text-white/80">{index + 1} / {doc.pages.length}</span>
-        <button type="button" onClick={() => go(index + 1)} disabled={index === doc.pages.length - 1} aria-label="Next page" className="h-11 w-11 rounded-full border border-white/20 bg-white/[0.08] text-lg hover:bg-primary/20 disabled:opacity-30">›</button>
-        <button type="button" onClick={onClose} className="ml-4 inline-flex h-11 items-center gap-1.5 rounded-full border border-white/20 bg-white/[0.08] px-4 text-[12px] font-semibold hover:bg-white/[0.15]"><X className="h-4 w-4" /> Exit</button>
+        <button type="button" onClick={() => go(index + 1)} disabled={index === doc.pages.length - 1} aria-label="Next page" className="spyda-glass h-11 w-11 rounded-full text-lg hover:bg-primary/20 disabled:opacity-30">›</button>
+        <button type="button" onClick={onClose} className="spyda-glass ml-4 inline-flex h-11 items-center gap-1.5 rounded-full px-4 text-[12px] font-semibold hover:bg-white/[0.15]"><X className="h-4 w-4" /> Exit</button>
       </div>
       {doc.pages[index].notes ? <p className="pointer-events-none absolute bottom-20 left-1/2 max-w-2xl -translate-x-1/2 rounded-lg bg-black/70 px-4 py-2 text-center text-[12px] text-white/70">{doc.pages[index].notes}</p> : null}
       <div className="absolute bottom-0 left-0 h-[3px] bg-primary transition-[width] duration-500" style={{ width: `${((index + 1) / doc.pages.length) * 100}%` }} />
@@ -276,13 +276,13 @@ function TemplateGallery({ onUse }: { onUse: (id: string) => void }) {
         </div>
         <div className="flex gap-1.5">
           {(['all', 'ebook', 'presentation'] as const).map(value => (
-            <button key={value} type="button" onClick={() => setFilter(value)} aria-pressed={filter === value} className={`h-8 rounded-lg border px-3 text-[12px] font-semibold transition-colors ${filter === value ? 'border-primary/50 bg-primary/15 text-primary' : 'border-white/[0.08] bg-white/[0.04] text-muted-foreground hover:text-foreground'}`}>{value === 'all' ? 'All' : value === 'ebook' ? 'Ebooks' : 'Presentations'}</button>
+            <button key={value} type="button" onClick={() => setFilter(value)} aria-pressed={filter === value} className={`spyda-glass h-8 rounded-lg px-3 text-[12px] font-semibold transition-colors ${filter === value ?'bg-primary/15 text-primary':'text-muted-foreground hover:text-foreground'}`}>{value === 'all' ? 'All' : value === 'ebook' ? 'Ebooks' : 'Presentations'}</button>
           ))}
         </div>
       </div>
       <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {previews.filter(({ template }) => filter === 'all' || template.kind === filter).map(({ template, doc }) => (
-          <button key={template.id} type="button" onClick={() => onUse(template.id)} className="group overflow-hidden rounded-2xl border border-white/[0.08] bg-[#111214] text-left transition-all hover:-translate-y-0.5 hover:border-primary/40">
+          <button key={template.id} type="button" onClick={() => onUse(template.id)} className="spyda-glass group overflow-hidden rounded-2xl bg-[#111214] text-left transition-all hover:-translate-y-0.5">
             <span className="flex h-44 items-center justify-center gap-2 overflow-hidden bg-[#0c0d0f] p-3">
               {doc.pages.slice(0, doc.size.width / doc.size.height < 0.8 ? 3 : 2).map((pageItem, index) => {
                 const ratio = doc.size.width / doc.size.height
@@ -341,7 +341,7 @@ function StudioHome() {
                 <p className="mt-1 text-[13px] leading-6 text-muted-foreground">{copy}</p>
                 <div className="mt-4 flex flex-wrap gap-2">
                   {SIZES[kind].map((size, index) => (
-                    <button key={size.id} type="button" onClick={() => create(kind, size.id)} className={`h-9 rounded-lg px-3 text-[12px] font-semibold transition-colors ${index === 0 ? 'bg-primary text-primary-foreground' : 'border border-white/[0.1] bg-white/[0.04] hover:bg-white/[0.08]'}`}>{size.name}</button>
+                    <button key={size.id} type="button" onClick={() => create(kind, size.id)} className={`spyda-glass h-9 rounded-lg px-3 text-[12px] font-semibold transition-colors ${index === 0 ?'bg-primary text-primary-foreground':'hover:bg-white/[0.08]'}`}>{size.name}</button>
                   ))}
                 </div>
               </div>
@@ -521,7 +521,7 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
   const runEdit = useCallback(async (instruction: string, attached: Reference[] = [], echo = true) => {
     if (assistBusy) return
     const entry = (role: AssistEntry['role'], text: string, error = false): AssistEntry => ({ id: `${Date.now()}-${Math.random()}`, role, text, error })
-    if (echo) setAssistEntries(current => [...current, entry('user', instruction)])
+    if (echo) setAssistEntries(current => [...current, { ...entry('user', instruction), attachments: sentAttachments(attached) }])
     setAssistDraft('')
     setAssistBusy(true)
     const asked = docRef.current
@@ -625,7 +625,7 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
     if (assistBusy) return
     const stage = build?.progress.stage
     if (stage === 'outline' || stage === 'writing') return
-    const echo = () => setAssistEntries(current => [...current, { id: `${Date.now()}-${Math.random()}`, role: 'user', text: instruction }])
+    const echo = () => setAssistEntries(current => [...current, { id: `${Date.now()}-${Math.random()}`, role: 'user', text: instruction, attachments: sentAttachments(attached) }])
     // Spyda asked about the subject: this message is the answer, and the build goes on with it.
     if (build && build.progress.stage === 'question') {
       const { pages, level, replace } = build.progress
@@ -922,8 +922,8 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
             const opening = inspectorTab !== 'ai'
             setInspectorTab(opening ? 'ai' : 'design')
             if (opening) setRevealAssist(n => n + 1)
-          }} aria-pressed={inspectorTab === 'ai'} aria-label="Spyda AI" title="Write and design with Spyda AI" className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-[11px] font-semibold transition-colors sm:px-3 ${inspectorTab === 'ai' ? 'border-primary/50 bg-primary/15 text-primary' : 'border-white/[0.1] hover:bg-white/[0.08]'}`}><Sparkles className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Spyda AI</span></button>
-          <button type="button" onClick={() => setPresenting(pageIndex)} aria-label={doc.kind === 'ebook' ? 'Read' : 'Present'} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-white/[0.1] px-2.5 sm:px-3 text-[11px] font-semibold hover:bg-white/[0.08]" title="Present from this page (F5)"><Play className="h-3.5 w-3.5" /> <span className="hidden sm:inline">{doc.kind === 'ebook' ? 'Read' : 'Present'}</span></button>
+          }} aria-pressed={inspectorTab === 'ai'} aria-label="Spyda AI" title="Write and design with Spyda AI" className={`spyda-glass inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[11px] font-semibold transition-colors sm:px-3 ${inspectorTab ==='ai'?'bg-primary/15 text-primary':'hover:bg-white/[0.08]'}`}><Sparkles className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Spyda AI</span></button>
+          <button type="button" onClick={() => setPresenting(pageIndex)} aria-label={doc.kind === 'ebook' ? 'Read' : 'Present'} className="spyda-glass inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 sm:px-3 text-[11px] font-semibold hover:bg-white/[0.08]" title="Present from this page (F5)"><Play className="h-3.5 w-3.5" /> <span className="hidden sm:inline">{doc.kind === 'ebook' ? 'Read' : 'Present'}</span></button>
           <SpydaSelect
             ariaLabel="Download format"
             value={'' as string}
@@ -933,7 +933,7 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
             menuWidth={290}
             className="h-8 rounded-md bg-primary px-2 text-[11px] font-semibold text-primary-foreground hover:bg-primary/90 sm:px-3 [&_span]:text-primary-foreground"
           />
-          <button type="button" onClick={() => { saveDoc(docRef.current); navigate(fromDrive ? '/drive' : '/workspace') }} aria-label="Done" title="Save and go back" className="inline-flex h-8 items-center gap-1.5 rounded-md border border-white/[0.1] px-2.5 text-[11px] font-semibold hover:bg-white/[0.08] sm:px-3"><LogOut className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Done</span></button>
+          <button type="button" onClick={() => { saveDoc(docRef.current); navigate(fromDrive ? '/drive' : '/workspace') }} aria-label="Done" title="Save and go back" className="spyda-glass inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[11px] font-semibold hover:bg-white/[0.08] sm:px-3"><LogOut className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Done</span></button>
         </div>
       </header>
 
@@ -950,11 +950,11 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
                   {item.transition.type !== 'none' ? <span className="absolute right-1 top-1 rounded bg-black/70 px-1 text-[8px] text-primary">{TRANSITIONS.find(t => t.id === item.transition.type)?.name}</span> : null}
                 </button>
                 <div className={`mt-1.5 gap-1 ${index === pageIndex ? 'flex' : 'hidden group-hover:flex'}`}>
-                  <button type="button" onClick={() => movePage(index, -1)} disabled={index === 0} aria-label="Move page up" className="flex h-6 flex-1 items-center justify-center rounded border border-white/[0.08] bg-white/[0.04] disabled:opacity-30"><ArrowUp className="h-3 w-3" /></button>
-                  <button type="button" onClick={() => movePage(index, 1)} disabled={index === doc.pages.length - 1} aria-label="Move page down" className="flex h-6 flex-1 items-center justify-center rounded border border-white/[0.08] bg-white/[0.04] disabled:opacity-30"><ArrowDown className="h-3 w-3" /></button>
-                  <button type="button" onClick={() => addPage(index)} aria-label="Add a page after this one" title={`Add a new ${doc.kind === 'ebook' ? 'page' : 'slide'} after this one`} className="flex h-6 flex-1 items-center justify-center rounded border border-primary/40 bg-primary/15 text-primary hover:bg-primary/25"><Plus className="h-3.5 w-3.5" /></button>
-                  <button type="button" onClick={() => duplicatePage(index)} aria-label="Duplicate page" className="flex h-6 flex-1 items-center justify-center rounded border border-white/[0.08] bg-white/[0.04]"><Copy className="h-3 w-3" /></button>
-                  <button type="button" onClick={() => deletePage(index)} disabled={doc.pages.length <= 1} aria-label="Delete page" className="flex h-6 flex-1 items-center justify-center rounded border border-white/[0.08] bg-white/[0.04] hover:bg-red-500/20 disabled:opacity-30"><Trash2 className="h-3 w-3" /></button>
+                  <button type="button" onClick={() => movePage(index, -1)} disabled={index === 0} aria-label="Move page up" className="spyda-glass flex h-6 flex-1 items-center justify-center rounded disabled:opacity-30"><ArrowUp className="h-3 w-3" /></button>
+                  <button type="button" onClick={() => movePage(index, 1)} disabled={index === doc.pages.length - 1} aria-label="Move page down" className="spyda-glass flex h-6 flex-1 items-center justify-center rounded disabled:opacity-30"><ArrowDown className="h-3 w-3" /></button>
+                  <button type="button" onClick={() => addPage(index)} aria-label="Add a page after this one" title={`Add a new ${doc.kind === 'ebook' ? 'page' : 'slide'} after this one`} className="spyda-glass flex h-6 flex-1 items-center justify-center rounded bg-primary/15 text-primary hover:bg-primary/25"><Plus className="h-3.5 w-3.5" /></button>
+                  <button type="button" onClick={() => duplicatePage(index)} aria-label="Duplicate page" className="spyda-glass flex h-6 flex-1 items-center justify-center rounded"><Copy className="h-3 w-3" /></button>
+                  <button type="button" onClick={() => deletePage(index)} disabled={doc.pages.length <= 1} aria-label="Delete page" className="spyda-glass flex h-6 flex-1 items-center justify-center rounded hover:bg-red-500/20 disabled:opacity-30"><Trash2 className="h-3 w-3" /></button>
                 </div>
               </div>
             ))}
@@ -965,7 +965,7 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
         <section className="flex min-w-0 flex-1 flex-col stage-fit" style={{ ['--stage-h' as string]: `calc(48px + min(66vh, (100vw - 32px) / ${doc.size.width / doc.size.height} + 96px))` }}>
           <div className="flex h-12 shrink-0 items-center gap-1.5 overflow-x-auto border-b border-white/[0.06] bg-[#0f1012] px-3">
             {insertButtons.map(button => (
-              <button key={button.label} type="button" onClick={button.onClick} className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-white/[0.08] bg-white/[0.04] px-3 text-[11px] font-semibold hover:border-primary/40 hover:bg-primary/10"><button.icon className="h-3.5 w-3.5 text-primary" /> {button.label}</button>
+              <button key={button.label} type="button" onClick={button.onClick} className="spyda-glass inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-3 text-[11px] font-semibold hover:bg-primary/10"><button.icon className="h-3.5 w-3.5 text-primary" /> {button.label}</button>
             ))}
             <span className="mx-1 h-5 w-px shrink-0 bg-white/10" />
             <button type="button" onClick={() => { setPlayKey(key => key + 1) }} className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-3 text-[11px] font-semibold text-muted-foreground hover:bg-white/[0.06] hover:text-foreground" title="Play this page's effects"><Sparkles className="h-3.5 w-3.5" /> Preview effects</button>
@@ -1066,7 +1066,7 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
 
               {selected.type === 'image' || selected.type === 'video' || selected.type === 'audio' ? (
                 <Section title={selected.type === 'image' ? 'Picture' : selected.type === 'video' ? 'Video' : 'Audio'}>
-                  <button type="button" onClick={() => pickFile(selected.type, selected.id)} className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-md border border-white/[0.08] bg-white/[0.04] text-[11px] font-semibold hover:bg-white/[0.08]"><Upload className="h-3.5 w-3.5" /> Replace {selected.type === 'image' ? 'picture' : selected.type}</button>
+                  <button type="button" onClick={() => pickFile(selected.type, selected.id)} className="spyda-glass inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-md text-[11px] font-semibold hover:bg-white/[0.08]"><Upload className="h-3.5 w-3.5" /> Replace {selected.type === 'image' ? 'picture' : selected.type}</button>
                   {selected.type !== 'audio' ? (
                     <div className="flex gap-1.5">
                       <Toggle label="Fill the box" active={selected.style.fit === 'cover'} onClick={() => updateStyle(selected.id, { fit: 'cover' })}>Fill</Toggle>
@@ -1107,7 +1107,7 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
               <Section title="Entrance effect" action={<button type="button" onClick={() => setPlayKey(key => key + 1)} className="text-[10px] font-semibold text-primary hover:underline">Preview</button>}>
                 <div className="grid grid-cols-3 gap-1.5">
                   {EFFECTS.map(effect => (
-                    <button key={effect.id} type="button" onClick={() => { updateElement(selected.id, { animation: { ...selected.animation, type: effect.id as EffectId } }); setPlayKey(key => key + 1) }} className={`h-8 rounded-md border px-1 text-[10px] font-medium transition-colors ${selected.animation.type === effect.id ? 'border-primary/50 bg-primary/15 text-primary' : 'border-white/[0.08] bg-white/[0.04] hover:border-white/20'}`}>{effect.name}</button>
+                    <button key={effect.id} type="button" onClick={() => { updateElement(selected.id, { animation: { ...selected.animation, type: effect.id as EffectId } }); setPlayKey(key => key + 1) }} className={`spyda-glass h-8 rounded-md px-1 text-[10px] font-medium transition-colors ${selected.animation.type === effect.id ?'bg-primary/15 text-primary':''}`}>{effect.name}</button>
                   ))}
                 </div>
                 {selected.animation.type !== 'none' ? (
@@ -1120,10 +1120,10 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
 
               <Section title="Arrange">
                 <div className="grid grid-cols-4 gap-1.5">
-                  <button type="button" onClick={() => reorder(1)} title="Bring forward" aria-label="Bring forward" className="flex h-8 items-center justify-center rounded-md border border-white/[0.08] bg-white/[0.04] hover:bg-white/[0.08]"><ArrowUp className="h-3.5 w-3.5" /></button>
-                  <button type="button" onClick={() => reorder(-1)} title="Send backward" aria-label="Send backward" className="flex h-8 items-center justify-center rounded-md border border-white/[0.08] bg-white/[0.04] hover:bg-white/[0.08]"><ArrowDown className="h-3.5 w-3.5" /></button>
-                  <button type="button" onClick={duplicateSelected} title="Duplicate (Ctrl+D)" aria-label="Duplicate" className="flex h-8 items-center justify-center rounded-md border border-white/[0.08] bg-white/[0.04] hover:bg-white/[0.08]"><Copy className="h-3.5 w-3.5" /></button>
-                  <button type="button" onClick={removeSelected} title="Delete (Del)" aria-label="Delete" className="flex h-8 items-center justify-center rounded-md border border-white/[0.08] bg-white/[0.04] hover:bg-red-500/20"><Trash2 className="h-3.5 w-3.5" /></button>
+                  <button type="button" onClick={() => reorder(1)} title="Bring forward" aria-label="Bring forward" className="spyda-glass flex h-8 items-center justify-center rounded-md hover:bg-white/[0.08]"><ArrowUp className="h-3.5 w-3.5" /></button>
+                  <button type="button" onClick={() => reorder(-1)} title="Send backward" aria-label="Send backward" className="spyda-glass flex h-8 items-center justify-center rounded-md hover:bg-white/[0.08]"><ArrowDown className="h-3.5 w-3.5" /></button>
+                  <button type="button" onClick={duplicateSelected} title="Duplicate (Ctrl+D)" aria-label="Duplicate" className="spyda-glass flex h-8 items-center justify-center rounded-md hover:bg-white/[0.08]"><Copy className="h-3.5 w-3.5" /></button>
+                  <button type="button" onClick={removeSelected} title="Delete (Del)" aria-label="Delete" className="spyda-glass flex h-8 items-center justify-center rounded-md hover:bg-red-500/20"><Trash2 className="h-3.5 w-3.5" /></button>
                 </div>
               </Section>
             </>
@@ -1144,16 +1144,16 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
                   </>
                 ) : null}
                 {page.background.image ? <Slider label="Darken" value={page.background.dim} min={0} max={0.8} step={0.01} reset={0} onChange={dim => updatePage(current => ({ background: { ...current.background, dim } }), 'bg:dim')} format={value => `${Math.round(value * 100)}%`} /> : null}
-                <button type="button" onClick={() => change(current => ({ ...current, pages: current.pages.map(item => ({ ...item, background: { ...page.background } })) }))} className="h-8 w-full rounded-md border border-white/[0.08] bg-white/[0.04] text-[11px] font-semibold hover:bg-white/[0.08]">Use this background on every page</button>
+                <button type="button" onClick={() => change(current => ({ ...current, pages: current.pages.map(item => ({ ...item, background: { ...page.background } })) }))} className="spyda-glass h-8 w-full rounded-md text-[11px] font-semibold hover:bg-white/[0.08]">Use this background on every page</button>
               </Section>
               <Section title="Transition" action={<button type="button" onClick={() => setPresenting(Math.max(0, pageIndex - 1))} className="text-[10px] font-semibold text-primary hover:underline" disabled={pageIndex === 0}>Preview</button>}>
                 <div className="grid grid-cols-3 gap-1.5">
                   {TRANSITIONS.map(transition => (
-                    <button key={transition.id} type="button" onClick={() => updatePage(current => ({ transition: { ...current.transition, type: transition.id as TransitionId } }))} className={`h-8 rounded-md border px-1 text-[10px] font-medium transition-colors ${page.transition.type === transition.id ? 'border-primary/50 bg-primary/15 text-primary' : 'border-white/[0.08] bg-white/[0.04] hover:border-white/20'}`}>{transition.name}</button>
+                    <button key={transition.id} type="button" onClick={() => updatePage(current => ({ transition: { ...current.transition, type: transition.id as TransitionId } }))} className={`spyda-glass h-8 rounded-md px-1 text-[10px] font-medium transition-colors ${page.transition.type === transition.id ?'bg-primary/15 text-primary':''}`}>{transition.name}</button>
                   ))}
                 </div>
                 {page.transition.type !== 'none' ? <Slider label="Duration" value={page.transition.duration} min={0.2} max={2.5} step={0.05} reset={0.7} onChange={duration => updatePage(current => ({ transition: { ...current.transition, duration } }), 'transition')} format={value => `${value.toFixed(2)}s`} /> : null}
-                <button type="button" onClick={() => change(current => ({ ...current, pages: current.pages.map(item => ({ ...item, transition: { ...page.transition } })) }))} className="h-8 w-full rounded-md border border-white/[0.08] bg-white/[0.04] text-[11px] font-semibold hover:bg-white/[0.08]">Use on every page</button>
+                <button type="button" onClick={() => change(current => ({ ...current, pages: current.pages.map(item => ({ ...item, transition: { ...page.transition } })) }))} className="spyda-glass h-8 w-full rounded-md text-[11px] font-semibold hover:bg-white/[0.08]">Use on every page</button>
                 <p className="text-[10px] leading-4 text-muted-foreground">How this page arrives in present mode, the web book and the HTML export.</p>
               </Section>
               <Section title={doc.kind === 'ebook' ? 'Notes' : 'Speaker notes'}>
@@ -1161,7 +1161,7 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
               </Section>
               <Section title="Download">
                 {EXPORT_FORMATS.map(format => (
-                  <button key={format.id} type="button" onClick={() => exportAs(format.id)} className="flex w-full items-start gap-2 rounded-lg border border-white/[0.08] bg-white/[0.03] p-2.5 text-left hover:border-primary/40">
+                  <button key={format.id} type="button" onClick={() => exportAs(format.id)} className="spyda-glass flex w-full items-start gap-2 rounded-lg p-2.5 text-left">
                     <Download className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
                     <span><span className="block text-[11px] font-semibold">{format.name}</span><span className="block text-[10px] leading-4 text-muted-foreground">{format.detail}</span></span>
                   </button>

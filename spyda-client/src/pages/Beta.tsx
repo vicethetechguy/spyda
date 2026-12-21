@@ -102,7 +102,7 @@ export default function Beta() {
           <span className="font-heading text-[15px] font-semibold">Spyda</span>
           <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-primary ring-1 ring-primary/30">Beta</span>
         </Link>
-        <button type="button" onClick={() => setJoining(true)} className="rounded-full border border-white/15 bg-white/[0.04] px-4 py-2 text-[12px] font-semibold transition-colors hover:border-primary/50 hover:text-primary">
+        <button type="button" onClick={() => setJoining(true)} className="spyda-glass rounded-full px-4 py-2 text-[12px] font-semibold transition-colors hover:text-primary">
           Join
         </button>
       </header>
@@ -283,7 +283,7 @@ function JoinFlow({ onClose }: { onClose: () => void }) {
               {TRACKS.map((track, index) => (
                 <a key={track.id} href={track.url} target="_blank" rel="noreferrer"
                   onClick={() => { setPicked(track); setStep('done') }}
-                  className="beta-option group flex items-center gap-3.5 rounded-2xl border border-white/[0.09] bg-white/[0.03] p-3.5 transition-[background-color,border-color,transform] duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:bg-primary/[0.08] active:scale-[0.99]"
+                  className="spyda-glass beta-option group flex items-center gap-3.5 rounded-2xl p-3.5 transition-[background-color,border-color,transform] duration-200 hover:-translate-y-0.5 hover:bg-primary/[0.08] active:scale-[0.99]"
                   style={{ animationDelay: `${index * 60 + 60}ms` }}>
                   <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white/[0.06] text-primary ring-1 ring-white/10 transition-transform duration-300 group-hover:scale-110">
                     <track.icon className="h-5 w-5" />

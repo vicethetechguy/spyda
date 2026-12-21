@@ -293,7 +293,7 @@ export default function NftMaker({ userId, provider }: { userId?: string; provid
                     role="radio"
                     aria-checked={style === option}
                     onClick={() => patch({ style: option })}
-                    className={`rounded-2xl border px-3 py-2.5 text-left transition-all last:col-span-2 ${style === option ? 'border-primary/50 bg-primary/[0.1] shadow-[inset_0_0_0_1px_rgba(157,250,176,0.15)]' : 'border-white/[0.07] bg-black/20 hover:border-white/[0.16]'}`}
+                    className={`spyda-glass rounded-2xl px-3 py-2.5 text-left transition-all last:col-span-2 ${style === option ?'bg-primary/[0.1] shadow-[inset_0_0_0_1px_rgba(157,250,176,0.15)]':'bg-black/20'}`}
                   >
                     <span className={`block text-[13px] font-semibold ${style === option ? 'text-primary' : ''}`}>{option}</span>
                     <span className="mt-0.5 block text-[11px] text-muted-foreground">{STYLE_NOTES[option]}</span>

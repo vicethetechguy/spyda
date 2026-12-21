@@ -39,7 +39,10 @@ export function useAttachedDocuments(limit = MAX_DEVICE_DOCUMENTS) {
   return { documents, add, remove, clear, reading, ready }
 }
 
-/** Chips for attached documents, each with its state and a remove button. */
+/**
+ * Attached files in the composer, shown as they are with no box around them:
+ * a picture as its thumbnail, a document as its mark and name; each can be removed.
+ */
 export function AttachedDocumentChips({ documents, onRemove, compact = false, className = '' }: {
   documents: AttachedDocument[]
   onRemove: (id: string) => void
@@ -48,25 +51,32 @@ export function AttachedDocumentChips({ documents, onRemove, compact = false, cl
 }) {
   if (!documents.length) return null
   return (
-    <div className={`flex flex-wrap gap-1.5 ${className}`} aria-label="Attached documents">
+    <div className={`flex flex-wrap items-end gap-2.5 ${className}`} aria-label="Attached documents">
       {documents.map(document => {
         const problem = document.reference?.error
         const size = document.reference?.text.length || 0
         const status = document.reading ? 'Reading…' : problem || (document.reference?.image ? 'Picture' : document.reference?.truncated ? 'Too long: the first part will be used' : size < 1000 ? 'Ready' : `${Math.round(size / 1000)}k characters`)
+        const remove = (
+          <button type="button" onClick={() => onRemove(document.id)} aria-label={`Remove ${document.name}`}
+            className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-black/70 text-white/80 backdrop-blur transition-colors hover:bg-black hover:text-white">
+            <X className="h-2.5 w-2.5" />
+          </button>
+        )
+        // A picture is shown as itself.
+        if (document.reference?.image) {
+          return (
+            <div key={document.id} title={`${document.name}: ${status}`} className="relative shrink-0">
+              <img src={document.reference.image} alt={document.name} className="h-14 max-w-[120px] rounded-xl object-cover shadow-[0_6px_18px_-8px_rgba(0,0,0,0.8)]" />
+              <span className="absolute -right-1.5 -top-1.5">{remove}</span>
+            </div>
+          )
+        }
         return (
-          <div key={document.id} title={`${document.name}: ${status}`}
-            className={`flex min-w-0 items-center gap-2 rounded-2xl border py-1 pl-1.5 pr-1 ${compact ? 'max-w-full' : 'max-w-[260px]'} ${problem ? 'border-red-400/30 bg-red-500/[0.06]' : 'border-white/10 bg-white/[0.04]'}`}>
-            {document.reading ? <Loader2 className="h-5 w-5 shrink-0 animate-spin text-muted-foreground" />
-              : document.reference?.image ? <img src={document.reference.image} alt="" className="h-7 w-7 shrink-0 rounded-md object-cover" />
-              : <ReferenceKindMark kind={document.reference?.kind || 'text'} size={20} />}
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-[12px] font-medium text-foreground">{document.name}</span>
-              <span className={`block truncate text-[10.5px] ${problem ? 'text-red-300' : 'text-muted-foreground'}`}>{status}</span>
-            </span>
-            <button type="button" onClick={() => onRemove(document.id)} aria-label={`Remove ${document.name}`}
-              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-white/10 hover:text-foreground">
-              <X className="h-3 w-3" />
-            </button>
+          <div key={document.id} title={`${document.name}: ${status}`} className={`flex min-w-0 items-center gap-1.5 ${compact ? 'max-w-full' : 'max-w-[260px]'}`}>
+            {document.reading ? <Loader2 className="h-4 w-4 shrink-0 animate-spin text-muted-foreground" /> : <ReferenceKindMark kind={document.reference?.kind || 'text'} size={18} />}
+            <span className="min-w-0 truncate text-[12px] font-medium text-foreground">{document.name}</span>
+            {document.reading || problem ? <span className={`shrink-0 text-[10.5px] ${problem ? 'text-red-300' : 'text-muted-foreground'}`}>{status}</span> : null}
+            {remove}
           </div>
         )
       })}

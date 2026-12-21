@@ -19,7 +19,7 @@ export default function InstallAppButton() {
     <button
       type="button"
       onClick={openInstallCard}
-      className="group flex w-full items-center gap-2.5 rounded-[6px] border border-primary/25 bg-primary/[0.08] px-2.5 py-[7px] text-primary transition-colors hover:bg-primary/[0.14]"
+      className="spyda-glass group flex w-full items-center gap-2.5 rounded-[6px] bg-primary/[0.08] px-2.5 py-[7px] text-primary transition-colors hover:bg-primary/[0.14]"
     >
       <Download className="h-[16px] w-[16px]" strokeWidth={1.5} />
       <span className="text-[13px] font-medium tracking-wide">Install app</span>

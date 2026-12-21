@@ -285,7 +285,7 @@ export default function BrandStudio({ onUseInChat }: { onUseInChat: (text: strin
           const active = item.id === brand.id
           return (
             <button key={item.id} type="button" onClick={() => setActiveId(item.id)} aria-pressed={active}
-              className={`flex w-[220px] shrink-0 items-center gap-3 rounded-2xl border p-2.5 text-left transition-all ${active ? 'border-primary/40 bg-primary/[0.08] shadow-[0_10px_30px_rgba(157,250,176,0.08)]' : 'border-white/[0.08] bg-white/[0.02] hover:border-white/15 hover:bg-white/[0.04]'}`}>
+              className={`spyda-glass flex w-[220px] shrink-0 items-center gap-3 rounded-2xl p-2.5 text-left transition-all ${active ?'bg-primary/[0.08] shadow-[0_10px_30px_rgba(157,250,176,0.08)]':'hover:bg-white/[0.04]'}`}>
               <BrandLogo brand={item} size={42} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[13.5px] font-semibold">{item.name}</span>

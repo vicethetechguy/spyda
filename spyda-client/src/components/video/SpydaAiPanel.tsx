@@ -237,7 +237,7 @@ export default function SpydaAiChat({ page, subtitle, intro, suggestions, placeh
               {suggestions.map((item, index) => (
                 <button key={item.label} type="button" onClick={() => void send(item.request)} disabled={working !== null}
                   style={{ animationDelay: `${120 + index * 45}ms` }}
-                  className="spyda-ai-rise rounded-full border border-primary/25 bg-primary/[0.05] px-3 py-1.5 text-[11px] font-medium text-primary/95 transition-[background-color,border-color,transform] duration-150 hover:border-primary/50 hover:bg-primary/[0.12] active:scale-[0.97] disabled:opacity-40">
+                  className="spyda-glass spyda-ai-rise rounded-full bg-primary/[0.05] px-3 py-1.5 text-[11px] font-medium text-primary/95 transition-[background-color,transform] duration-150 hover:bg-primary/[0.12] active:scale-[0.97] disabled:opacity-40">
                   {item.label}
                 </button>
               ))}
@@ -264,7 +264,7 @@ export default function SpydaAiChat({ page, subtitle, intro, suggestions, placeh
                 {turn.result.found?.length ? (
                   <div className="flex flex-wrap gap-1.5 px-3 pb-3">
                     {turn.result.found.map(item => (
-                      <button key={item.id} type="button" onClick={() => onFound?.(item.id)} className="flex max-w-full items-center gap-1.5 rounded-xl border border-white/[0.08] bg-black/20 py-1 pl-1 pr-2.5 text-[10.5px] transition-colors hover:border-primary/40">
+                      <button key={item.id} type="button" onClick={() => onFound?.(item.id)} className="spyda-glass flex max-w-full items-center gap-1.5 rounded-xl bg-black/20 py-1 pl-1 pr-2.5 text-[10.5px] transition-colors">
                         {item.thumbnail ? <img src={item.thumbnail} alt="" className="h-7 w-7 rounded-lg object-cover" /> : <span className="h-7 w-7 rounded-lg bg-white/[0.06]" />}
                         <span className="truncate">{item.name}</span>
                       </button>
@@ -325,7 +325,7 @@ export default function SpydaAiChat({ page, subtitle, intro, suggestions, placeh
         {turns.length && !blocked && working === null && suggestions.length ? (
           <div className="no-scrollbar -mx-3 mb-2 flex gap-1.5 overflow-x-auto px-3">
             {suggestions.map(item => (
-              <button key={item.label} type="button" onClick={() => void send(item.request)} className="shrink-0 rounded-full border border-white/[0.08] px-2.5 py-1 text-[10px] font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground">{item.label}</button>
+              <button key={item.label} type="button" onClick={() => void send(item.request)} className="spyda-glass shrink-0 rounded-full px-2.5 py-1 text-[10px] font-medium text-muted-foreground transition-colors hover:text-foreground">{item.label}</button>
             ))}
           </div>
         ) : null}

@@ -667,7 +667,7 @@ function GuideCard({ guide, accent, completed, expanded, onToggleExpand, onToggl
             <button
               type="button"
               onClick={onToggleComplete}
-              className={`mt-4 inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg text-xs font-bold transition-colors ${completed ? 'border border-white/[0.1] bg-surface-raised text-muted-foreground hover:bg-white/[0.06] hover:text-foreground' : 'bg-primary text-primary-foreground hover:bg-primary/90'}`}
+              className={`spyda-glass mt-4 inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg text-xs font-bold transition-colors ${completed ?'bg-surface-raised text-muted-foreground hover:bg-white/[0.06] hover:text-foreground':'bg-primary text-primary-foreground hover:bg-primary/90'}`}
             >
               {completed ? (<><RefreshCw className="h-3.5 w-3.5" /> Mark as not done</>) : (<><Check className="h-3.5 w-3.5" strokeWidth={2.6} /> Mark complete · +{guide.xp} XP</>)}
             </button>

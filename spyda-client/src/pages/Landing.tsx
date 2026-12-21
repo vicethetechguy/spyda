@@ -196,7 +196,7 @@ function SecondaryPill({ href, children, className = '' }: { href: string; child
   return (
     <a
       href={href}
-      className={`inline-flex h-12 items-center justify-center gap-2 rounded-full border border-white/15 bg-[#04161a]/55 px-6 whitespace-nowrap font-heading text-[12px] font-semibold uppercase tracking-[0.14em] text-white backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#04161a]/75 active:translate-y-0 active:scale-[0.98] ${className}`}
+      className={`spyda-glass inline-flex h-12 items-center justify-center gap-2 rounded-full bg-[#04161a]/55 px-6 whitespace-nowrap font-heading text-[12px] font-semibold uppercase tracking-[0.14em] text-white backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#04161a]/75 active:translate-y-0 active:scale-[0.98] ${className}`}
     >
       {children}
     </a>
@@ -390,7 +390,7 @@ function FeatureDeck() {
         <button
           type="button"
           onClick={reshuffle}
-          className="inline-flex h-11 items-center gap-2 rounded-full border border-white/[0.12] bg-surface px-5 font-heading text-[11px] font-semibold uppercase tracking-[0.14em] transition-all hover:-translate-y-0.5 hover:bg-surface-raised active:translate-y-0 active:scale-[0.98]"
+          className="spyda-glass inline-flex h-11 items-center gap-2 rounded-full bg-surface px-5 font-heading text-[11px] font-semibold uppercase tracking-[0.14em] transition-all hover:-translate-y-0.5 hover:bg-surface-raised active:translate-y-0 active:scale-[0.98]"
         >
           <RefreshCw className="h-3.5 w-3.5 text-primary" /> Shuffle the deck
         </button>
@@ -457,7 +457,7 @@ function PricingCard({ name, price, detail, desc, features, featured, texture, c
           </li>
         ))}
       </ul>
-      <Link to="/auth" className={`mt-6 inline-flex h-11 items-center justify-center rounded-full font-heading text-[12px] font-semibold uppercase tracking-[0.12em] transition-all active:scale-[0.98] ${featured ? 'bg-primary text-primary-foreground hover:bg-primary/90' : 'border border-white/[0.1] bg-surface-raised hover:bg-white/[0.07]'}`}>
+      <Link to="/auth" className={`spyda-glass mt-6 inline-flex h-11 items-center justify-center rounded-full font-heading text-[12px] font-semibold uppercase tracking-[0.12em] transition-all active:scale-[0.98] ${featured ?'bg-primary text-primary-foreground hover:bg-primary/90':'bg-surface-raised hover:bg-white/[0.07]'}`}>
         {cta ?? `Choose ${name}`}
       </Link>
     </article>
@@ -578,7 +578,7 @@ export default function Landing() {
                     onClick={handleInstall}
                     title="Install Spyda"
                     aria-label="Install Spyda"
-                    className="inline-flex h-10 w-10 items-center justify-center gap-2 rounded-full border border-white/20 bg-[#04161a]/45 text-white/85 backdrop-blur-md transition-colors hover:bg-[#04161a]/70 hover:text-white xl:w-auto xl:px-4"
+                    className="spyda-glass inline-flex h-10 w-10 items-center justify-center gap-2 rounded-full bg-[#04161a]/45 text-white/85 backdrop-blur-md transition-colors hover:bg-[#04161a]/70 hover:text-white xl:w-auto xl:px-4"
                   >
                     <Download className="h-3.5 w-3.5" />
                     <span className="hidden font-heading text-[11px] font-semibold uppercase tracking-[0.14em] xl:inline">Install Spyda</span>
@@ -818,7 +818,7 @@ export default function Landing() {
 
                   <div className="mt-9 flex flex-col gap-3 sm:flex-row sm:items-center">
                     <PrimaryPill to="/auth">Start creating and accruing</PrimaryPill>
-                    <Link to="/auth" className="inline-flex h-12 items-center justify-center gap-2 rounded-full border border-white/[0.12] bg-surface px-6 whitespace-nowrap font-heading text-[12px] font-semibold uppercase tracking-[0.14em] transition-all hover:-translate-y-0.5 hover:bg-surface-raised active:translate-y-0 active:scale-[0.98]"><ShieldCheck className="h-4 w-4 text-primary" /> Read the whitepaper</Link>
+                    <Link to="/auth" className="spyda-glass inline-flex h-12 items-center justify-center gap-2 rounded-full bg-surface px-6 whitespace-nowrap font-heading text-[12px] font-semibold uppercase tracking-[0.14em] transition-all hover:-translate-y-0.5 hover:bg-surface-raised active:translate-y-0 active:scale-[0.98]"><ShieldCheck className="h-4 w-4 text-primary" /> Read the whitepaper</Link>
                   </div>
                   <p className="mt-6 max-w-xl text-[11px] leading-5 text-muted-foreground/80">Pre-launch SPYDA is a non-transferable reward record, not cash or a guaranteed value. Launch also needs security and legal readiness.</p>
                 </div>
@@ -890,7 +890,7 @@ export default function Landing() {
                   <p className="mt-0.5 text-xs text-primary">Open as a full-screen app</p>
                 </div>
               </div>
-              <button type="button" onClick={() => setInstallHint(null)} aria-label="Close install instructions" className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.08] text-muted-foreground hover:bg-white/[0.05] hover:text-foreground">
+              <button type="button" onClick={() => setInstallHint(null)} aria-label="Close install instructions" className="spyda-glass inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-white/[0.05] hover:text-foreground">
                 <X className="h-4 w-4" />
               </button>
             </div>

@@ -105,7 +105,7 @@ export default function AssetsPanel({ objects, images, selectedIds, onSelect, on
         <ul className="space-y-1">
           {fonts.map(font => (
             <li key={font.family}>
-              <button type="button" onClick={event => pick(font.ids, event)} title="Click to select every text layer in this font" className={`flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-left transition-colors ${isSelected(font.ids) ? 'border-primary/50 bg-primary/10' : 'border-white/[0.06] hover:border-white/20'}`}>
+              <button type="button" onClick={event => pick(font.ids, event)} title="Click to select every text layer in this font" className={`spyda-glass flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors ${isSelected(font.ids) ?'bg-primary/10':''}`}>
                 <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded bg-white/[0.06] text-[13px]" style={{ fontFamily: `"${font.family}", system-ui, sans-serif` }}>Aa</span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[11px] font-medium" style={{ fontFamily: `"${font.family}", system-ui, sans-serif` }}>{font.family}</span>

@@ -602,7 +602,7 @@ export default function Drive() {
           {section !== 'home' || query ? (
             <div className="flex gap-2 overflow-x-auto px-4 pb-3 [scrollbar-width:none] sm:px-6">
               {TYPE_FILTERS.map(filter => (
-                <button key={filter.id} type="button" onClick={() => setTypeFilter(filter.id)} className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-[12px] font-medium transition-colors ${typeFilter === filter.id ? 'border-primary/50 bg-primary/[0.12] text-primary' : 'border-white/[0.09] text-muted-foreground hover:bg-white/[0.05] hover:text-foreground'}`}>{typeFilter === filter.id && filter.id !== 'all' ? <Check className="h-3 w-3" /> : null}{filter.label}</button>
+                <button key={filter.id} type="button" onClick={() => setTypeFilter(filter.id)} className={`spyda-glass inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-[12px] font-medium transition-colors ${typeFilter === filter.id ?'bg-primary/[0.12] text-primary':'text-muted-foreground hover:bg-white/[0.05] hover:text-foreground'}`}>{typeFilter === filter.id && filter.id !== 'all' ? <Check className="h-3 w-3" /> : null}{filter.label}</button>
               ))}
             </div>
           ) : null}
@@ -620,7 +620,7 @@ export default function Drive() {
                       ['sheet', 'Blank spreadsheet', 'Spyda Sheets', 'from-[#34d399]/25'],
                       ['slides', 'Blank presentation', 'Spyda Slides', 'from-[#fbbf24]/25'],
                     ] as const).map(([kind, label, app, tint]) => (
-                      <button key={kind} type="button" onClick={() => void createNew(kind, null)} className={`group flex flex-col items-start gap-6 rounded-2xl border border-white/[0.08] bg-gradient-to-br ${tint} to-transparent p-4 text-left transition-[border-color,transform] hover:-translate-y-0.5 hover:border-white/[0.2]`}>
+                      <button key={kind} type="button" onClick={() => void createNew(kind, null)} className={`spyda-glass group flex flex-col items-start gap-6 rounded-2xl bg-gradient-to-br ${tint} to-transparent p-4 text-left transition-[border-color,transform] hover:-translate-y-0.5`}>
                         <AppMark kind={kind} size={34} />
                         <span><span className="block text-[14px] font-semibold">{label}</span><span className="text-[12px] text-muted-foreground">{app}</span></span>
                       </button>

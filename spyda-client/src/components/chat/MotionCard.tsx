@@ -118,7 +118,7 @@ function Player({ motion, onFix }: { motion: ChatMotion & { code: string }; onFi
           <button
             type="button"
             onClick={() => { void saveFile({ name: `${name}.html`, kind: 'file', title: 'Download the motion file', unlocks: [motionMarkKey(motion.code)], produce: async () => new Blob([motionDocument(config, { standalone: true })], { type: 'text/html' }) }) }}
-            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/[0.1] bg-surface-raised px-3.5 text-xs font-semibold transition-colors hover:border-primary/30"
+            className="spyda-glass inline-flex h-9 items-center gap-1.5 rounded-full bg-surface-raised px-3.5 text-xs font-semibold transition-colors"
           >
             <FileCode2 className="h-3.5 w-3.5" /> HTML
           </button>
@@ -128,7 +128,7 @@ function Player({ motion, onFix }: { motion: ChatMotion & { code: string }; onFi
             disabled={state !== 'playing'}
             aria-label="Play from the start"
             title="Play from the start"
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-white/[0.1] bg-surface-raised text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
+            className="spyda-glass flex h-9 w-9 items-center justify-center rounded-full bg-surface-raised text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
           >
             <RotateCcw className="h-3.5 w-3.5" />
           </button>

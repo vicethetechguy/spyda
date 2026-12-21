@@ -4,14 +4,21 @@ import { useSpeechInput } from '../chat/useSpeechInput'
 import BrandMentionMenu from '../brand/BrandMentionMenu'
 import ReferenceMentionMenu from '../assist/ReferenceMentionMenu'
 import { AttachedDocumentChips, useAttachedDocuments } from '../assist/AttachedDocuments'
-import { DOCUMENT_ACCEPT, type Reference } from '../../lib/references'
+import { DOCUMENT_ACCEPT, type Reference, type ReferenceKind } from '../../lib/references'
+import { ReferenceKindMark } from '../assist/ReferenceMentionMenu'
 
 /**
  * Spyda AI beside the canvas: ask in words, and the design changes as layers
  * you can keep editing, each request one undo step.
  */
 
-export type AssistEntry = { id: string; role: 'user' | 'assistant'; text: string; error?: boolean }
+/** `attachments`: what the person sent with the message, shown inside it. */
+export type AssistEntry = { id: string; role: 'user' | 'assistant'; text: string; error?: boolean; attachments?: SentAttachment[] }
+export type SentAttachment = { name: string; kind: string; image?: string }
+
+/** The files sent with a message, as the message shows them. */
+export const sentAttachments = (attached: Reference[]): SentAttachment[] | undefined =>
+  attached.length ? attached.map(item => ({ name: item.name, kind: item.kind, ...(item.image ? { image: item.image } : {}) })) : undefined
 
 type AssistPanelProps = {
   entries: AssistEntry[]
@@ -82,7 +89,10 @@ export default function AssistPanel({ entries, draft, setDraft, onSend, busy, bl
     const text = draft.trim()
     if (!text || busy || files.reading) return
     if (speech.listening) speech.stop()
+    // The files go with this message and leave the composer; the message shows them.
     onSend(text, files.ready)
+    files.clear()
+    setFileNotice(null)
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -106,7 +116,18 @@ export default function AssistPanel({ entries, draft, setDraft, onSend, busy, bl
           </div>
         ) : null}
         {entries.map(entry => (
-          <div key={entry.id} className={entry.role === 'user' ? 'flex justify-end' : 'flex'}>
+          <div key={entry.id} className={entry.role === 'user' ? 'flex flex-col items-end gap-1.5' : 'flex'}>
+            {entry.attachments?.length ? (
+              <div className="flex max-w-[90%] flex-wrap justify-end gap-1.5" aria-label="Sent with this message">
+                {entry.attachments.map((item, index) => item.image ? (
+                  <img key={index} src={item.image} alt={item.name} title={item.name} className="max-h-32 max-w-[200px] rounded-2xl object-cover shadow-[0_6px_20px_-8px_rgba(0,0,0,0.7)]" />
+                ) : (
+                  <span key={index} title={item.name} className="flex max-w-[200px] items-center gap-1.5 text-[11px] text-muted-foreground">
+                    <ReferenceKindMark kind={(item.kind || 'text') as ReferenceKind} size={16} /><span className="truncate">{item.name}</span>
+                  </span>
+                ))}
+              </div>
+            ) : null}
             <p className={`max-w-[90%] whitespace-pre-wrap rounded-2xl px-3 py-2 text-[13px] leading-5 ${
               entry.role === 'user'
                 ? 'rounded-br-md bg-primary/15 text-foreground'
@@ -136,7 +157,7 @@ export default function AssistPanel({ entries, draft, setDraft, onSend, busy, bl
               if (idea.endsWith(' ') || idea.endsWith('@')) {
                 setDraft(idea)
                 inputRef.current?.focus()
-              } else onSend(idea, files.ready)
+              } else { onSend(idea, files.ready); files.clear() }
             }}
             disabled={busy || files.reading}
             className="rounded-full bg-white/[0.05] px-3 py-1.5 text-left text-[11px] text-muted-foreground transition-colors hover:bg-white/[0.09] hover:text-foreground disabled:opacity-50"
@@ -158,7 +179,7 @@ export default function AssistPanel({ entries, draft, setDraft, onSend, busy, bl
           placeholder={speech.listening ? 'Listening…' : blank ? copy.blankPlaceholder : copy.editPlaceholder}
           className="block w-full resize-none bg-transparent px-2 py-1.5 text-[13px] leading-5 outline-none placeholder:text-muted-foreground/60"
         />
-        <AttachedDocumentChips documents={files.documents} onRemove={files.remove} compact className="px-1 pb-1.5" />
+        <AttachedDocumentChips documents={files.documents} onRemove={files.remove} compact className="px-1 pb-2 pt-1.5" />
         {fileNotice ? <p className="px-2 pb-1 text-[11px] text-amber-200">{fileNotice}</p> : null}
         <ReferenceMentionMenu draft={draft} setDraft={setDraft} onPicked={() => inputRef.current?.focus()} />
         <BrandMentionMenu draft={draft} setDraft={setDraft} onPicked={() => inputRef.current?.focus()} />
@@ -168,7 +189,7 @@ export default function AssistPanel({ entries, draft, setDraft, onSend, busy, bl
             onClick={() => { setDraft(`${draft}${draft && !/\s$/.test(draft) ? ' ' : ''}@`); inputRef.current?.focus() }}
             aria-label="Mention a project from Spyda Drive"
             title="Use a Doc, Sheet, ebook, slides or Drive file (@)"
-            className="flex h-8 w-8 items-center justify-center rounded-full border border-white/[0.09] text-muted-foreground transition-colors hover:text-foreground"
+            className="spyda-glass flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:text-foreground"
           >
             <AtSign className="h-3.5 w-3.5" />
           </button>
@@ -177,7 +198,7 @@ export default function AssistPanel({ entries, draft, setDraft, onSend, busy, bl
             onClick={() => fileRef.current?.click()}
             aria-label="Upload a picture or file from your device"
             title="Upload a picture, or a PDF, Word, PowerPoint, Excel or text file"
-            className="mr-auto flex h-8 w-8 items-center justify-center rounded-full border border-white/[0.09] text-muted-foreground transition-colors hover:text-foreground"
+            className="spyda-glass mr-auto flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:text-foreground"
           >
             <Paperclip className="h-3.5 w-3.5" />
           </button>
@@ -198,7 +219,7 @@ export default function AssistPanel({ entries, draft, setDraft, onSend, busy, bl
               }}
               aria-pressed={speech.listening}
               aria-label={speech.listening ? 'Stop voice input' : 'Talk instead of typing'}
-              className={`flex h-8 w-8 items-center justify-center rounded-full border transition-colors ${speech.listening ? 'border-primary/60 bg-primary/15 text-primary' : 'border-white/[0.09] text-muted-foreground hover:text-foreground'}`}
+              className={`spyda-glass flex h-8 w-8 items-center justify-center rounded-full transition-colors ${speech.listening ?'bg-primary/15 text-primary':'text-muted-foreground hover:text-foreground'}`}
             >
               {speech.listening ? <Square className="h-3 w-3 fill-current" /> : <Mic className="h-3.5 w-3.5" />}
             </button>

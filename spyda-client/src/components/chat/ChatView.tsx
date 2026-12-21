@@ -329,7 +329,7 @@ function Composer({
         />
         {partialMention != null ? (
           <button type="button" onClick={() => { setDraft(`${draft.slice(0, draft.length - partialMention.length - 1)}@motion design `); textareaRef.current?.focus() }}
-            className="mx-1 mb-1 flex w-[calc(100%-0.5rem)] items-center gap-2.5 rounded-2xl border border-primary/25 bg-primary/[0.07] px-3 py-2 text-left transition-colors hover:bg-primary/[0.12]">
+            className="spyda-glass mx-1 mb-1 flex w-[calc(100%-0.5rem)] items-center gap-2.5 rounded-2xl bg-primary/[0.07] px-3 py-2 text-left transition-colors hover:bg-primary/[0.12]">
             <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary"><Clapperboard className="h-4 w-4" /></span>
             <span className="min-w-0"><span className="block text-[13px] font-semibold">@motion design</span><span className="block truncate text-[11.5px] text-muted-foreground">Start the 10-stage motion design pipeline in Motion studio</span></span>
           </button>
@@ -347,7 +347,7 @@ function Composer({
             disabled={attachments.length >= MAX_ATTACHMENTS && documents.length >= MAX_DOCUMENTS}
             aria-label="Import file"
             title="Import a picture, or a PDF, Word, PowerPoint, Excel or text file"
-            className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full border border-white/[0.09] bg-surface-raised px-3 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/30 hover:text-foreground disabled:opacity-40 sm:px-3.5"
+            className="spyda-glass inline-flex h-9 shrink-0 items-center gap-2 rounded-full bg-surface-raised px-3 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40 sm:px-3.5"
           >
             <Paperclip className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Import file</span>
           </button>
@@ -404,11 +404,11 @@ function Composer({
               aria-pressed={speech.listening}
               aria-label={speech.listening ? 'Stop voice input' : 'Talk instead of typing'}
               title={speech.listening ? 'Stop voice input' : 'Talk instead of typing'}
-              className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full border transition-colors ${
-                speech.listening
-                  ? 'border-primary/60 bg-primary/15 text-primary'
-                  : 'border-white/[0.09] bg-surface-raised text-muted-foreground hover:text-foreground'
-              }`}
+              className={`spyda-glass relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors ${
+ speech.listening
+ ?'bg-primary/15 text-primary'
+ :'bg-surface-raised text-muted-foreground hover:text-foreground'
+ }`}
             >
               {speech.listening ? <span className="absolute inset-0 animate-ping rounded-full border border-primary/40" /> : null}
               {speech.listening ? <Square className="h-3.5 w-3.5 [&_path]:fill-current" /> : <Mic className="h-4 w-4" />}
@@ -491,14 +491,14 @@ function EditCard({ edit, cost, imagesOff, canAfford, onGenerate, onDecline, onO
           <button
             type="button"
             onClick={() => { void saveFile({ name: 'spyda-version.jpg', kind: 'image', title: 'Download this design', produce: () => fetchBlob(edit.resultImage!), unlocks: [edit.resultImage] }) }}
-            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/[0.1] bg-surface-raised px-3.5 text-xs font-semibold transition-colors hover:border-primary/30"
+            className="spyda-glass inline-flex h-9 items-center gap-1.5 rounded-full bg-surface-raised px-3.5 text-xs font-semibold transition-colors"
           >
             <Download className="h-3.5 w-3.5" /> Download
           </button>
           <button
             type="button"
             onClick={() => onOpenCanvas(edit.resultImage!)}
-            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/[0.1] bg-surface-raised px-3.5 text-xs font-semibold transition-colors hover:border-primary/30"
+            className="spyda-glass inline-flex h-9 items-center gap-1.5 rounded-full bg-surface-raised px-3.5 text-xs font-semibold transition-colors"
           >
             <Layers className="h-3.5 w-3.5" /> Edit in canvas
           </button>
@@ -1101,7 +1101,7 @@ export default function ChatView({ modelProvider, headerSlot, seed, onOpenWallet
           aria-expanded={historyOpen}
           aria-label="Recent chats"
           title="Recent chats"
-          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.08] bg-surface-raised text-muted-foreground transition-colors hover:text-foreground"
+          className="spyda-glass inline-flex h-8 w-8 items-center justify-center rounded-lg bg-surface-raised text-muted-foreground transition-colors hover:text-foreground"
         >
           <History className="h-3.5 w-3.5" />
         </button>
@@ -1129,7 +1129,7 @@ export default function ChatView({ modelProvider, headerSlot, seed, onOpenWallet
         onClick={startNewChat}
         aria-label="New chat"
         title="New chat"
-        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.08] bg-surface-raised text-muted-foreground transition-colors hover:text-foreground"
+        className="spyda-glass inline-flex h-8 w-8 items-center justify-center rounded-lg bg-surface-raised text-muted-foreground transition-colors hover:text-foreground"
       >
         <Plus className="h-3.5 w-3.5" />
       </button>
@@ -1211,7 +1211,7 @@ export default function ChatView({ modelProvider, headerSlot, seed, onOpenWallet
                   key={item.title}
                   type="button"
                   onClick={() => applySuggestion(item.prompt, item.mode)}
-                  className="group rounded-[20px] border border-white/[0.07] bg-surface/90 p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/30"
+                  className="spyda-glass group rounded-[20px] bg-surface/90 p-4 transition-all duration-200 hover:-translate-y-0.5"
                 >
                   <p className="flex items-center gap-2 text-sm font-semibold"><item.icon className="h-4 w-4 text-primary" /> {item.title}</p>
                   <p className="mt-1.5 text-xs leading-5 text-muted-foreground">{item.copy}</p>

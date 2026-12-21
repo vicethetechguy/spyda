@@ -457,8 +457,8 @@ export default function PhotoPage({ photos, onSave, onImport, aiOpen = false, on
         </div>
         <div className="flex h-14 shrink-0 items-center gap-2 border-t border-white/[0.06] px-3">
           {message ? <p className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground" title={message}>{message}</p> : <p className="min-w-0 flex-1 text-[11px] text-muted-foreground">Your original stays untouched: saving makes a new photo.</p>}
-          <button type="button" onClick={() => { void save('library') }} disabled={Boolean(busy)} className="h-9 rounded-lg border border-white/[0.1] px-3 text-[12px] font-semibold hover:bg-white/[0.06] disabled:opacity-50">Save as new photo</button>
-          <button type="button" onClick={() => { void save('top') }} disabled={Boolean(busy)} className="h-9 rounded-lg border border-primary/30 bg-primary/[0.08] px-3 text-[12px] font-semibold text-primary hover:bg-primary/[0.15] disabled:opacity-50">Save & put on top</button>
+          <button type="button" onClick={() => { void save('library') }} disabled={Boolean(busy)} className="spyda-glass h-9 rounded-lg px-3 text-[12px] font-semibold hover:bg-white/[0.06] disabled:opacity-50">Save as new photo</button>
+          <button type="button" onClick={() => { void save('top') }} disabled={Boolean(busy)} className="spyda-glass h-9 rounded-lg bg-primary/[0.08] px-3 text-[12px] font-semibold text-primary hover:bg-primary/[0.15] disabled:opacity-50">Save & put on top</button>
           <button type="button" onClick={() => { void save('end') }} disabled={Boolean(busy)} className="h-9 rounded-lg bg-primary px-3 text-[12px] font-semibold text-primary-foreground disabled:opacity-50">Save & add to edit</button>
         </div>
       </section>

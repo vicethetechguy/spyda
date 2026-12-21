@@ -892,7 +892,7 @@ function SheetsWorkspace({ item, initial }: { item: DriveItem; initial: Workbook
           menuWidth={230}
           className="h-9 shrink-0 rounded-lg bg-primary px-3 text-[12px] font-semibold text-primary-foreground hover:bg-primary/90 [&_span]:text-primary-foreground"
         />
-        <button type="button" onClick={done} aria-label="Done" title="Save and go back to Drive" className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-white/[0.1] px-2.5 text-[12px] font-semibold hover:bg-white/[0.08] sm:px-3"><LogOut className="h-4 w-4" /> <span className="hidden sm:inline">Done</span></button>
+        <button type="button" onClick={done} aria-label="Done" title="Save and go back to Drive" className="spyda-glass inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-semibold hover:bg-white/[0.08] sm:px-3"><LogOut className="h-4 w-4" /> <span className="hidden sm:inline">Done</span></button>
       </header>
 
       {/* Toolbar */}

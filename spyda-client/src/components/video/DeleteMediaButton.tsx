@@ -27,7 +27,7 @@ export default function DeleteMediaButton({ name, used, onDelete, variant = 'ico
   if (variant === 'wide') {
     return (
       <button type="button" onClick={click} onMouseLeave={() => setAsking(false)} aria-label={asking ? `Confirm deleting ${name}` : `Delete ${name}`}
-        className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border text-[11px] font-semibold transition-colors ${asking ? 'border-red-400/50 bg-red-500/15 text-red-200' : 'border-white/[0.1] text-muted-foreground hover:border-red-400/40 hover:text-red-200'} ${className}`}>
+        className={`spyda-glass inline-flex h-8 items-center justify-center gap-1.5 rounded-lg text-[11px] font-semibold transition-colors ${asking ?'bg-red-500/15 text-red-200':'text-muted-foreground hover:text-red-200'} ${className}`}>
         <Trash2 className="h-3.5 w-3.5" /> {asking ? (used ? `Delete, and remove from the edit` : 'Tap again to delete') : 'Delete'}
       </button>
     )

@@ -424,7 +424,7 @@ export function WhitepaperView() {
           <p className="mt-6 text-[10px] font-semibold uppercase tracking-[0.18em] text-primary">Build with Spyda. Build Spyda.</p>
           <h2 className="mx-auto mt-4 max-w-3xl font-heading text-3xl font-semibold leading-tight sm:text-5xl">A billion tokens earned through a billion moments of creative progress.</h2>
           <p className="mx-auto mt-5 max-w-2xl text-sm leading-7 text-muted-foreground">Better design is the product. Shared participation is the reward. A creator-powered economy is the destination.</p>
-          <button type="button" onClick={() => goToChapter(0)} className="mt-8 inline-flex h-10 items-center gap-2 rounded-lg border border-white/[0.1] bg-surface px-4 text-sm font-semibold hover:bg-white/[0.06]">Read from the beginning <ArrowDown className="h-4 w-4 rotate-180" /></button>
+          <button type="button" onClick={() => goToChapter(0)} className="spyda-glass mt-8 inline-flex h-10 items-center gap-2 rounded-lg bg-surface px-4 text-sm font-semibold hover:bg-white/[0.06]">Read from the beginning <ArrowDown className="h-4 w-4 rotate-180" /></button>
         </footer>
       </div>
     </article>

@@ -118,7 +118,7 @@ export function AdminFeedback({ preview = false }: { preview?: boolean }) {
           <h2 className="font-heading text-xl font-semibold">Beta feedback</h2>
           <p className="mt-1 text-sm text-muted-foreground">Notes testers send by pressing F while they work.</p>
         </div>
-        <button type="button" onClick={() => void load()} className="inline-flex h-9 items-center gap-2 rounded-lg border border-white/[0.1] bg-surface-raised px-3 text-sm text-muted-foreground hover:text-foreground">
+        <button type="button" onClick={() => void load()} className="spyda-glass inline-flex h-9 items-center gap-2 rounded-lg bg-surface-raised px-3 text-sm text-muted-foreground hover:text-foreground">
           <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
         </button>
       </div>
@@ -153,7 +153,7 @@ export function AdminFeedback({ preview = false }: { preview?: boolean }) {
           <div className="flex gap-1">
             {(['all', 'bug', 'confusing', 'idea', 'love'] as const).map(kind => (
               <button key={kind} type="button" onClick={() => setKindFilter(kind)} aria-pressed={kindFilter === kind}
-                className={`h-8 rounded-full border px-3 text-xs font-medium transition-colors ${kindFilter === kind ? (kind === 'all' ? 'border-white/25 bg-white/[0.08] text-foreground' : KIND[kind].chip) : 'border-white/[0.08] text-muted-foreground hover:text-foreground'}`}>
+                className={`spyda-glass h-8 rounded-full px-3 text-xs font-medium transition-colors ${kindFilter === kind ? (kind ==='all'?'text-foreground': KIND[kind].chip) :'text-muted-foreground hover:text-foreground'}`}>
                 {kind === 'all' ? 'All kinds' : KIND[kind].label}
               </button>
             ))}

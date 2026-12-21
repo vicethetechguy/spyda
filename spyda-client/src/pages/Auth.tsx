@@ -224,7 +224,7 @@ export default function Auth() {
               <BrandMark size={30} animated />
               <span className="font-heading text-lg font-semibold">Spyda</span>
             </Link>
-            <Link to="/" className="inline-flex h-9 items-center gap-2 rounded-full border border-white/[0.09] bg-white/[0.03] px-3.5 text-xs text-muted-foreground transition-colors hover:bg-white/[0.07] hover:text-foreground">
+            <Link to="/" className="spyda-glass inline-flex h-9 items-center gap-2 rounded-full px-3.5 text-xs text-muted-foreground transition-colors hover:bg-white/[0.07] hover:text-foreground">
               <ArrowLeft className="h-3.5 w-3.5" /> Back home
             </Link>
           </header>
@@ -248,7 +248,7 @@ export default function Auth() {
 
             {isError ? (
               <div className="space-y-3">
-                <button type="button" onClick={() => window.location.reload()} className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full border border-white/[0.1] bg-white/[0.05] text-sm font-semibold text-foreground transition-colors hover:bg-white/[0.1]">
+                <button type="button" onClick={() => window.location.reload()} className="spyda-glass inline-flex h-12 w-full items-center justify-center gap-2 rounded-full text-sm font-semibold text-foreground transition-colors hover:bg-white/[0.1]">
                   Try again
                 </button>
                 <button type="button" onClick={() => { supabase.auth.signOut(); window.location.assign('/') }} className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-red-500 text-sm font-semibold text-white transition-colors hover:bg-red-500/90">

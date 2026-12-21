@@ -2101,15 +2101,15 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
             const toggle = () => (page === 'cut' ? setCutAiOpen : page === 'edit' ? setEditAiOpen : setAssistOpen)(value => !value)
             return (
               <button type="button" onClick={toggle} aria-pressed={open} title={`Spyda AI on the ${page} page`} aria-label="Spyda AI"
-                className={`spyda-ai-toggle inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-[11px] font-semibold transition-colors sm:px-3 ${open ? 'border-primary/40 bg-primary/[0.14] text-primary' : 'border-white/[0.1] text-foreground hover:border-primary/30 hover:bg-primary/[0.06]'}`}>
+                className={`spyda-glass spyda-ai-toggle inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[11px] font-semibold transition-colors sm:px-3 ${open ?'bg-primary/[0.14] text-primary':'text-foreground hover:bg-primary/[0.06]'}`}>
                 <Sparkles className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Spyda AI</span>
               </button>
             )
           })()}
-          <button type="button" onClick={() => setSellOpen(true)} disabled={!placed.length} title="Sell this project, editable, on the marketplace" aria-label="Sell" className="inline-flex h-8 items-center gap-1.5 rounded-md border border-primary/30 bg-primary/[0.08] px-2.5 sm:px-3 text-[11px] font-semibold text-primary hover:bg-primary/[0.15] disabled:opacity-40">
+          <button type="button" onClick={() => setSellOpen(true)} disabled={!placed.length} title="Sell this project, editable, on the marketplace" aria-label="Sell" className="spyda-glass inline-flex h-8 items-center gap-1.5 rounded-md bg-primary/[0.08] px-2.5 sm:px-3 text-[11px] font-semibold text-primary hover:bg-primary/[0.15] disabled:opacity-40">
             <Store className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Sell</span>
           </button>
-          <button type="button" onClick={() => navigate('/workspace')} aria-label="Done" title="Save and go back" className="inline-flex h-8 items-center gap-1.5 rounded-md border border-white/[0.1] px-2.5 text-[11px] font-semibold hover:bg-white/[0.08] sm:px-3">
+          <button type="button" onClick={() => navigate('/workspace')} aria-label="Done" title="Save and go back" className="spyda-glass inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[11px] font-semibold hover:bg-white/[0.08] sm:px-3">
             <LogOut className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Done</span>
           </button>
           <button type="button" onClick={() => goToPage('export')} disabled={exporting != null} title="Open the Export page" aria-label="Export video" className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md bg-primary px-2.5 sm:px-3 text-[11px] font-semibold text-primary-foreground disabled:opacity-50">
@@ -2222,7 +2222,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
             <ul className="space-y-1">
               {project.titles.filter(title => time >= title.start && time < title.start + title.duration).map(title => (
                 <li key={title.id}>
-                  <button type="button" onClick={() => { setSelection({ kind: 'title', id: title.id }); goToPage('edit') }} className="flex w-full items-center gap-2 rounded-lg border border-white/[0.06] px-2 py-1.5 text-left hover:border-white/20" title="Titles are edited on the Edit page">
+                  <button type="button" onClick={() => { setSelection({ kind: 'title', id: title.id }); goToPage('edit') }} className="spyda-glass flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left" title="Titles are edited on the Edit page">
                     <span className="flex h-8 w-12 shrink-0 items-center justify-center rounded bg-white/[0.05] text-[13px] font-bold">T</span>
                     <span className="min-w-0"><span className="block truncate text-[11px] font-medium">{title.text.split('\n')[0] || 'Title'}</span><span className="block text-[9px] text-muted-foreground">Title · edit on the Edit page</span></span>
                   </button>
@@ -2235,7 +2235,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
                 const onMain = !item.clip.track
                 return (
                   <li key={item.clip.id}>
-                    <button type="button" onClick={() => setSelection({ kind: 'clip', id: item.clip.id })} className={`flex w-full items-center gap-2 rounded-lg border px-2 py-1.5 text-left ${active ? 'border-primary/50 bg-primary/10' : 'border-white/[0.06] hover:border-white/20'}`}>
+                    <button type="button" onClick={() => setSelection({ kind: 'clip', id: item.clip.id })} className={`spyda-glass flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left ${active ?'bg-primary/10':''}`}>
                       {info?.thumbnail ? <img src={info.thumbnail} alt="" className="h-8 w-12 shrink-0 rounded bg-black object-cover" /> : <span className="h-8 w-12 shrink-0 rounded bg-white/[0.05]" />}
                       <span className="min-w-0">
                         <span className="block truncate text-[11px] font-medium">{info?.name ?? 'Clip'}</span>
@@ -2250,7 +2250,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
             <p className="mb-1.5 mt-4 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Add on top, at the playhead</p>
             <div className="grid grid-cols-3 gap-1.5">
               {media.filter(item => !item.sfx && item.kind !== 'audio').map(item => (
-                <button key={item.id} type="button" onClick={() => placeOnTop(item)} title={`Put ${item.name} on top at the playhead`} className="overflow-hidden rounded-md border border-white/[0.08] hover:border-primary/50">
+                <button key={item.id} type="button" onClick={() => placeOnTop(item)} title={`Put ${item.name} on top at the playhead`} className="spyda-glass overflow-hidden rounded-md">
                   {item.thumbnail ? <img src={item.thumbnail} alt="" className="aspect-video w-full bg-black object-cover" /> : <span className="block aspect-video bg-white/[0.05]" />}
                   <span className="block truncate px-1 py-0.5 text-[8px]">{item.name}</span>
                 </button>
@@ -2485,7 +2485,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
                 <p className="mb-2 text-[10px] text-muted-foreground">{target ? `Applies to ${mediaFor(target)?.name ?? 'the clip'}.` : 'Add a clip first.'}</p>
                 <div className="grid grid-cols-2 gap-1.5">
                   {EFFECTS.map((effect, index) => (
-                    <button key={effect.id} type="button" disabled={!target} onClick={() => target && updateClip(target.id, { effect: effect.id as EffectId })} className={`h-14 rounded-lg border text-[11px] font-medium transition-colors disabled:opacity-40 ${target?.effect === effect.id ? 'border-primary bg-primary/15 text-primary' : 'border-white/[0.08] hover:border-white/25'}`} style={{ backgroundImage: index ? `linear-gradient(135deg, hsla(${(index * 47) % 360}, 70%, 45%, 0.25), transparent)` : undefined }}>
+                    <button key={effect.id} type="button" disabled={!target} onClick={() => target && updateClip(target.id, { effect: effect.id as EffectId })} className={`spyda-glass h-14 rounded-lg text-[11px] font-medium transition-colors disabled:opacity-40 ${target?.effect === effect.id ?'bg-primary/15 text-primary':''}`} style={{ backgroundImage: index ? `linear-gradient(135deg, hsla(${(index * 47) % 360}, 70%, 45%, 0.25), transparent)` : undefined }}>
                       {effect.name}
                     </button>
                   ))}
@@ -2496,7 +2496,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
                 <p className="mb-2 text-[10px] text-muted-foreground">{target ? 'Sets how the selected clip hands over to the next. Click a ◆ on the timeline to pick a cut.' : 'Add two clips first.'}</p>
                 <div className="grid grid-cols-2 gap-1.5">
                   {TRANSITIONS.map(transition => (
-                    <button key={transition.id} type="button" disabled={!target} onClick={() => target && updateClip(target.id, clip => ({ transition: { type: transition.id as TransitionId, duration: transition.id === 'cut' ? 0 : clip.transition.duration || 0.6 } }))} className={`h-11 rounded-lg border text-[11px] font-medium disabled:opacity-40 ${target?.transition.type === transition.id ? 'border-primary bg-primary/15 text-primary' : 'border-white/[0.08] hover:border-white/25'}`}>
+                    <button key={transition.id} type="button" disabled={!target} onClick={() => target && updateClip(target.id, clip => ({ transition: { type: transition.id as TransitionId, duration: transition.id === 'cut' ? 0 : clip.transition.duration || 0.6 } }))} className={`spyda-glass h-11 rounded-lg text-[11px] font-medium disabled:opacity-40 ${target?.transition.type === transition.id ?'bg-primary/15 text-primary':''}`}>
                       {transition.name}
                     </button>
                   ))}
@@ -2507,7 +2507,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
               <div className="space-y-1.5">
                 <button type="button" onClick={() => addTitle()} className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-md bg-primary text-[12px] font-semibold text-primary-foreground"><Plus className="h-3.5 w-3.5" /> Add title at playhead</button>
                 {TITLE_PRESETS.map(preset => (
-                  <button key={preset.name} type="button" onClick={() => addTitle(preset.patch)} className="block w-full rounded-lg border border-white/[0.08] bg-white/[0.02] px-3 py-2.5 text-left hover:border-primary/40">
+                  <button key={preset.name} type="button" onClick={() => addTitle(preset.patch)} className="spyda-glass block w-full rounded-lg px-3 py-2.5 text-left">
                     <span className="block text-[12px] font-semibold" style={{ fontFamily: preset.patch.font, WebkitTextStroke: preset.patch.outlineWidth ? `1px ${preset.patch.outlineColor}` : undefined }}>{preset.name}</span>
                     <span className="block text-[10px] capitalize text-muted-foreground">{preset.patch.animation} in</span>
                   </button>
@@ -2888,7 +2888,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
               <p className="text-[11px] text-muted-foreground">Between clip {project.clips.findIndex(clip => clip.id === selectedClip.id) + 1} and the next.</p>
               <div className="grid grid-cols-2 gap-1.5">
                 {TRANSITIONS.map(transition => (
-                  <button key={transition.id} type="button" onClick={() => updateClip(selectedClip.id, current => ({ transition: { type: transition.id as TransitionId, duration: transition.id === 'cut' ? 0 : current.transition.duration || 0.6 } }))} className={`h-9 rounded-lg border text-[11px] ${selectedClip.transition.type === transition.id ? 'border-primary bg-primary/15 text-primary' : 'border-white/[0.08] hover:border-white/25'}`}>{transition.name}</button>
+                  <button key={transition.id} type="button" onClick={() => updateClip(selectedClip.id, current => ({ transition: { type: transition.id as TransitionId, duration: transition.id === 'cut' ? 0 : current.transition.duration || 0.6 } }))} className={`spyda-glass h-9 rounded-lg text-[11px] ${selectedClip.transition.type === transition.id ?'bg-primary/15 text-primary':''}`}>{transition.name}</button>
                 ))}
               </div>
               {selectedClip.transition.type !== 'cut' ? <Slider label="Duration" value={selectedClip.transition.duration} min={0.1} max={2.5} step={0.05} reset={0.6} onChange={duration => updateClip(selectedClip.id, current => ({ transition: { ...current.transition, duration } }), `transition:${selectedClip.id}`)} format={value => `${value.toFixed(2)}s`} /> : null}

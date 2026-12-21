@@ -374,12 +374,12 @@ function SelectionPanel({ items, usage, folders, deleteArmed, onAddMany, onDelet
         <div className="grid grid-cols-2 gap-2">
           <button type="button" onClick={() => onAddMany(items)} className="col-span-2 inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-primary text-[12px] font-semibold text-primary-foreground"><Plus className="h-4 w-4" /> Add all {items.length} to the edit</button>
           {files.length ? (
-            <button type="button" onClick={() => { for (const item of files) onUpdate(item.id, { favourite: !allFavourite }) }} aria-pressed={allFavourite} className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border text-[11px] font-semibold ${allFavourite ? 'border-amber-300/40 bg-amber-300/10 text-amber-200' : 'border-white/[0.1] hover:bg-white/[0.06]'}`}><Star className="h-3.5 w-3.5" /> {allFavourite ? 'Unfavourite' : 'Favourite all'}</button>
+            <button type="button" onClick={() => { for (const item of files) onUpdate(item.id, { favourite: !allFavourite }) }} aria-pressed={allFavourite} className={`spyda-glass inline-flex h-8 items-center justify-center gap-1.5 rounded-lg text-[11px] font-semibold ${allFavourite ?'bg-amber-300/10 text-amber-200':'hover:bg-white/[0.06]'}`}><Star className="h-3.5 w-3.5" /> {allFavourite ? 'Unfavourite' : 'Favourite all'}</button>
           ) : null}
-          <button type="button" onClick={onClear} className={`h-8 rounded-lg border border-white/[0.1] text-[11px] font-semibold hover:bg-white/[0.06] ${files.length ? '' : 'col-span-2'}`}>Clear selection</button>
+          <button type="button" onClick={onClear} className={`spyda-glass h-8 rounded-lg text-[11px] font-semibold hover:bg-white/[0.06] ${files.length ?'':'col-span-2'}`}>Clear selection</button>
           {files.length ? (
             deleteArmed ? (
-              <button type="button" onClick={onDelete} className="col-span-2 inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-red-400/50 bg-red-500/15 text-[11px] font-semibold text-red-200"><Trash2 className="h-3.5 w-3.5" /> Press Delete again, or tap here</button>
+              <button type="button" onClick={onDelete} className="spyda-glass col-span-2 inline-flex h-8 items-center justify-center gap-1.5 rounded-lg bg-red-500/15 text-[11px] font-semibold text-red-200"><Trash2 className="h-3.5 w-3.5" /> Press Delete again, or tap here</button>
             ) : (
               <DeleteMediaButton variant="wide" name={`${files.length} files`} used={used} onDelete={onDelete} className="col-span-2" />
             )
@@ -454,8 +454,8 @@ function Inspector({ item, used, folders, onAdd, onLocate, onRemove, onUpdate }:
         </dl>
         <div className="grid grid-cols-2 gap-2">
           <button type="button" onClick={() => onAdd(item)} className="col-span-2 inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-primary text-[12px] font-semibold text-primary-foreground"><Plus className="h-4 w-4" /> Add at the playhead</button>
-          {used ? <button type="button" onClick={() => onLocate(item)} className="h-8 rounded-lg border border-white/[0.1] text-[11px] font-semibold hover:bg-white/[0.06]">Show in the edit</button> : null}
-          {!item.sfx ? <button type="button" onClick={() => onUpdate(item.id, { favourite: !item.favourite })} aria-pressed={Boolean(item.favourite)} className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border text-[11px] font-semibold ${item.favourite ? 'border-amber-300/40 bg-amber-300/10 text-amber-200' : 'border-white/[0.1] hover:bg-white/[0.06]'}`}><Star className="h-3.5 w-3.5" /> {item.favourite ? 'Favourite' : 'Add to favourites'}</button> : null}
+          {used ? <button type="button" onClick={() => onLocate(item)} className="spyda-glass h-8 rounded-lg text-[11px] font-semibold hover:bg-white/[0.06]">Show in the edit</button> : null}
+          {!item.sfx ? <button type="button" onClick={() => onUpdate(item.id, { favourite: !item.favourite })} aria-pressed={Boolean(item.favourite)} className={`spyda-glass inline-flex h-8 items-center justify-center gap-1.5 rounded-lg text-[11px] font-semibold ${item.favourite ?'bg-amber-300/10 text-amber-200':'hover:bg-white/[0.06]'}`}><Star className="h-3.5 w-3.5" /> {item.favourite ? 'Favourite' : 'Add to favourites'}</button> : null}
           {!item.sfx ? <DeleteMediaButton variant="wide" name={item.name} used={used} onDelete={() => onRemove(item)} className="col-span-2" /> : null}
         </div>
         {!item.sfx ? (

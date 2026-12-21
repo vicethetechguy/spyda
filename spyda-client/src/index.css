@@ -1252,3 +1252,40 @@
 .spyda-avatar--busy .spyda-avatar-glow { animation: spyda-avatar-pulse 1.4s ease-in-out infinite; }
 @keyframes spyda-avatar-pulse { 0%, 100% { opacity: 0.35; transform: scale(0.9); } 50% { opacity: 0.9; transform: scale(1.15); } }
 @media (prefers-reduced-motion: reduce) { .spyda-avatar--busy .spyda-avatar-glow { animation: none; } }
+
+/*
+ * Buttons and chips without an outline: a soft, frosted backdrop with a faint
+ * top light and a shadow under it. A button's own hover or selected colours
+ * (Tailwind utilities) still win over it.
+ */
+@layer components {
+  .spyda-glass {
+    background-color: rgb(255 255 255 / 0.055);
+    background-image: linear-gradient(180deg, rgb(255 255 255 / 0.065), rgb(255 255 255 / 0) 70%);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.07),
+      0 1px 2px rgb(0 0 0 / 0.35),
+      0 6px 16px -8px rgb(0 0 0 / 0.55);
+    -webkit-backdrop-filter: blur(14px) saturate(140%);
+    backdrop-filter: blur(14px) saturate(140%);
+    transition: background-color 0.18s ease, box-shadow 0.18s ease, transform 0.12s ease, opacity 0.18s ease;
+  }
+  .spyda-glass:hover {
+    background-color: rgb(255 255 255 / 0.09);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.1),
+      0 1px 2px rgb(0 0 0 / 0.35),
+      0 8px 20px -8px rgb(0 0 0 / 0.6);
+  }
+  .spyda-glass:active:not(:disabled) {
+    transform: translateY(0.5px);
+  }
+  .spyda-glass:focus-visible {
+    outline: 2px solid hsl(var(--primary) / 0.7);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .spyda-glass { transition: none; }
+    .spyda-glass:active:not(:disabled) { transform: none; }
+  }
+}

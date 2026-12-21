@@ -211,7 +211,7 @@ function IconButton({ label, onClick, children, active, disabled }: { label: str
       aria-pressed={active}
       onClick={onClick}
       disabled={disabled}
-      className={`flex h-8 min-w-0 flex-1 items-center justify-center rounded-md border transition-colors disabled:opacity-30 ${active ? 'border-primary/50 bg-primary/15 text-primary' : 'border-white/[0.08] bg-white/[0.04] text-muted-foreground hover:border-white/20 hover:bg-white/[0.08] hover:text-foreground'}`}
+      className={`spyda-glass flex h-8 min-w-0 flex-1 items-center justify-center rounded-md transition-colors disabled:opacity-30 ${active ?'bg-primary/15 text-primary':'text-muted-foreground hover:bg-white/[0.08] hover:text-foreground'}`}
     >
       {children}
     </button>

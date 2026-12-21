@@ -231,7 +231,7 @@ export default function MotionPipeline() {
           </div>
           <div className="relative flex shrink-0 items-center gap-1.5 sm:gap-2.5">
             <button type="button" onClick={() => void create()} title="New motion project"
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-surface-raised px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground sm:px-3">
+              className="spyda-glass inline-flex h-8 items-center gap-1.5 rounded-lg bg-surface-raised px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground sm:px-3">
               <Plus className="h-3.5 w-3.5 text-primary" /><span className="hidden sm:inline">New project</span>
             </button>
             <button type="button" onClick={() => void remove()} aria-label="Delete project" title="Delete project" className="grid h-8 w-8 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-red-300"><Trash2 className="h-4 w-4" /></button>
@@ -510,7 +510,7 @@ function DirectionStage({ p, update, run, busy }: StageProps) {
             const chosen = p.direction.chosen === index
             return (
               <button key={concept.name + index} type="button" onClick={() => choose(index)} aria-pressed={chosen}
-                className={`rounded-[22px] border p-5 text-left transition-all ${chosen ? 'border-primary/60 bg-primary/[0.07] shadow-[0_0_0_1px_rgba(157,250,176,0.25)]' : 'border-white/[0.08] bg-[#0b0f0d]/85 hover:border-white/20'}`}>
+                className={`spyda-glass rounded-[22px] p-5 text-left transition-all ${chosen ?'bg-primary/[0.07] shadow-[0_0_0_1px_rgba(157,250,176,0.25)]':'bg-[#0b0f0d]/85'}`}>
                 <div className="flex items-start justify-between gap-2">
                   <h3 className="font-heading text-[17px] font-semibold">{concept.name}</h3>
                   <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border ${chosen ? 'border-primary bg-primary text-primary-foreground' : 'border-white/20'}`}>{chosen ? <Check className="h-3 w-3" /> : null}</span>
@@ -630,7 +630,7 @@ function ResearchStage(props: StageProps) {
         <Dropzone onFiles={files => void addFiles(files, 'reference')} accept="video/*" label="Upload reference videos" hint="MP4, MOV or WebM · up to 3 are studied" icon={<Clapperboard className="h-4 w-4" />} />
         <div className="mt-3"><AssetList p={p} update={update} kinds={['reference']} /></div>
         <div className="mt-4 flex flex-wrap items-center gap-2">
-          <button type="button" onClick={() => setPicking(true)} className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.04] px-3.5 text-[12.5px] font-semibold hover:border-primary/50"><AtSign className="h-3.5 w-3.5 text-primary" /> templates</button>
+          <button type="button" onClick={() => setPicking(true)} className="spyda-glass inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-semibold"><AtSign className="h-3.5 w-3.5 text-primary" /> templates</button>
           {p.research.templates.map(pick => (
             <span key={pick.id} className="inline-flex h-9 items-center gap-2 rounded-full bg-white/[0.06] pl-1 pr-2 text-[12px]">
               <SecureImage clean src={pick.image} alt="" className="h-7 w-7 rounded-full object-cover" /> {pick.name}
@@ -717,7 +717,7 @@ function StoryboardStage({ p, update, run, busy }: StageProps) {
         <div className="flex flex-wrap gap-2">
           <RunButton onClick={() => suggest(false)} busy={busy === 'storyboard' && !p.storyboard.message} cost={stageCost(p, 'storyboard')} model="Claude Opus 5.5">{scenes.length ? 'Suggest a new storyboard' : 'Suggest a storyboard'}</RunButton>
           <button type="button" onClick={() => edit(list => [...list, { title: `Scene ${list.length + 1}`, visual: '', action: '', onScreenText: '', seconds: 3 }])}
-            className="inline-flex h-11 items-center gap-1.5 rounded-full border border-white/15 px-4 text-[13px] font-semibold hover:border-primary/50"><Plus className="h-4 w-4" /> Write a scene myself</button>
+            className="spyda-glass inline-flex h-11 items-center gap-1.5 rounded-full px-4 text-[13px] font-semibold"><Plus className="h-4 w-4" /> Write a scene myself</button>
         </div>
       </Panel>
       {scenes.map((scene, index) => (
@@ -1167,7 +1167,7 @@ function DeliveryStage({ p, update }: StageProps) {
             const info = PIPELINE_FORMATS[format]
             return (
               <button key={format} type="button" onClick={() => toggle(format)} aria-pressed={on} disabled={Boolean(progress)}
-                className={`flex items-center gap-3 rounded-2xl border p-3.5 text-left transition-colors ${on ? 'border-primary/50 bg-primary/[0.07]' : 'border-white/[0.08] hover:border-white/20'}`}>
+                className={`spyda-glass flex items-center gap-3 rounded-2xl p-3.5 text-left transition-colors ${on ?'bg-primary/[0.07]':''}`}>
                 <span className="grid h-10 w-10 shrink-0 place-items-center"><span className="block rounded-[4px] border-2 border-current text-primary" style={{ width: info.width > info.height ? 30 : (30 * info.width) / info.height, height: info.height > info.width ? 30 : (30 * info.height) / info.width }} /></span>
                 <span className="min-w-0 flex-1"><span className="block text-[13px] font-semibold">{info.label} · {info.width}×{info.height}</span><span className="block truncate text-[11.5px] text-muted-foreground">{info.platforms}</span></span>
                 <span className={`grid h-5 w-5 place-items-center rounded-full border ${on ? 'border-primary bg-primary text-primary-foreground' : 'border-white/20'}`}>{on ? <Check className="h-3 w-3" /> : null}</span>
@@ -1186,7 +1186,7 @@ function DeliveryStage({ p, update }: StageProps) {
           </button>
           {progress ? <button type="button" onClick={() => stop.current?.abort()} className="h-11 rounded-full px-4 text-[13px] font-semibold text-muted-foreground hover:text-foreground">Stop</button> : null}
           <button type="button" onClick={() => { if (assets) void saveFileAs({ name: `${name}.html`, kind: 'file', title: 'Download the motion file', unlocks: [p.production.code ? motionMarkKey(p.production.code) : null], produce: async () => new Blob([motionDocument(playerFor(p, assets), { standalone: true })], { type: 'text/html' }) }) }}
-            className="inline-flex h-11 items-center gap-1.5 rounded-full border border-white/15 px-4 text-[13px] font-semibold hover:border-primary/40"><FileCode2 className="h-4 w-4" /> HTML</button>
+            className="spyda-glass inline-flex h-11 items-center gap-1.5 rounded-full px-4 text-[13px] font-semibold"><FileCode2 className="h-4 w-4" /> HTML</button>
         </div>
         {progress ? (
           <div className="mt-4">

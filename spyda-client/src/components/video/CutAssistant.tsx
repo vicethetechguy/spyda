@@ -120,7 +120,7 @@ export default function CutAssistant({ project, media, selected, captureStills, 
             <div className="flex flex-wrap gap-1.5">
               {QUICK.map(item => (
                 <button key={item.label} type="button" disabled={working} onClick={() => setRequest(item.request)} aria-pressed={request === item.request}
-                  className={`rounded-full border px-2.5 py-1 text-[10px] font-semibold transition-colors disabled:opacity-40 ${request === item.request ? 'border-primary/50 bg-primary/[0.12] text-primary' : 'border-white/[0.1] text-muted-foreground hover:border-white/25 hover:text-foreground'}`}>
+                  className={`spyda-glass rounded-full px-2.5 py-1 text-[10px] font-semibold transition-colors disabled:opacity-40 ${request === item.request ?'bg-primary/[0.12] text-primary':'text-muted-foreground hover:text-foreground'}`}>
                   {item.label}
                 </button>
               ))}

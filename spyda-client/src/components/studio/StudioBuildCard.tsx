@@ -42,7 +42,7 @@ export default function StudioBuildCard({ topic, kind, progress, existing, onSta
       <div className="spyda-ai-rise rounded-2xl border border-amber-300/20 bg-amber-300/[0.05] p-3.5" role="status">
         <p className="flex items-center gap-2 text-[13px] font-semibold"><Sparkles className="h-4 w-4 text-amber-200" /> I need a little more first</p>
         <p className="mt-1 text-[11px] leading-4 text-muted-foreground">Answer in the chat and I will plan the {progress.pages} {noun} with your details. Nothing has been charged.</p>
-        <button type="button" onClick={onCancel} className="mt-2.5 h-7 rounded-full border border-white/[0.1] px-3 text-[11px] text-muted-foreground transition-colors hover:text-foreground">Cancel</button>
+        <button type="button" onClick={onCancel} className="spyda-glass mt-2.5 h-7 rounded-full px-3 text-[11px] text-muted-foreground transition-colors hover:text-foreground">Cancel</button>
       </div>
     )
   }
@@ -68,7 +68,7 @@ export default function StudioBuildCard({ topic, kind, progress, existing, onSta
               : `${progress.spent.toLocaleString()} credits so far.`}
         </p>
         {progress.stage === 'writing' || progress.stage === 'outline' ? (
-          <button type="button" onClick={onStop} className="mt-2.5 inline-flex h-7 items-center gap-1.5 rounded-full border border-white/[0.1] px-3 text-[11px] text-muted-foreground transition-colors hover:text-foreground">
+          <button type="button" onClick={onStop} className="spyda-glass mt-2.5 inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-[11px] text-muted-foreground transition-colors hover:text-foreground">
             <Square className="h-2.5 w-2.5 fill-current" /> Stop after this batch
           </button>
         ) : null}
@@ -98,7 +98,7 @@ export default function StudioBuildCard({ topic, kind, progress, existing, onSta
       <div className="mt-1.5 space-y-1.5" role="radiogroup" aria-label="How smart">
         {BUILD_LEVELS.map(item => (
           <button key={item.id} type="button" role="radio" aria-checked={level === item.id} onClick={() => setLevel(item.id)}
-            className={`flex w-full items-start gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors ${level === item.id ? 'border-primary/60 bg-primary/[0.08]' : 'border-white/[0.07] hover:bg-white/[0.04]'}`}>
+            className={`spyda-glass flex w-full items-start gap-2.5 rounded-xl px-3 py-2 text-left transition-colors ${level === item.id ?'bg-primary/[0.08]':'hover:bg-white/[0.04]'}`}>
             <span className={`mt-0.5 flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border ${level === item.id ? 'border-primary' : 'border-white/30'}`}>
               {level === item.id ? <span className="h-1.5 w-1.5 rounded-full bg-primary" /> : null}
             </span>
@@ -111,7 +111,7 @@ export default function StudioBuildCard({ topic, kind, progress, existing, onSta
       </div>
 
       {existing ? (
-        <label className="mt-3 flex cursor-pointer items-start gap-2.5 rounded-xl border border-white/[0.07] px-3 py-2">
+        <label className="spyda-glass mt-3 flex cursor-pointer items-start gap-2.5 rounded-xl px-3 py-2">
           <input type="checkbox" checked={replace} onChange={event => setReplace(event.target.checked)} className="mt-0.5 h-3.5 w-3.5 accent-[hsl(var(--primary))]" />
           <span className="text-[11px] leading-4">
             <span className="block font-semibold">Replace the {existing} current {existing === 1 ? noun.slice(0, -1) : noun}</span>
@@ -130,7 +130,7 @@ export default function StudioBuildCard({ topic, kind, progress, existing, onSta
         <button type="button" onClick={() => onStart(count, level, Boolean(existing) && replace)} className="h-9 flex-1 rounded-full bg-primary text-[12px] font-semibold text-primary-foreground transition-transform active:scale-[0.98]">
           Build {count} {noun}
         </button>
-        <button type="button" onClick={onCancel} className="h-9 rounded-full border border-white/[0.1] px-3.5 text-[12px] text-muted-foreground transition-colors hover:text-foreground">
+        <button type="button" onClick={onCancel} className="spyda-glass h-9 rounded-full px-3.5 text-[12px] text-muted-foreground transition-colors hover:text-foreground">
           Just edit
         </button>
       </div>

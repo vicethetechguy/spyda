@@ -389,7 +389,7 @@ export default function Workspace() {
               <button
                 onClick={() => setModelMenuOpen(!modelMenuOpen)}
                 aria-label="AI model"
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-surface-raised px-2 text-xs sm:gap-2 sm:px-3 font-medium text-muted-foreground hover:bg-white/[0.06] transition-colors"
+                className="spyda-glass inline-flex h-8 items-center gap-1.5 rounded-lg bg-surface-raised px-2 text-xs sm:gap-2 sm:px-3 font-medium text-muted-foreground hover:bg-white/[0.06] transition-colors"
               >
                 <Bot className="w-3.5 h-3.5 text-primary" />
                 <span className="hidden sm:inline">{aiModel.label}</span>
@@ -574,8 +574,8 @@ function GalleryView({ onNewDesign }: { onNewDesign: () => void }) {
                   </div>
                   <div className="absolute right-2 top-2 flex items-center gap-2 sm:right-3 sm:top-3">
                     {typeof project.qa?.score === 'number' && <div className="hidden rounded-md border border-primary/20 bg-black/65 px-2 py-1 text-[10px] font-semibold text-primary backdrop-blur-sm sm:block">{project.qa.score}% match</div>}
-                    {project.breakdown && <Link to={`/editor/${encodeURIComponent(project.id)}`} aria-label={`Edit layers of ${project.name}`} title="Edit layers" className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-white/10 bg-black/65 text-white transition-colors hover:bg-black/85"><Layers className="h-4 w-4" /></Link>}
-                    {preview && <button type="button" onClick={() => { void saveFile({ name: downloadName(project), kind: 'image', title: 'Download your design', produce: () => fetchBlob(preview), unlocks: [preview, `project:${project.id}`] }) }} aria-label={`Download ${project.name}`} title="Download design" className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-white/10 bg-black/65 text-white transition-colors hover:bg-black/85"><Download className="h-4 w-4" /></button>}
+                    {project.breakdown && <Link to={`/editor/${encodeURIComponent(project.id)}`} aria-label={`Edit layers of ${project.name}`} title="Edit layers" className="spyda-glass inline-flex h-8 w-8 items-center justify-center rounded-md bg-black/65 text-white transition-colors hover:bg-black/85"><Layers className="h-4 w-4" /></Link>}
+                    {preview && <button type="button" onClick={() => { void saveFile({ name: downloadName(project), kind: 'image', title: 'Download your design', produce: () => fetchBlob(preview), unlocks: [preview, `project:${project.id}`] }) }} aria-label={`Download ${project.name}`} title="Download design" className="spyda-glass inline-flex h-8 w-8 items-center justify-center rounded-md bg-black/65 text-white transition-colors hover:bg-black/85"><Download className="h-4 w-4" /></button>}
                   </div>
                 </div>
                 <div className="p-3 sm:p-4">
@@ -594,7 +594,7 @@ function GalleryView({ onNewDesign }: { onNewDesign: () => void }) {
           <Grid2X2 className="mx-auto mb-4 h-9 w-9 text-primary/60" />
           <h3 className="font-heading text-lg font-semibold">{projects.length ? 'No matching designs' : 'Your gallery is ready'}</h3>
           <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">{projects.length ? 'Try a different search or gallery filter.' : 'Create a design and Spyda will keep its reference, atoms, and generated output here.'}</p>
-          {!projects.length && <button type="button" onClick={onNewDesign} className="mt-5 inline-flex h-9 items-center gap-2 rounded-lg border border-primary/25 bg-primary/10 px-4 text-sm font-semibold text-primary hover:bg-primary/15"><Plus className="h-4 w-4" /> Start a design</button>}
+          {!projects.length && <button type="button" onClick={onNewDesign} className="spyda-glass mt-5 inline-flex h-9 items-center gap-2 rounded-lg bg-primary/10 px-4 text-sm font-semibold text-primary hover:bg-primary/15"><Plus className="h-4 w-4" /> Start a design</button>}
         </div>
       )}
     </div>
@@ -852,7 +852,7 @@ function WalletView({ onFund, onSend }: { onFund: () => void; onSend: () => void
                   <span aria-live="polite" className="hidden text-[9px] uppercase tracking-wide text-white/45 sm:block">
                     {refreshing ? 'Syncing' : lastRefreshedAt ? 'Live' : 'Connecting'}
                   </span>
-                  <button type="button" onClick={() => void refreshWallet()} disabled={refreshing} aria-label="Refresh balance and activity" title={lastRefreshedAt ? `Last updated ${lastRefreshedAt.toLocaleTimeString()}` : 'Refresh wallet'} className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-white/[0.18] bg-white/[0.08] text-white/80 backdrop-blur-sm transition-colors hover:bg-white/[0.16] disabled:opacity-60">
+                  <button type="button" onClick={() => void refreshWallet()} disabled={refreshing} aria-label="Refresh balance and activity" title={lastRefreshedAt ? `Last updated ${lastRefreshedAt.toLocaleTimeString()}` : 'Refresh wallet'} className="spyda-glass inline-flex h-9 w-9 items-center justify-center rounded-lg text-white/80 backdrop-blur-sm transition-colors hover:bg-white/[0.16] disabled:opacity-60">
                     <RotateCcw className={`h-4 w-4 ${loading || refreshing ? 'animate-spin' : ''}`} />
                   </button>
                 </div>
@@ -877,13 +877,13 @@ function WalletView({ onFund, onSend }: { onFund: () => void; onSend: () => void
           </div>
 
           <div className="mt-3 grid grid-cols-3 gap-2">
-            <button type="button" onClick={() => handleWalletAction('fund')} className="inline-flex h-12 items-center justify-center gap-2 rounded-lg border border-primary/30 bg-primary/10 text-sm font-semibold text-primary transition-colors hover:bg-primary/15"><ArrowDownToLine className="h-4 w-4" /> Fund</button>
+            <button type="button" onClick={() => handleWalletAction('fund')} className="spyda-glass inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-primary/10 text-sm font-semibold text-primary transition-colors hover:bg-primary/15"><ArrowDownToLine className="h-4 w-4" /> Fund</button>
             {isAdmin ? (
-              <button type="button" onClick={onSend} className="inline-flex h-12 items-center justify-center gap-2 rounded-lg border border-white/[0.1] bg-surface-raised text-sm font-semibold transition-colors hover:border-primary/30 hover:bg-primary/[0.08] hover:text-primary"><Send className="h-4 w-4" /> Send</button>
+              <button type="button" onClick={onSend} className="spyda-glass inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-surface-raised text-sm font-semibold transition-colors hover:bg-primary/[0.08] hover:text-primary"><Send className="h-4 w-4" /> Send</button>
             ) : (
-              <button type="button" disabled title="Spyda Credit transfers are available to the administrator only." className="inline-flex h-12 cursor-not-allowed items-center justify-center gap-2 rounded-lg border border-white/[0.06] bg-surface text-sm font-semibold text-muted-foreground"><LockKeyhole className="h-4 w-4" /> Send</button>
+              <button type="button" disabled title="Spyda Credit transfers are available to the administrator only." className="spyda-glass inline-flex h-12 cursor-not-allowed items-center justify-center gap-2 rounded-lg bg-surface text-sm font-semibold text-muted-foreground"><LockKeyhole className="h-4 w-4" /> Send</button>
             )}
-            <button type="button" onClick={() => handleWalletAction('withdraw')} aria-disabled={activeAsset === 'token'} className={`inline-flex h-12 items-center justify-center gap-2 rounded-lg border text-sm font-semibold transition-colors ${activeAsset === 'token' ? 'cursor-not-allowed border-white/[0.06] bg-surface text-muted-foreground' : 'border-white/[0.09] bg-surface-raised hover:bg-white/[0.07]'}`}>
+            <button type="button" onClick={() => handleWalletAction('withdraw')} aria-disabled={activeAsset === 'token'} className={`spyda-glass inline-flex h-12 items-center justify-center gap-2 rounded-lg text-sm font-semibold transition-colors ${activeAsset ==='token'?'cursor-not-allowed bg-surface text-muted-foreground':'bg-surface-raised hover:bg-white/[0.07]'}`}>
               {activeAsset === 'token' ? <LockKeyhole className="h-4 w-4" /> : <ArrowUpRight className="h-4 w-4" />} Withdraw
             </button>
           </div>
@@ -894,7 +894,7 @@ function WalletView({ onFund, onSend }: { onFund: () => void; onSend: () => void
             <div className="mb-3 flex items-center justify-between"><h3 className="font-heading text-base font-semibold">Your assets</h3><span className="text-[10px] font-semibold uppercase text-muted-foreground">Select to inspect</span></div>
             <div className="grid gap-2 md:grid-cols-3">
               {Object.values(assets).map(asset => (
-                <button key={asset.id} type="button" onClick={() => { setActiveAsset(asset.id); setWalletNotice('') }} aria-pressed={activeAsset === asset.id} className={`min-h-[146px] rounded-lg border p-4 text-left transition-colors ${activeAsset === asset.id ? 'border-primary/45 bg-primary/[0.06]' : 'border-white/[0.08] bg-surface hover:border-white/[0.16]'}`}>
+                <button key={asset.id} type="button" onClick={() => { setActiveAsset(asset.id); setWalletNotice('') }} aria-pressed={activeAsset === asset.id} className={`spyda-glass min-h-[146px] rounded-lg p-4 text-left transition-colors ${activeAsset === asset.id ?'bg-primary/[0.06]':'bg-surface'}`}>
                   <div className="flex items-center gap-3">
                     <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-black/20 text-primary">{asset.icon}</span>
                     <span className="text-lg font-semibold text-foreground">{asset.status}</span>
@@ -972,7 +972,7 @@ function WalletView({ onFund, onSend }: { onFund: () => void; onSend: () => void
             ) : (
               <div className="mt-7 border-b border-dashed border-white/[0.1] pb-7 text-center"><div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-surface-raised"><Wallet className="h-4 w-4 text-primary" /></div><p className="mt-3 text-sm font-semibold">No credit activity yet</p><p className="mt-1 text-xs leading-5 text-muted-foreground">Funding, generation spending, and marketplace earnings will appear here.</p></div>
             )}
-            {activities.length < activityTotal && <button type="button" onClick={() => setActivityLimit(limit => limit + 20)} disabled={activityLoading} className="mt-4 flex h-9 w-full items-center justify-center gap-2 rounded-lg border border-white/[0.08] text-xs font-semibold text-muted-foreground hover:bg-white/[0.04] hover:text-foreground disabled:opacity-50">{activityLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Load older activity</button>}
+            {activities.length < activityTotal && <button type="button" onClick={() => setActivityLimit(limit => limit + 20)} disabled={activityLoading} className="spyda-glass mt-4 flex h-9 w-full items-center justify-center gap-2 rounded-lg text-xs font-semibold text-muted-foreground hover:bg-white/[0.04] hover:text-foreground disabled:opacity-50">{activityLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Load older activity</button>}
             <button type="button" onClick={onFund} className="mt-4 flex w-full items-center justify-between text-sm font-semibold text-primary">Fund your credit balance <ChevronRight className="h-4 w-4" /></button>
           </section>
 
@@ -1131,7 +1131,7 @@ function AdminWalletSendView({ onBack }: { onBack: () => void }) {
           <LockKeyhole className="mx-auto h-7 w-7 text-muted-foreground" />
           <h2 className="mt-4 font-heading text-xl font-semibold">Admin transfer only</h2>
           <p className="mt-2 text-sm text-muted-foreground">Only admin@spydadesigns.xyz can send Spyda Credits directly to another wallet.</p>
-          <button type="button" onClick={onBack} className="mt-6 inline-flex h-10 items-center gap-2 rounded-lg border border-white/[0.1] px-4 text-sm font-semibold hover:bg-white/[0.05]"><ArrowLeft className="h-4 w-4" /> Back to Wallet</button>
+          <button type="button" onClick={onBack} className="spyda-glass mt-6 inline-flex h-10 items-center gap-2 rounded-lg px-4 text-sm font-semibold hover:bg-white/[0.05]"><ArrowLeft className="h-4 w-4" /> Back to Wallet</button>
         </div>
       </div>
     )
@@ -1167,7 +1167,7 @@ function AdminWalletSendView({ onBack }: { onBack: () => void }) {
               </div>
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
                 <button type="button" onClick={resetTransfer} className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/90"><Send className="h-4 w-4" /> Send another</button>
-                <button type="button" onClick={onBack} className="inline-flex h-11 items-center justify-center rounded-lg border border-white/[0.1] px-4 text-sm font-semibold hover:bg-white/[0.05]">Return to Wallet</button>
+                <button type="button" onClick={onBack} className="spyda-glass inline-flex h-11 items-center justify-center rounded-lg px-4 text-sm font-semibold hover:bg-white/[0.05]">Return to Wallet</button>
               </div>
             </div>
           ) : reviewing ? (
@@ -1184,7 +1184,7 @@ function AdminWalletSendView({ onBack }: { onBack: () => void }) {
               </div>
               {error && <p role="alert" className="mt-4 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
               <div className="mt-5 grid gap-3 sm:grid-cols-2">
-                <button type="button" onClick={() => setReviewing(false)} disabled={sending} className="inline-flex h-11 items-center justify-center rounded-lg border border-white/[0.1] px-4 text-sm font-semibold hover:bg-white/[0.05] disabled:opacity-50">Edit transfer</button>
+                <button type="button" onClick={() => setReviewing(false)} disabled={sending} className="spyda-glass inline-flex h-11 items-center justify-center rounded-lg px-4 text-sm font-semibold hover:bg-white/[0.05] disabled:opacity-50">Edit transfer</button>
                 <button type="button" onClick={() => void confirmTransfer()} disabled={sending} className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50">{sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}{sending ? 'Sending…' : 'Confirm and send'}</button>
               </div>
             </div>
@@ -1298,7 +1298,7 @@ function FundView({ onBack }: { onBack: () => void }) {
 
         <div className="relative mt-6 flex flex-col gap-3 rounded-2xl border border-white/[0.07] bg-white/[0.025] p-4 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-[13px] text-white/70">Don't have a code yet?</p>
-          <a href={VIGENCY_URL} target="_blank" rel="noreferrer" className="group inline-flex h-10 items-center justify-center gap-2 rounded-full border border-white/15 bg-white/[0.05] px-4 text-[13px] font-semibold transition-colors hover:border-primary/50 hover:text-primary">
+          <a href={VIGENCY_URL} target="_blank" rel="noreferrer" className="spyda-glass group inline-flex h-10 items-center justify-center gap-2 rounded-full px-4 text-[13px] font-semibold transition-colors hover:text-primary">
             Buy one on Vigency <ArrowUpRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
           </a>
         </div>
@@ -1563,7 +1563,7 @@ function SettingsView({ profilePic, setProfilePic, onManageSubscription }: { pro
                   )}
                   <button 
                     onClick={() => fileInputRef.current?.click()}
-                    className="inline-flex h-9 items-center gap-2 rounded-lg border border-primary/20 bg-primary/10 px-4 text-xs font-semibold text-primary hover:bg-primary/20 transition-colors"
+                    className="spyda-glass inline-flex h-9 items-center gap-2 rounded-lg bg-primary/10 px-4 text-xs font-semibold text-primary hover:bg-primary/20 transition-colors"
                   >
                     Change Picture
                   </button>
@@ -1669,7 +1669,7 @@ function SettingsView({ profilePic, setProfilePic, onManageSubscription }: { pro
             </h4>
             <div className="text-2xl font-heading font-bold text-foreground mb-1">Spyda access</div>
             <p className="text-xs leading-5 text-muted-foreground mb-6">Spyda is free, with no subscription. See what credits pay for and recharge from $1.</p>
-            <button type="button" onClick={onManageSubscription} className="w-full inline-flex h-9 items-center justify-center rounded-lg border border-primary/20 bg-primary/10 text-xs font-semibold text-primary hover:bg-primary/20 transition-colors">
+            <button type="button" onClick={onManageSubscription} className="spyda-glass w-full inline-flex h-9 items-center justify-center rounded-lg bg-primary/10 text-xs font-semibold text-primary hover:bg-primary/20 transition-colors">
               Pricing & credits
             </button>
           </div>

@@ -62,7 +62,7 @@ export default function SelectionPanel({
           <h3 className="text-[10px] font-semibold text-foreground/90">Align</h3>
           <div className="flex gap-1 text-[9px]">
             {(['selection', 'frame'] as const).map(value => (
-              <button key={value} type="button" onClick={() => onAlignTo(value)} aria-pressed={alignTo === value} className={`rounded-md border px-2 py-1 capitalize transition-colors ${alignTo === value ? 'border-primary/50 bg-primary/15 text-primary' : 'border-white/[0.08] bg-white/[0.04] text-muted-foreground hover:text-foreground'}`}>
+              <button key={value} type="button" onClick={() => onAlignTo(value)} aria-pressed={alignTo === value} className={`spyda-glass rounded-md px-2 py-1 capitalize transition-colors ${alignTo === value ?'bg-primary/15 text-primary':'text-muted-foreground hover:text-foreground'}`}>
                 {value === 'selection' ? 'To each other' : 'To frame'}
               </button>
             ))}

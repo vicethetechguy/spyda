@@ -260,7 +260,7 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
                       })}
                     </div>
                     <p className="mt-1.5 text-[10px] text-muted-foreground">{IMAGE_FORMATS.find(option => option.id === format)?.hint}.{format === 'png' || format === 'pdf' ? ' The compressor works with JPG and WebP.' : ''}</p>
-                    <button type="button" role="switch" aria-checked={rounded} onClick={toggleRounded} className={`mt-3 flex w-full items-center gap-3 rounded-xl border p-2.5 text-left transition-colors ${rounded ? 'border-primary/50 bg-primary/[0.08]' : 'border-white/[0.08] bg-white/[0.02] hover:border-white/20'}`}>
+                    <button type="button" role="switch" aria-checked={rounded} onClick={toggleRounded} className={`spyda-glass mt-3 flex w-full items-center gap-3 rounded-xl p-2.5 text-left transition-colors ${rounded ?'bg-primary/[0.08]':''}`}>
                       <span aria-hidden className={`h-7 w-7 shrink-0 border-2 ${rounded ? 'rounded-lg border-primary' : 'rounded-none border-muted-foreground/60'}`} />
                       <span className="min-w-0 flex-1">
                         <span className="block text-[12px] font-semibold">Rounded corners</span>
@@ -271,7 +271,7 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
                   </div>
                 ) : null}
                 {canCompress ? (
-                  <button type="button" role="switch" aria-checked={compress} onClick={() => setCompress(value => !value)} className={`mt-4 flex w-full items-start gap-3 rounded-xl border p-3 text-left transition-colors ${compress ? 'border-primary/50 bg-primary/[0.08]' : 'border-white/[0.08] bg-white/[0.02] hover:border-white/20'}`}>
+                  <button type="button" role="switch" aria-checked={compress} onClick={() => setCompress(value => !value)} className={`spyda-glass mt-4 flex w-full items-start gap-3 rounded-xl p-3 text-left transition-colors ${compress ?'bg-primary/[0.08]':''}`}>
                     <Gauge className={`mt-0.5 h-4 w-4 shrink-0 ${compress ? 'text-primary' : 'text-muted-foreground'}`} />
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center justify-between text-[12px] font-semibold">{request.kind === 'video' ? 'Video compressor' : 'Graphics compressor'}<span className="text-[11px] font-medium text-primary">+{COMPRESS_PRICE} credits</span></span>
@@ -288,7 +288,7 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
                 </dl>
                 <p className="mt-2 text-[10px] leading-4 text-muted-foreground">Credits are taken only once your file has finished downloading.</p>
                 {short ? (
-                  <button type="button" onClick={() => { finish(false); navigate('/workspace') }} className="mt-4 h-10 w-full rounded-xl border border-white/[0.12] text-[13px] font-semibold hover:bg-white/[0.06]">Not enough credits · Top up</button>
+                  <button type="button" onClick={() => { finish(false); navigate('/workspace') }} className="spyda-glass mt-4 h-10 w-full rounded-xl text-[13px] font-semibold hover:bg-white/[0.06]">Not enough credits · Top up</button>
                 ) : (
                   <button type="button" onClick={() => { void start() }} className="mt-4 inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-primary text-[13px] font-semibold text-primary-foreground transition-transform active:scale-[0.98]">
                     <Download className="h-4 w-4" /> Download · {price} credits
@@ -296,7 +296,7 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
                 )}
                 {canGoFree ? (
                   <>
-                    <button type="button" onClick={() => { void startFree() }} className="mt-2 inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-white/[0.12] text-[13px] font-semibold transition-colors hover:bg-white/[0.06] active:scale-[0.98]">
+                    <button type="button" onClick={() => { void startFree() }} className="spyda-glass mt-2 inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl text-[13px] font-semibold transition-colors hover:bg-white/[0.06] active:scale-[0.98]">
                       <img src="/assets/spyda-logo.png" alt="" className="h-4 w-4 object-contain" /> Download free · with watermark
                     </button>
                     <p className="mt-1.5 text-center text-[10px] leading-4 text-muted-foreground">No credits used. The Spyda logo is added across the {request.kind === 'video' ? 'video' : 'picture'}{request.kind === 'video' ? ', which plays through once while it is made' : ''}.</p>
@@ -325,7 +325,7 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
               <div className="mt-4 space-y-3">
                 <p className="rounded-xl border border-red-400/30 bg-red-500/10 p-3 text-[12px] leading-5 text-red-100">{phase.message}</p>
                 <div className="grid grid-cols-2 gap-2">
-                  <button type="button" onClick={() => finish(false)} className="h-9 rounded-xl border border-white/[0.12] text-[12px] font-semibold hover:bg-white/[0.06]">Close</button>
+                  <button type="button" onClick={() => finish(false)} className="spyda-glass h-9 rounded-xl text-[12px] font-semibold hover:bg-white/[0.06]">Close</button>
                   <button type="button" onClick={() => setPhase({ step: 'confirm' })} className="h-9 rounded-xl bg-primary text-[12px] font-semibold text-primary-foreground">Try again</button>
                 </div>
               </div>

@@ -127,7 +127,7 @@ function DialogCard({ request }: { request: Request }) {
         <div className="spyda-dialog__line relative mt-5 flex gap-2.5" style={{ ['--d' as string]: '160ms' }}>
           {isAlert ? null : (
             <button type="button" onClick={() => close(false)}
-              className="h-11 flex-1 rounded-full border border-white/[0.1] bg-white/[0.04] text-[13px] font-semibold text-foreground/85 transition-[background-color,transform] duration-150 hover:bg-white/[0.09] active:scale-[0.97]">
+              className="spyda-glass h-11 flex-1 rounded-full text-[13px] font-semibold text-foreground/85 transition-[background-color,transform] duration-150 hover:bg-white/[0.09] active:scale-[0.97]">
               {request.cancelLabel ?? 'Cancel'}
             </button>
           )}

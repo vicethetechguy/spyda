@@ -95,7 +95,7 @@ export default function SellDesignDialog({ kind, defaultName, makePreview, makeP
             <p className="text-[15px] font-semibold">“{name.trim()}” is on the marketplace</p>
             <p className="max-w-sm text-[12px] leading-5 text-muted-foreground">Buyers get an editable copy that opens in the {kind === 'flyer' ? 'canvas' : 'video editor'}. {priceValue > 0 ? `You earn ${priceValue.toLocaleString()} credits each time someone buys it.` : 'It is free, so anyone can get it: a good way to be found.'}</p>
             <div className="mt-2 flex gap-2">
-              <button type="button" onClick={onClose} className="h-9 rounded-lg border border-white/[0.1] px-4 text-[12px] font-semibold hover:bg-white/[0.06]">Keep editing</button>
+              <button type="button" onClick={onClose} className="spyda-glass h-9 rounded-lg px-4 text-[12px] font-semibold hover:bg-white/[0.06]">Keep editing</button>
               <button type="button" onClick={() => navigate('/workspace?view=templates')} className="h-9 rounded-lg bg-primary px-4 text-[12px] font-semibold text-primary-foreground">See it in the marketplace</button>
             </div>
           </div>

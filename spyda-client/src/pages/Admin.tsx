@@ -151,7 +151,7 @@ function AdminNotificationCenter({ onNavigate }: { onNavigate: (tab: TabId) => v
 
   return (
     <div ref={panelRef} className="relative">
-      <button type="button" onClick={() => setOpen(value => !value)} aria-label={`Notifications${unread ? `, ${unread} unread` : ''}`} className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg border border-white/[0.1] bg-surface-raised text-muted-foreground transition-colors hover:text-foreground">
+      <button type="button" onClick={() => setOpen(value => !value)} aria-label={`Notifications${unread ? `, ${unread} unread` : ''}`} className="spyda-glass relative inline-flex h-9 w-9 items-center justify-center rounded-lg bg-surface-raised text-muted-foreground transition-colors hover:text-foreground">
         <Bell className="h-4 w-4" />
         {unread > 0 && <span className="absolute -right-1.5 -top-1.5 inline-flex min-h-5 min-w-5 items-center justify-center rounded-full border-2 border-[#060608] bg-primary px-1 text-[9px] font-bold text-primary-foreground">{unread > 99 ? '99+' : unread}</span>}
       </button>
@@ -320,7 +320,7 @@ function OverviewTab() {
           <h2 className="font-heading text-xl font-semibold">Overview</h2>
           <p className="mt-1 text-sm text-muted-foreground">A live snapshot of the Spyda economy.</p>
         </div>
-        <button onClick={load} className="inline-flex h-9 items-center gap-2 rounded-lg border border-white/[0.1] bg-surface-raised px-3 text-sm text-muted-foreground hover:text-foreground">
+        <button onClick={load} className="spyda-glass inline-flex h-9 items-center gap-2 rounded-lg bg-surface-raised px-3 text-sm text-muted-foreground hover:text-foreground">
           <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
         </button>
       </div>
@@ -373,7 +373,7 @@ function CouponsTab() {
       {/* History */}
       <div className="mt-6 flex items-center justify-between">
         <h3 className="font-heading text-base font-semibold">Issued codes</h3>
-        <button onClick={load} className="inline-flex h-9 items-center gap-2 rounded-lg border border-white/[0.1] bg-surface-raised px-3 text-sm text-muted-foreground hover:text-foreground">
+        <button onClick={load} className="spyda-glass inline-flex h-9 items-center gap-2 rounded-lg bg-surface-raised px-3 text-sm text-muted-foreground hover:text-foreground">
           <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
         </button>
       </div>
@@ -524,7 +524,7 @@ function UsersTab() {
           <h2 className="font-heading text-xl font-semibold">Users</h2>
           <p className="mt-1 text-sm text-muted-foreground">View balances and manually add or remove Spyda credits.</p>
         </div>
-        <button onClick={load} className="inline-flex h-9 items-center gap-2 rounded-lg border border-white/[0.1] bg-surface-raised px-3 text-sm text-muted-foreground hover:text-foreground">
+        <button onClick={load} className="spyda-glass inline-flex h-9 items-center gap-2 rounded-lg bg-surface-raised px-3 text-sm text-muted-foreground hover:text-foreground">
           <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
         </button>
       </div>
@@ -993,7 +993,7 @@ function TaskReviewsTab() {
               <button key={option} type="button" onClick={() => setFilter(option)} className={`h-8 rounded-md px-3 text-xs font-semibold capitalize transition-colors ${filter === option ? 'bg-primary/12 text-primary' : 'text-muted-foreground hover:text-foreground'}`}>{option}</button>
             ))}
           </div>
-          <button type="button" onClick={() => void load()} className="inline-flex h-10 items-center gap-2 rounded-lg border border-white/[0.1] bg-surface-raised px-3 text-sm text-muted-foreground hover:text-foreground"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Refresh</button>
+          <button type="button" onClick={() => void load()} className="spyda-glass inline-flex h-10 items-center gap-2 rounded-lg bg-surface-raised px-3 text-sm text-muted-foreground hover:text-foreground"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Refresh</button>
         </div>
       </div>
 
@@ -1040,8 +1040,8 @@ function TaskReviewsTab() {
                     <p className="mt-1 flex items-center gap-1.5 text-[11px] text-muted-foreground"><Clock3 className="h-3.5 w-3.5" /> Submitted {claim.submitted_at ? new Date(claim.submitted_at).toLocaleString() : 'recently'}</p>
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    <a href={`https://x.com/${claim.x_handle}`} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-2 rounded-lg border border-white/[0.1] px-3 text-xs font-semibold hover:bg-white/[0.05]"><AtSign className="h-3.5 w-3.5" /> Open profile <ExternalLink className="h-3 w-3" /></a>
-                    <a href={welcomeTasks.find(task => task.id === 'repost_pinned')?.url || SPYDA_PINNED_POST_URL} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-2 rounded-lg border border-white/[0.1] px-3 text-xs font-semibold hover:bg-white/[0.05]"><Repeat2 className="h-3.5 w-3.5" /> Open post <ExternalLink className="h-3 w-3" /></a>
+                    <a href={`https://x.com/${claim.x_handle}`} target="_blank" rel="noreferrer" className="spyda-glass inline-flex h-9 items-center gap-2 rounded-lg px-3 text-xs font-semibold hover:bg-white/[0.05]"><AtSign className="h-3.5 w-3.5" /> Open profile <ExternalLink className="h-3 w-3" /></a>
+                    <a href={welcomeTasks.find(task => task.id === 'repost_pinned')?.url || SPYDA_PINNED_POST_URL} target="_blank" rel="noreferrer" className="spyda-glass inline-flex h-9 items-center gap-2 rounded-lg px-3 text-xs font-semibold hover:bg-white/[0.05]"><Repeat2 className="h-3.5 w-3.5" /> Open post <ExternalLink className="h-3 w-3" /></a>
                   </div>
                 </div>
 
@@ -1063,7 +1063,7 @@ function TaskReviewsTab() {
                         <input value={notes[claim.user_id] ?? ''} onChange={event => setNotes(current => ({ ...current, [claim.user_id]: event.target.value }))} maxLength={240} placeholder="Optional for approval; recommended when rejecting" className="h-11 w-full rounded-lg border border-white/[0.1] bg-background/60 px-3 text-sm outline-none focus:border-primary/50" />
                       </label>
                       <div className="flex gap-2">
-                        <button type="button" onClick={() => void review(claim, false)} disabled={busy} className="inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-destructive/25 bg-destructive/[0.06] px-4 text-sm font-semibold text-destructive hover:bg-destructive/10 disabled:opacity-50"><XCircle className="h-4 w-4" /> Reject</button>
+                        <button type="button" onClick={() => void review(claim, false)} disabled={busy} className="spyda-glass inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-destructive/[0.06] px-4 text-sm font-semibold text-destructive hover:bg-destructive/10 disabled:opacity-50"><XCircle className="h-4 w-4" /> Reject</button>
                         <button type="button" onClick={() => void review(claim, true)} disabled={busy} className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50">{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Gift className="h-4 w-4" />} Approve + send {WELCOME_REWARD_CREDITS}</button>
                       </div>
                     </div>
@@ -1124,10 +1124,10 @@ export default function Admin() {
           </div>
           <div className="flex items-center gap-2">
             <AdminNotificationCenter onNavigate={setTab} />
-            <Link to="/workspace" className="hidden h-9 items-center rounded-lg border border-white/[0.1] bg-surface-raised px-3 text-sm text-muted-foreground hover:text-foreground sm:inline-flex">
+            <Link to="/workspace" className="spyda-glass hidden h-9 items-center rounded-lg bg-surface-raised px-3 text-sm text-muted-foreground hover:text-foreground sm:inline-flex">
               Workspace
             </Link>
-            <button onClick={() => signOut()} className="inline-flex h-9 items-center gap-2 rounded-lg border border-white/[0.1] bg-surface-raised px-3 text-sm text-muted-foreground hover:text-foreground">
+            <button onClick={() => signOut()} className="spyda-glass inline-flex h-9 items-center gap-2 rounded-lg bg-surface-raised px-3 text-sm text-muted-foreground hover:text-foreground">
               <LogOut className="h-4 w-4" /> Sign out
             </button>
           </div>

@@ -287,7 +287,7 @@ function RailItem({ item, active, onSelect }: { item: NavItemData; active: boole
             'bg-[#0b1412] ring-2 ring-primary shadow-[0_2px_8px_rgba(157,250,176,0.12)]'
           : active
           ? 'bg-primary text-primary-foreground shadow-[0_2px_8px_rgba(157,250,176,0.12)]'
-          : 'border border-white/[0.07] bg-white/[0.03] text-muted-foreground hover:-translate-y-0.5 hover:border-primary/30 hover:text-foreground'
+          : 'spyda-glass text-muted-foreground hover:-translate-y-0.5 hover:text-foreground'
       }`}
     >
       <item.icon className="h-[17px] w-[17px]" strokeWidth={1.7} />

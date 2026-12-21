@@ -64,7 +64,7 @@ import SelectionPanel, { type AlignMode } from '../components/editor/SelectionPa
 import LayerList from '../components/editor/LayerList'
 import AssetsPanel from '../components/editor/AssetsPanel'
 import { useAssetImages } from '../components/editor/useAssetImages'
-import AssistPanel, { type AssistEntry } from '../components/editor/AssistPanel'
+import AssistPanel, { sentAttachments, type AssistEntry } from '../components/editor/AssistPanel'
 import CanvasToolbar from '../components/editor/CanvasToolbar'
 import EditorMenuBar, { type EditorMenu } from '../components/editor/EditorMenuBar'
 import WindowControls from '../components/editor/WindowControls'
@@ -1196,7 +1196,7 @@ export default function Editor() {
   const runAssist = useCallback(async (instruction: string, attached: Reference[] = []) => {
     if (!design || assistBusy) return
     const entry = (role: AssistEntry['role'], text: string, error = false): AssistEntry => ({ id: `${Date.now()}-${Math.random()}`, role, text, error })
-    setAssistEntries(current => [...current, entry('user', instruction)])
+    setAssistEntries(current => [...current, { ...entry('user', instruction), attachments: sentAttachments(attached) }])
     setAssistDraft('')
     setAssistBusy(true)
     try {
@@ -2011,7 +2011,7 @@ export default function Editor() {
                   type="button"
                   onClick={() => selectLayer(object.id)}
                   title={object.name}
-                  className={`aspect-square overflow-hidden rounded-md border transition-colors ${object.id === selectedId ? 'border-primary' : 'border-white/10 hover:border-white/30'}`}
+                  className={`spyda-glass aspect-square overflow-hidden rounded-md transition-colors ${object.id === selectedId ?'bg-primary/15':''}`}
                 >
                   {source
                     ? <img src={source} alt={object.name} className="h-full w-full object-contain" />
@@ -2118,7 +2118,7 @@ export default function Editor() {
     ) : <p className="px-0.5 text-[11px] text-muted-foreground">Every edit lands here. Click one to go back to it.</p>,
     deliver: (
       <div className="space-y-3">
-        <button type="button" onClick={() => setSellOpen(true)} disabled={!design} className="flex w-full items-center gap-2.5 rounded-lg border border-primary/25 bg-primary/[0.07] px-3 py-2.5 text-left transition-colors hover:bg-primary/[0.12] disabled:opacity-40">
+        <button type="button" onClick={() => setSellOpen(true)} disabled={!design} className="spyda-glass flex w-full items-center gap-2.5 rounded-lg bg-primary/[0.07] px-3 py-2.5 text-left transition-colors hover:bg-primary/[0.12] disabled:opacity-40">
           <Store className="h-4 w-4 shrink-0 text-primary" />
           <span className="min-w-0">
             <span className="block text-[12px] font-semibold">Sell on the marketplace</span>
@@ -2339,7 +2339,7 @@ export default function Editor() {
       <span className="h-3.5 w-1 rounded-full bg-white/10" aria-hidden />
       <span className="text-[11px] font-semibold">{label}</span>
       {extra}
-      <button type="button" onClick={onToggle} aria-label={`${open ? 'Collapse' : 'Expand'} ${label}`} aria-expanded={open} className="ml-auto flex h-5 w-5 items-center justify-center rounded border border-white/[0.1] text-muted-foreground hover:text-foreground">
+      <button type="button" onClick={onToggle} aria-label={`${open ? 'Collapse' : 'Expand'} ${label}`} aria-expanded={open} className="spyda-glass ml-auto flex h-5 w-5 items-center justify-center rounded text-muted-foreground hover:text-foreground">
         <ChevronDown className={`h-3 w-3 transition-transform ${open ? '' : '-rotate-90'}`} />
       </button>
     </div>
@@ -2420,10 +2420,10 @@ export default function Editor() {
           </button>
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:ml-0">
-          <button type="button" onClick={() => { void sendToVideo() }} disabled={!design || sending} title="Put this design into the video studio as a clip (Photo page)" className="hidden h-7 items-center gap-1.5 rounded-md border border-primary/30 bg-primary/[0.08] px-2.5 text-[11px] font-semibold text-primary transition-colors hover:bg-primary/[0.15] disabled:opacity-40 md:inline-flex">
+          <button type="button" onClick={() => { void sendToVideo() }} disabled={!design || sending} title="Put this design into the video studio as a clip (Photo page)" className="spyda-glass hidden h-7 items-center gap-1.5 rounded-md bg-primary/[0.08] px-2.5 text-[11px] font-semibold text-primary transition-colors hover:bg-primary/[0.15] disabled:opacity-40 md:inline-flex">
             {sending ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden /> : <Clapperboard className="h-3 w-3" aria-hidden />} Send to video
           </button>
-          <button type="button" onClick={exitCanvas} title="Save and leave canvas mode" aria-label="Save and leave canvas mode" className="inline-flex h-7 items-center gap-1.5 rounded-md border border-white/[0.1] px-2.5 text-[11px] font-semibold text-foreground/90 transition-colors hover:bg-white/[0.08]">
+          <button type="button" onClick={exitCanvas} title="Save and leave canvas mode" aria-label="Save and leave canvas mode" className="spyda-glass inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[11px] font-semibold text-foreground/90 transition-colors hover:bg-white/[0.08]">
             <LogOut className="h-3 w-3" aria-hidden /><span className="hidden sm:inline">Done</span>
           </button>
           <div className="flex h-7 overflow-hidden rounded-md bg-primary text-primary-foreground">
@@ -2660,7 +2660,7 @@ export default function Editor() {
               aria-expanded={phonePanel}
               aria-label={phonePanel ? 'Hide the panels' : 'Show the panels'}
               title={phonePanel ? 'Hide the panels' : 'Show the panels'}
-              className={`absolute right-2 top-2 z-20 flex h-9 items-center gap-1.5 rounded-full border px-3 text-[11px] font-semibold shadow-[0_8px_24px_rgba(0,0,0,0.45)] backdrop-blur transition-colors lg:hidden ${phonePanel ? 'border-primary/50 bg-primary text-primary-foreground' : 'border-white/[0.12] bg-[#121316]/95 text-foreground'}`}
+              className={`spyda-glass absolute right-2 top-2 z-20 flex h-9 items-center gap-1.5 rounded-full px-3 text-[11px] font-semibold shadow-[0_8px_24px_rgba(0,0,0,0.45)] backdrop-blur transition-colors lg:hidden ${phonePanel ?'bg-primary text-primary-foreground':'bg-[#121316]/95 text-foreground'}`}
             >
               {phonePanel ? <X className="h-3.5 w-3.5" aria-hidden /> : <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden />}
               {phonePanel ? 'Close' : 'Edit'}
@@ -2797,7 +2797,7 @@ export default function Editor() {
               lowerTab === 'navigator' ? (
                 <div className="flex min-h-0 flex-1 flex-col gap-2 p-2.5">
                   <div className="flex items-center gap-2">
-                    <button type="button" onClick={() => zoomBy(0.8)} aria-label="Zoom out" className="flex h-5 w-5 items-center justify-center rounded border border-white/[0.1] text-muted-foreground hover:text-foreground">−</button>
+                    <button type="button" onClick={() => zoomBy(0.8)} aria-label="Zoom out" className="spyda-glass flex h-5 w-5 items-center justify-center rounded text-muted-foreground hover:text-foreground">−</button>
                     <input
                       type="range"
                       min={-2}
@@ -2808,7 +2808,7 @@ export default function Editor() {
                       aria-label="Zoom"
                       className="h-1 min-w-0 flex-1 cursor-pointer accent-[#9dfab0]"
                     />
-                    <button type="button" onClick={() => zoomBy(1.25)} aria-label="Zoom in" className="flex h-5 w-5 items-center justify-center rounded border border-white/[0.1] text-muted-foreground hover:text-foreground">+</button>
+                    <button type="button" onClick={() => zoomBy(1.25)} aria-label="Zoom in" className="spyda-glass flex h-5 w-5 items-center justify-center rounded text-muted-foreground hover:text-foreground">+</button>
                     <span className="w-11 rounded bg-black/30 px-1 py-0.5 text-right font-mono text-[10px]">{zoomPercent}%</span>
                   </div>
                   <button type="button" onClick={() => fitView()} title="Fit artboard" className="flex min-h-0 flex-1 items-center justify-center rounded-md bg-black/30 p-2">

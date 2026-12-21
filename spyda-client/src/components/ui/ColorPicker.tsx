@@ -284,7 +284,7 @@ function ColorCard({ value, onChange, onClose, allowNone, anchor }: { value: str
               className="min-w-0 flex-1 bg-transparent font-mono text-[13px] uppercase outline-none"
             />
           </label>
-          {canEyedrop ? <button type="button" onClick={() => void eyedrop()} aria-label="Eyedropper" title="Eyedropper: pick any colour on screen" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/[0.1] bg-white/[0.04] hover:bg-white/[0.1]"><EyedropGlyph /></button> : null}
+          {canEyedrop ? <button type="button" onClick={() => void eyedrop()} aria-label="Eyedropper" title="Eyedropper: pick any colour on screen" className="spyda-glass flex h-10 w-10 shrink-0 items-center justify-center rounded-xl hover:bg-white/[0.1]"><EyedropGlyph /></button> : null}
         </div>
       </div>
     </div>,

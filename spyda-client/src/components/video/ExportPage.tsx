@@ -68,7 +68,7 @@ export default function ExportPage({ projectName, format, onFormat, fps, onFps, 
           {PRESETS.map(preset => {
             const selected = active?.id === preset.id
             return (
-              <button key={preset.id} type="button" onClick={() => { onFormat(preset.format); onFps(preset.fps as 24 | 30 | 60) }} aria-pressed={selected} className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors ${selected ? 'border-primary/50 bg-primary/10' : 'border-white/[0.07] hover:border-white/20 hover:bg-white/[0.03]'}`}>
+              <button key={preset.id} type="button" onClick={() => { onFormat(preset.format); onFps(preset.fps as 24 | 30 | 60) }} aria-pressed={selected} className={`spyda-glass flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors ${selected ?'bg-primary/10':'hover:bg-white/[0.03]'}`}>
                 <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${selected ? 'bg-primary text-primary-foreground' : 'bg-white/[0.06] text-muted-foreground'}`}><preset.icon className="h-4 w-4" /></span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[12px] font-semibold">{preset.name}</span>
@@ -105,7 +105,7 @@ export default function ExportPage({ projectName, format, onFormat, fps, onFps, 
               <span className="text-[11px] font-semibold text-muted-foreground">Quality</span>
               <div className="mt-1 grid grid-cols-3 gap-1">
                 {qualities.map(item => (
-                  <button key={item.value} type="button" onClick={() => onQuality(item.value)} aria-pressed={quality === item.value} className={`h-9 rounded-lg border text-[11px] font-semibold ${quality === item.value ? 'border-primary/50 bg-primary/10 text-primary' : 'border-white/[0.08] text-muted-foreground hover:text-foreground'}`}>{item.label}</button>
+                  <button key={item.value} type="button" onClick={() => onQuality(item.value)} aria-pressed={quality === item.value} className={`spyda-glass h-9 rounded-lg text-[11px] font-semibold ${quality === item.value ?'bg-primary/10 text-primary':'text-muted-foreground hover:text-foreground'}`}>{item.label}</button>
                 ))}
               </div>
             </div>
@@ -115,7 +115,7 @@ export default function ExportPage({ projectName, format, onFormat, fps, onFps, 
             <span className="text-[11px] font-semibold text-muted-foreground">How much</span>
             <div className="mt-1 grid grid-cols-2 gap-1">
               {([['all', `The whole edit (${formatTime(end)})`], ['part', 'Just a part']] as const).map(([id, label]) => (
-                <button key={id} type="button" onClick={() => setRange(id)} aria-pressed={range === id} className={`h-9 rounded-lg border text-[11px] font-semibold ${range === id ? 'border-primary/50 bg-primary/10 text-primary' : 'border-white/[0.08] text-muted-foreground hover:text-foreground'}`}>{label}</button>
+                <button key={id} type="button" onClick={() => setRange(id)} aria-pressed={range === id} className={`spyda-glass h-9 rounded-lg text-[11px] font-semibold ${range === id ?'bg-primary/10 text-primary':'text-muted-foreground hover:text-foreground'}`}>{label}</button>
               ))}
             </div>
             {range === 'part' ? (
