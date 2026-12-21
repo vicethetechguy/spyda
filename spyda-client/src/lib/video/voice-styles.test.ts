@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FREE_VOICES, PAID_VOICES, VOICE_STYLES, resample, shiftPitch, timeStretch } from './voice-styles'
+import { FREE_VOICES, PAID_VOICES, VOICE_STYLES, deEss, resample, shiftPitch, timeStretch } from './voice-styles'
 
 const RATE = 16000
 const tone = (hz: number, seconds: number) => Float32Array.from({ length: Math.round(RATE * seconds) }, (_, i) => Math.sin((2 * Math.PI * hz * i) / RATE))
@@ -12,11 +12,20 @@ const pitchOf = (samples: Float32Array) => {
 }
 
 describe('voice styles', () => {
-  it('has 15 voices: 5 free and 10 paid, with unique ids', () => {
-    expect(VOICE_STYLES).toHaveLength(15)
-    expect(FREE_VOICES).toHaveLength(5)
+  it('has 19 voices: 9 free and 10 paid, with unique ids', () => {
+    expect(VOICE_STYLES).toHaveLength(19)
+    expect(FREE_VOICES).toHaveLength(9)
     expect(PAID_VOICES).toHaveLength(10)
-    expect(new Set(VOICE_STYLES.map(voice => voice.id)).size).toBe(15)
+    expect(new Set(VOICE_STYLES.map(voice => voice.id)).size).toBe(19)
+  })
+
+  it('tames strong sibilance while leaving low notes alone', () => {
+    const low = tone(240, 0.5), high = tone(5900, 0.5)
+    const original = low.slice()
+    deEss(low, RATE, 0.6)
+    deEss(high, RATE, 0.6)
+    expect(low).toEqual(original)
+    expect(Math.max(...high.slice(1000))).toBeLessThan(0.5)
   })
 
   it('time-stretch changes the length and keeps the pitch', () => {

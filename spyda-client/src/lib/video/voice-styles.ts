@@ -5,7 +5,7 @@
  * stays the same), then a small Web Audio chain (EQ, compression, drive,
  * modulation, echo, room) gives each style its character.
  *
- * Five styles are free. The other ten are unlocked once per account with
+ * Nine styles are free. The other ten are unlocked once per account with
  * Spyda credits; the prices here must match `unlock_voice` on the server.
  */
 
@@ -16,6 +16,7 @@ type Band = { type: BiquadFilterType; freq: number; gain?: number; q?: number }
 export type VoiceRecipe = {
   /** Semitones; 0 keeps the pitch. */
   pitch?: number
+  deEss?: number
   eq?: Band[]
   /** 0 to 1. */
   drive?: number
@@ -43,6 +44,22 @@ export const VOICE_STYLES: VoiceStyle[] = [
   { id: 'natural', name: 'Studio clean', mood: 'Professional', tier: 'free', blurb: 'Your voice, cleaned up and evened out', recipe: {
     eq: [{ type: 'highpass', freq: 85 }, { type: 'peaking', freq: 250, gain: -2, q: 1 }, { type: 'highshelf', freq: 6000, gain: 3 }],
     compress: { threshold: -22, ratio: 3 },
+  } },
+  { id: 'luxury', name: 'Luxury campaign', mood: 'Professional', tier: 'free', blurb: 'Velvety lows and a soft, airy finish for brand films', recipe: {
+    deEss: 0.55, eq: [{ type: 'highpass', freq: 65 }, { type: 'lowshelf', freq: 175, gain: 2.5 }, { type: 'peaking', freq: 420, gain: -2, q: 1 }, { type: 'highshelf', freq: 10500, gain: 2 }],
+    compress: { threshold: -23, ratio: 2.5 }, room: { size: 0.38, mix: 0.045 },
+  } },
+  { id: 'documentary', name: 'Documentary', mood: 'Professional', tier: 'free', blurb: 'Grounded and clear over music, with a natural pitch', recipe: {
+    deEss: 0.4, eq: [{ type: 'highpass', freq: 68 }, { type: 'peaking', freq: 145, gain: 1.5, q: 0.85 }, { type: 'peaking', freq: 320, gain: -2.5, q: 1.1 }, { type: 'peaking', freq: 2500, gain: 2, q: 0.9 }],
+    compress: { threshold: -25, ratio: 3 },
+  } },
+  { id: 'audiobook', name: 'Audiobook', mood: 'Professional', tier: 'free', blurb: 'Gentle consonants and even volume for longer reads', recipe: {
+    deEss: 0.62, eq: [{ type: 'highpass', freq: 75 }, { type: 'peaking', freq: 270, gain: -1.5, q: 0.8 }, { type: 'peaking', freq: 1600, gain: 1, q: 0.9 }, { type: 'highshelf', freq: 7800, gain: -1.5 }],
+    compress: { threshold: -28, ratio: 3.2 },
+  } },
+  { id: 'commercial', name: 'Commercial', mood: 'Broadcast', tier: 'free', blurb: 'Bright, up-front delivery for short ads and promos', recipe: {
+    deEss: 0.5, eq: [{ type: 'highpass', freq: 88 }, { type: 'peaking', freq: 360, gain: -2, q: 1 }, { type: 'peaking', freq: 3500, gain: 3.5, q: 0.85 }, { type: 'highshelf', freq: 9500, gain: 1.5 }],
+    compress: { threshold: -29, ratio: 4.5 },
   } },
   { id: 'podcast', name: 'Warm podcast', mood: 'Professional', tier: 'free', blurb: 'Close, warm and full, like a good mic', recipe: {
     eq: [{ type: 'highpass', freq: 70 }, { type: 'lowshelf', freq: 180, gain: 4 }, { type: 'peaking', freq: 3200, gain: 2, q: 0.9 }, { type: 'highshelf', freq: 9000, gain: -2 }],
@@ -197,12 +214,34 @@ export function mono(buffer: AudioBuffer): Float32Array {
   return out
 }
 
+/** Subtract only the sibilant band when it dominates the signal.
+ * A unity-peak bandpass feeds a fast detector and a slower release. */
+export function deEss(samples: Float32Array, rate: number, amount: number) {
+  if (rate < 12000) return
+  const w = 2 * Math.PI * Math.min(6500, rate * 0.37) / rate
+  const alpha = Math.sin(w) / (2 * 1.35)
+  const b = alpha / (1 + alpha), a1 = -2 * Math.cos(w) / (1 + alpha), a2 = (1 - alpha) / (1 + alpha)
+  const track = 1 - Math.exp(-1 / (0.003 * rate))
+  const attack = 1 - Math.exp(-1 / (0.001 * rate)), release = 1 - Math.exp(-1 / (0.035 * rate))
+  let x1 = 0, x2 = 0, y1 = 0, y2 = 0, full = 0, band = 0, reduction = 0
+  for (let i = 0; i < samples.length; i++) {
+    const x = samples[i], y = b * (x - x2) - a1 * y1 - a2 * y2
+    x2 = x1; x1 = x; y2 = y1; y1 = y
+    full += track * (x * x - full)
+    band += track * (y * y - band)
+    const target = amount * Math.max(0, Math.min(1, (band / (full + 0.00001) - 0.12) / 0.48))
+    reduction += (target > reduction ? attack : release) * (target - reduction)
+    samples[i] = x - reduction * y
+  }
+}
+
 /** Renders the take in a style. `seconds` limits it, for quick previews. */
 export async function applyVoice(source: AudioBuffer, style: VoiceStyle, seconds?: number): Promise<AudioBuffer> {
   const rate = source.sampleRate
   let samples = mono(source)
   if (seconds) samples = samples.slice(0, Math.min(samples.length, Math.round(seconds * rate)))
   const recipe = style.recipe
+  if (recipe.deEss) deEss(samples, rate, recipe.deEss)
   if (recipe.pitch) samples = shiftPitch(samples, recipe.pitch, rate)
   const tail = (recipe.room?.size ?? 0) * 0.8 + (recipe.echo ? recipe.echo.time * 6 : 0) + (recipe.squelch ? 0.25 : 0)
   const ctx = new OfflineAudioContext(2, samples.length + Math.ceil(tail * rate), rate)
@@ -216,7 +255,7 @@ export async function applyVoice(source: AudioBuffer, style: VoiceStyle, seconds
   const chain = (next: AudioNode) => { node.connect(next); node = next; return next }
   for (const band of recipe.eq ?? []) {
     const filter = ctx.createBiquadFilter()
-    filter.type = band.type; filter.frequency.value = band.freq
+    filter.type = band.type; filter.frequency.value = Math.min(rate * 0.49, band.freq)
     if (band.gain != null) filter.gain.value = band.gain
     if (band.q != null) filter.Q.value = band.q
     chain(filter)

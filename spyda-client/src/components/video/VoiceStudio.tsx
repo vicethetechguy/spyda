@@ -10,7 +10,7 @@ import { FREE_VOICES, PAID_VOICES, VOICE_BUNDLE_PRICE, VOICE_PRICE, VOICE_STYLES
 
 /**
  * Record a voice-over and drop it on the Voice track at the playhead. After
- * the take, pick a voice style (five free, ten unlocked with Spyda credits),
+ * the take, pick a voice style (nine free, ten unlocked with Spyda credits),
  * hear it, and add it to the edit.
  */
 
@@ -129,6 +129,7 @@ export default function VoiceStudio({ at, onClose, onAdd, onPlayVideo, onStopVid
   const [confirm, setConfirm] = useState<string | null>(null)
   const [unlocking, setUnlocking] = useState(false)
   /** Background noise taken out of the take before any voice style. */
+  const [tooLoud, setTooLoud] = useState(false)
   const [denoiseOn, setDenoiseOn] = useState(true)
   const [cleanTake, setCleanTake] = useState<{ of: AudioBuffer; buffer: AudioBuffer } | null>(null)
   const [cleaning, setCleaning] = useState<number | null>(null)
@@ -164,13 +165,15 @@ export default function VoiceStudio({ at, onClose, onAdd, onPlayVideo, onStopVid
   // The live waveform while recording, and a still one of the take.
   useEffect(() => {
     if (phase.step !== 'recording' && phase.step !== 'countdown') return
-    let frame = 0
+    let frame = 0, warnUntil = 0
     const draw = () => {
       const node = analyser.current, element = canvas.current
       if (node && element) {
         const context = element.getContext('2d')!
         const data = new Uint8Array(node.fftSize)
         node.getByteTimeDomainData(data)
+        if (data.some(sample => sample <= 3 || sample >= 252)) warnUntil = performance.now() + 1400
+        setTooLoud(performance.now() < warnUntil)
         const { width, height } = element
         context.clearRect(0, 0, width, height)
         context.strokeStyle = phase.step === 'recording' ? '#9dfab0' : 'rgba(255,255,255,0.35)'
@@ -200,7 +203,7 @@ export default function VoiceStudio({ at, onClose, onAdd, onPlayVideo, onStopVid
     if (!media) return
     chunks.current = []
     const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].find(candidate => MediaRecorder.isTypeSupported(candidate))
-    const next = new MediaRecorder(media, type ? { mimeType: type } : undefined)
+    const next = new MediaRecorder(media, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: 160000 })
     next.ondataavailable = event => { if (event.data.size) chunks.current.push(event.data) }
     next.onstop = async () => {
       release()
@@ -230,7 +233,7 @@ export default function VoiceStudio({ at, onClose, onAdd, onPlayVideo, onStopVid
     setError(null)
     if (typeof MediaRecorder === 'undefined' || !navigator.mediaDevices?.getUserMedia) { setError('This browser cannot record sound. Try Chrome, Edge or Safari.'); return }
     try {
-      stream.current = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
+      stream.current = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: playAlong, noiseSuppression: false, autoGainControl: false } })
     } catch {
       setError('Spyda needs your microphone. Allow it in the browser\'s address bar, then try again.')
       return
@@ -363,6 +366,7 @@ export default function VoiceStudio({ at, onClose, onAdd, onPlayVideo, onStopVid
       {phase.step !== 'review' ? (
         <div className="flex flex-col items-center gap-4 py-2">
           {hasVideo && videoSource ? <VideoMirror source={videoSource} recording={phase.step === 'recording'} time={formatTime(phase.step === 'recording' && playAlong ? videoTime ?? at + elapsed : at)} /> : null}
+          {tooLoud && phase.step !== 'ready' && <p role="status" className="text-xs text-amber-300">Mic level high. Move back slightly or lower the input gain.</p>}
           <div className={`relative w-full overflow-hidden rounded-2xl bg-black/40 ring-1 ${phase.step === 'recording' ? 'ring-primary/40' : 'ring-white/[0.06]'}`}>
             <canvas ref={canvas} width={640} height={hasVideo && videoSource ? 64 : 120} className={`block w-full ${hasVideo && videoSource ? 'h-16' : 'h-[120px]'}`} />
             {phase.step === 'ready' ? <p className="absolute inset-0 flex items-center justify-center text-[12px] text-muted-foreground">Your voice will show here</p> : null}
@@ -406,7 +410,7 @@ export default function VoiceStudio({ at, onClose, onAdd, onPlayVideo, onStopVid
               <p className="truncate text-[13px] font-semibold">{voice.name} {!owns(voice) ? <span className="ml-1 text-[11px] font-normal text-muted-foreground">· taster, first {PREVIEW_LOCKED_SECONDS} s</span> : null}</p>
               <p className="truncate text-[11px] text-muted-foreground">{cleaning != null ? `Removing background noise… ${Math.round(cleaning * 100)}%` : `${voice.blurb} · take ${formatTime(rawTake!.duration)}`}</p>
             </div>
-            <button type="button" aria-pressed={denoiseOn} onClick={() => { stopPlayback(); setDenoiseOn(on => !on) }} title="Takes hiss, hum, fans and room sound out of your take, keeping your voice" className={`${ui.chip} shrink-0`}>Remove noise</button>
+            <button type="button" aria-pressed={denoiseOn} onClick={() => { stopPlayback(); setDenoiseOn(on => !on) }} title="Reduce background noise and repair short clipped peaks and clicks" className={`${ui.chip} shrink-0`}>Noise & repair</button>
             {hasVideo ? <button type="button" aria-pressed={withVideo} onClick={() => { stopPlayback(); setWithVideo(on => !on) }} title="Play the video with the voice, to check the timing" className={`${ui.chip} shrink-0`}>With video</button> : null}
           </div>
 
