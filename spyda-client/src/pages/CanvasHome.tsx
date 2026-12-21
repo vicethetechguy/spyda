@@ -106,6 +106,11 @@ function HomeGlyph({ className = '' }: { className?: string }) {
   )
 }
 
+/** Rounded like the artboard, with a dark shadow for the edge. */
+const DESIGN_LOOK = 'rounded-xl shadow-[0_2px_6px_rgba(0,0,0,0.4),0_14px_28px_-10px_rgba(0,0,0,0.8)]'
+/** Black shadows vanish on this near-black page, so the lift comes from a soft one in the design's own colours. */
+const DESIGN_GLOW = 'pointer-events-none absolute left-[7%] top-[12%] -z-10 h-[94%] w-[86%] rounded-xl blur-[18px]'
+
 function DesignCard({ project, onOpen, onFavorite, onTemplate, onDelete }: {
   project: StoredProject
   onOpen: () => void
@@ -117,18 +122,26 @@ function DesignCard({ project, onOpen, onFavorite, onTemplate, onDelete }: {
   const preview = [project.pagePreview, project.generatedImage, project.referencePreview].find(value => typeof value === 'string' && value) as string | undefined
   const favorite = project.favorite === true
   const size = canvasSize(project)
+  const [width, height] = (size ?? '').split(/\D+/).map(Number)
+  const ratio = width && height ? width / height : 4 / 5
   return (
-    <div className="group relative flex w-full flex-col items-center gap-2">
+    <div className="group relative flex w-full flex-col items-center gap-3.5">
       <button
         type="button"
         onClick={onOpen}
         aria-label={`Open ${project.name}`}
-        className="relative grid aspect-square w-full place-items-center overflow-hidden rounded-xl bg-[#1a1b1e] p-3 ring-1 ring-white/[0.06] transition-all hover:-translate-y-0.5 hover:ring-primary/60"
+        className="flex aspect-[4/5] w-full items-end justify-center rounded-xl outline-none [container-type:size] focus-visible:ring-2 focus-visible:ring-primary/70 focus-visible:ring-offset-4 focus-visible:ring-offset-[#0b0c0d]"
       >
-        {preview
-          ? <SecureImage src={preview} unlockKey={`project:${project.id}`} alt="" className="max-h-full max-w-full rounded-[3px] object-contain shadow-[0_10px_30px_rgba(0,0,0,0.6)]" />
-          : <span className="grid h-3/4 w-3/5 place-items-center rounded-[3px] bg-white text-[10px] text-black/40 shadow-[0_10px_30px_rgba(0,0,0,0.6)]">{size ?? 'Blank'}</span>}
-        {favorite ? <Star className="absolute left-2 top-2 h-3.5 w-3.5 fill-amber-300 text-amber-300" /> : null}
+        {/* The design itself is the card: whole, in its own shape, lifted off the page by its shadow. */}
+        <span className="relative isolate block transition-transform duration-200 ease-out group-hover:-translate-y-1 motion-reduce:transform-none">
+          <span aria-hidden="true" className={`${DESIGN_GLOW} ${preview ? 'opacity-60 saturate-150' : 'bg-white/20'}`}>
+            {preview ? <SecureImage src={preview} unlockKey={`project:${project.id}`} maxEdge={48} className="h-full w-full rounded-xl" /> : null}
+          </span>
+          {preview
+            ? <SecureImage src={preview} unlockKey={`project:${project.id}`} alt="" className={`block max-h-[100cqh] max-w-[100cqw] ${DESIGN_LOOK}`} />
+            : <span className={`grid place-items-center bg-white text-[10px] text-black/40 ${DESIGN_LOOK}`} style={{ aspectRatio: ratio, width: `min(100cqw, calc(100cqh * ${ratio}))` }}>Blank</span>}
+          {favorite ? <Star className="absolute left-2 top-2 h-3.5 w-3.5 fill-amber-300 text-amber-300 drop-shadow-[0_1px_3px_rgba(0,0,0,0.7)]" /> : null}
+        </span>
       </button>
       <div className="flex w-full min-w-0 items-start justify-center gap-1 px-1">
         <div className="min-w-0 text-center">
@@ -240,7 +253,7 @@ export default function CanvasHome() {
   const templates = filtered.filter(project => project.template === true)
 
   const grid = (projects: StoredProject[], onOpen = open) => (
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-x-5 gap-y-6">
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-x-6 gap-y-8">
       <AnimatePresence mode="popLayout" initial={false}>
       {projects.map(project => (
         <m.div layout="position" exit={{ opacity: 0, scale: 0.94, transition: LEAVE }} key={project.id}>
