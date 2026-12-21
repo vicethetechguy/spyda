@@ -4,7 +4,7 @@ declare const process: {
 
 export type ProviderApiKeys = { openai?: string; groq?: string };
 
-import { analysisModel, groqAnalysisModel, imageModel, samplingFor } from "./_models.js";
+import { analysisModel, flagshipTextModel, groqAnalysisModel, imageModel, samplingFor, wantsFlagship } from "./_models.js";
 import { adaptBreakdownToDesignDocument, designDocumentToLegacyBreakdown } from "../src/core/design-document.js";
 import { buildDesignIntelligence } from "../src/core/analysis-pipeline.js";
 import { planRecipeRenderStrategy } from "../src/core/render-strategy.js";
@@ -577,7 +577,7 @@ export async function analyzeDesignWithGroq(base64Image: string, prompt: string,
   );
 }
 
-export async function analyzeDesignWithOpenAI(base64Image: string, prompt: string, providedKey = "") {
+export async function analyzeDesignWithOpenAI(base64Image: string, prompt: string, providedKey = "", model = analysisModel) {
   const openaiKey = providedKey || process.env.OPENAI_API_KEY || "";
   if (!openaiKey) throw new Error("OPENAI_API_KEY is not configured.");
 
@@ -585,8 +585,8 @@ export async function analyzeDesignWithOpenAI(base64Image: string, prompt: strin
     method: "POST",
     headers: { "Authorization": `Bearer ${openaiKey}`, "Content-Type": "application/json" },
     body: JSON.stringify({
-      model: analysisModel,
-      ...samplingFor(analysisModel, 0.1, "low"),
+      model,
+      ...samplingFor(model, 0.1, "low"),
       response_format: { type: "json_object" },
       messages: [{ role: "user", content: [{ type: "text", text: prompt }, { type: "image_url", image_url: { url: base64Image } }] }]
     })
@@ -713,11 +713,13 @@ export async function analyzeDesign(
     return { ok: true, mode: "mock", breakdown: await addV2DesignIntelligence(normalizedBreakdown, base64Image, ocr) };
   }
 
-  const breakdown = await analyzeDesignWithOpenAI(base64Image, prompt, openaiKey);
+  const model = wantsFlagship(provider) ? flagshipTextModel() : analysisModel;
+  const breakdown = await analyzeDesignWithOpenAI(base64Image, prompt, openaiKey, model);
   const normalizedBreakdown = validateDesignBreakdown(enrichBreakdownWithOcrTextAtoms(breakdown, ocr), { ...sourceMetadata, provider: "openai" });
   return {
     ok: true,
     mode: "openai",
+    analysisModel: model,
     breakdown: await addV2DesignIntelligence(normalizedBreakdown, base64Image, ocr),
     ocr,
   };

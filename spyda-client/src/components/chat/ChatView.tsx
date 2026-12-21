@@ -520,7 +520,7 @@ function EditCard({ edit, cost, imagesOff, canAfford, onGenerate, onDecline, onO
           <p className="mt-1 text-sm font-medium leading-5">{edit.summary}</p>
           <p className="mt-1 text-[11px] text-muted-foreground">
             {imagesOff
-              ? 'Groq only cannot make images. Switch the AI model to GPT-Image 2 or Groq + GPT-Image 2 to generate this.'
+              ? 'Groq only cannot make images. Switch the AI model to GPT-6.3 Astra, GPT-6.2 Sol or Qwen 3.8 27B + GPT-Image 2.6 to generate this.'
               : `Uses ${cost} credits · counts toward your SPYDA rewards`}
           </p>
         </div>

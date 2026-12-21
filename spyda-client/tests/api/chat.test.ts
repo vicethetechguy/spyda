@@ -96,6 +96,7 @@ describe('workspace chat', () => {
   it('only tries providers that have a key', () => {
     expect(chatProviderOrder('groq', { groq: 'g' })).toEqual(['groq'])
     expect(chatProviderOrder('openai', { groq: 'g', openai: 'o' })).toEqual(['openai', 'groq'])
+    expect(chatProviderOrder('openai-astra', { groq: 'g', openai: 'o' })).toEqual(['openai', 'groq'])
     // Groq only never falls back to OpenAI.
     expect(chatProviderOrder('groq-only', { groq: 'g', openai: 'o' })).toEqual(['groq'])
     expect(chatProviderOrder('groq-only', { openai: 'o' })).toEqual([])
@@ -107,5 +108,23 @@ describe('workspace chat', () => {
 
   it('tells the image model to keep everything else', () => {
     expect(buildEditPrompt('Make the background navy')).toMatch(/Keep everything/)
+  })
+})
+
+describe('GPT-6.3 Astra from the model menu', () => {
+  it('sends OpenAI chat replies to the flagship model', async () => {
+    const seen: string[] = []
+    const realFetch = globalThis.fetch
+    globalThis.fetch = (async (_url: string, init: any) => {
+      seen.push(JSON.parse(init.body).model)
+      return new Response(JSON.stringify({ choices: [{ message: { content: 'Hi' } }] }), { status: 200 })
+    }) as any
+    try {
+      await requestChatReply([{ role: 'user', text: 'hi' }] as any, { openai: 'o' }, 'openai-astra')
+      await requestChatReply([{ role: 'user', text: 'hi' }] as any, { openai: 'o' }, 'openai')
+    } finally {
+      globalThis.fetch = realFetch
+    }
+    expect(seen).toEqual(['gpt-6.3-astra', 'gpt-6.2-sol'])
   })
 })

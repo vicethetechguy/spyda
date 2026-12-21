@@ -19,7 +19,7 @@ import { ToolAssistButton, ToolAssistPanel, skippedNote, useToolAssist } from '.
 import type { AssistCopy } from '../components/editor/AssistPanel'
 import { applySheetOperations, describeWorkbook } from '../lib/drive/sheet-assist'
 import { requestToolAssist } from '../lib/chat'
-import { spydaRequestHeaders } from '../lib/spyda-api'
+import { TOOLS_MODEL_MODE, spydaRequestHeaders } from '../lib/spyda-api'
 
 const ASSIST_COPY: AssistCopy = {
   title: 'Build sheets with Spyda AI',
@@ -247,7 +247,7 @@ function SheetsWorkspace({ item, initial }: { item: DriveItem; initial: Workbook
     const result = await requestToolAssist(
       'sheet',
       { instruction, document: { title: name, ...describeWorkbook(bookRef.current, index, label) }, attached },
-      await spydaRequestHeaders({ openai: '', groq: '' }, 'groq'),
+      await spydaRequestHeaders({ openai: '', groq: '' }, TOOLS_MODEL_MODE),
     )
     // Apply to the workbook as it is now, so edits made while Spyda worked are kept.
     const now = Math.min(activeRef.current, bookRef.current.sheets.length - 1)

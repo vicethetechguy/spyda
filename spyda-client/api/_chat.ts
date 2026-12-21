@@ -1,4 +1,4 @@
-import { DEFAULT_OPENAI_TEXT_MODEL, samplingFor } from "./_models.js";
+import { DEFAULT_OPENAI_TEXT_MODEL, flagshipTextModel, samplingFor, wantsFlagship } from "./_models.js";
 /**
  * The conversational design assistant behind the workspace chat.
  *
@@ -175,14 +175,15 @@ export function readChatCompletion(payload: any): ChatReply {
   };
 }
 
-async function requestFrom(provider: ChatProvider, key: string, turns: ChatTurn[]): Promise<ChatReply> {
+async function requestFrom(provider: ChatProvider, key: string, turns: ChatTurn[], flagship = false): Promise<ChatReply> {
   const target = PROVIDERS[provider];
+  const model = provider === "openai" && flagship ? flagshipTextModel() : target.model();
   const response = await fetch(target.url, {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
     body: JSON.stringify({
-      model: target.model(),
-      ...samplingFor(target.model(), 0.5, "low"),
+      model,
+      ...samplingFor(model, 0.5, "low"),
       messages: buildChatMessages(turns),
       tools: [EDIT_TOOL],
       tool_choice: "auto",
@@ -200,7 +201,7 @@ async function requestFrom(provider: ChatProvider, key: string, turns: ChatTurn[
 export function chatProviderOrder(preferred: string, keys: ChatKeys): ChatProvider[] {
   // "Groq only" never falls back to OpenAI.
   if (preferred === "groq-only") return keys.groq ? ["groq"] : [];
-  const first: ChatProvider = preferred === "openai" ? "openai" : "groq";
+  const first: ChatProvider = preferred === "openai" || preferred === "openai-astra" ? "openai" : "groq";
   const second: ChatProvider = first === "groq" ? "openai" : "groq";
   return [first, second].filter(provider => Boolean(keys[provider]));
 }
@@ -216,7 +217,7 @@ export async function requestChatReply(turns: ChatTurn[], keys: ChatKeys, prefer
   const errors: string[] = [];
   for (const provider of order) {
     try {
-      return await requestFrom(provider, keys[provider]!, turns);
+      return await requestFrom(provider, keys[provider]!, turns, wantsFlagship(preferred));
     } catch (error: any) {
       errors.push(String(error?.message || error));
     }

@@ -26,7 +26,7 @@ import { putAsset } from '../lib/asset-store'
 import { makeLayer, pathFromPoints, shapeLayer, type NewLayerKind } from '../lib/editor-objects'
 import { describeCanvas, translateOperations } from '../lib/canvas-assist'
 import { prepareImage, requestCanvasAssist } from '../lib/chat'
-import { spydaRequestHeaders } from '../lib/spyda-api'
+import { TOOLS_MODEL_MODE, spydaRequestHeaders } from '../lib/spyda-api'
 import { loadSourceImage } from '../lib/cutout'
 import { runMagicLayers } from '../lib/magic-layers'
 import { canvasKeyPan } from '../lib/canvas-navigation'
@@ -1124,10 +1124,10 @@ export default function Editor() {
     const prepared = await prepareImage(new File([blob], `${name}.png`, { type: blob.type || 'image/png' }), 2048)
     const response = await fetch('/api/analyze', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...(await spydaRequestHeaders({ openai: '', groq: '' }, 'groq')) },
+      headers: { 'Content-Type': 'application/json', ...(await spydaRequestHeaders({ openai: '', groq: '' }, TOOLS_MODEL_MODE)) },
       body: JSON.stringify({
         base64Image: prepared.dataUrl,
-        aiProvider: 'groq',
+        aiProvider: TOOLS_MODEL_MODE,
         sourceMetadata: { designId: `magic-${Date.now().toString(36)}`, width: prepared.width, height: prepared.height, fileName: prepared.name, mimeType: 'image/jpeg' },
       }),
     })
@@ -1202,7 +1202,7 @@ export default function Editor() {
     try {
       const result = await requestCanvasAssist(
         { instruction, ...describeCanvas(design), attached },
-        await spydaRequestHeaders({ openai: '', groq: '' }, 'groq'),
+        await spydaRequestHeaders({ openai: '', groq: '' }, TOOLS_MODEL_MODE),
       )
       const { intents, skipped } = translateOperations(design, result.operations)
       if (intents.length) applyStep(intents, `Spyda AI: ${instruction.slice(0, 40)}`)

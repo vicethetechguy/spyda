@@ -107,7 +107,7 @@ function WorkspaceMockup() {
               <span className="hidden h-5 w-5 items-center justify-center rounded-full border border-white/[0.08] text-muted-foreground sm:flex"><Plus className="h-2.5 w-2.5" /></span>
               <span className="inline-flex h-5 items-center gap-1 rounded-full bg-primary px-2 text-[8px] font-bold text-primary-foreground"><Layers3 className="h-2.5 w-2.5" /> Canvas mode</span>
               <span className="hidden h-5 items-center gap-1 rounded-full border border-white/[0.08] px-2 text-[8px] font-medium text-muted-foreground md:inline-flex">
-                <Bot className="h-2.5 w-2.5 text-primary" /> Groq + GPT-Image 2 <ChevronDown className="h-2 w-2" />
+                <Bot className="h-2.5 w-2.5 text-primary" /> Qwen 3.8 27B + GPT-Image 2.6 <ChevronDown className="h-2 w-2" />
               </span>
               <Bell className="hidden h-3 w-3 text-muted-foreground sm:block" />
               <span className="flex h-5 w-5 items-center justify-center rounded-full bg-gradient-to-br from-[#22c55e] to-[#16a34a] text-[8px] font-bold text-primary-foreground">S</span>
@@ -840,7 +840,7 @@ export default function Landing() {
               <PricingCard name="Spyda" price="Free" detail="Always. No subscription." desc="Every editor and tool, as much as you like." features={['Spyda AI chat and voice', 'Canvas mode flyer editor and Magic Layers', 'Video editor with effects and transitions', 'Templates and the marketplace']} texture="free" cta="Start free" />
               <PricingCard name="Recharge" price="From $1" detail="$1 = 1,000 Spyda credits" desc="Top up any amount, any time." features={['Recharge any amount from $1', 'Credits never expire', 'No recurring payment, ever', 'Paid securely through Paystack']} texture="starter" featured cta="Recharge" />
               <PricingCard name="Downloads" price="100 credits" detail="per flyer or video" desc="Pay once your file is ready to save." features={['Compressor: +50 credits', 'Up to 90% smaller, same quality', 'Charged only when the file is ready', 'Eligible spend accrues SPYDA']} texture="creator" cta="Start designing" />
-              <PricingCard name="AI work" price="From 5 credits" detail="per generation" desc="The cost is confirmed before it runs." features={['20 credits: Groq + GPT-Image 2', '30 credits: GPT-Image 2 only', '50 credits: motion by Claude Opus 5.5', '5 credits with your own API key']} texture="pro" cta="Try Spyda AI" />
+              <PricingCard name="AI work" price="From 5 credits" detail="per generation" desc="The cost is confirmed before it runs." features={['20 credits: Qwen 3.8 27B + GPT-Image 2.6', '30 credits: GPT-6.2 Sol', '60 credits: GPT-6.3 Astra', '50 credits: motion by Claude Opus 5.5', '5 credits with your own API key']} texture="pro" cta="Try Spyda AI" />
             </Deck>
             <p className="mt-5 text-center text-xs text-muted-foreground">Payments are handled securely through Paystack.</p>
           </div>

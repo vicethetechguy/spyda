@@ -38,7 +38,8 @@ export default async function handler(req: any, res: any) {
     // Spyda AI in canvas mode: layer operations for the editor to validate and apply.
     if (body.action === 'assist') {
       const keys = { groq: groqKey, openai: openaiKey };
-      const result = await requestAssist(readAssistInput(body), keys, chatProviderOrder(readModelMode(req, body.modelMode), keys));
+      const mode = readModelMode(req, body.modelMode);
+      const result = await requestAssist(readAssistInput(body), keys, chatProviderOrder(mode, keys), mode === 'openai-astra');
       return res.status(200).json({ ok: true, ...result });
     }
 

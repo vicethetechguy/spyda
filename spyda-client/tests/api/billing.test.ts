@@ -148,6 +148,7 @@ describe('server-side generation charge', () => {
     expect(readModelMode({ headers: {} }, 'openai')).toBe('openai')
     expect(readModelMode({ headers: {} })).toBe('openai')
     expect(readModelMode({ headers: { 'x-spyda-model-mode': 'groq-only' } })).toBe('groq-only')
+    expect(readModelMode({ headers: { 'x-spyda-model-mode': 'openai-astra' } })).toBe('openai-astra')
     expect(isByok({ headers: { 'x-spyda-openai-key': 'sk-mine' } })).toBe(true)
     expect(isByok({ headers: {} })).toBe(false)
   })

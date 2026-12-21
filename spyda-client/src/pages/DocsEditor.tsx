@@ -16,7 +16,7 @@ import { ToolAssistButton, ToolAssistPanel, skippedNote, useToolAssist } from '.
 import type { AssistCopy } from '../components/editor/AssistPanel'
 import { readDocEdits, restorePictures, placeReferencePictures, tokenizePictures } from '../lib/drive/doc-assist'
 import { requestToolAssist } from '../lib/chat'
-import { spydaRequestHeaders } from '../lib/spyda-api'
+import { TOOLS_MODEL_MODE, spydaRequestHeaders } from '../lib/spyda-api'
 
 const ASSIST_COPY: AssistCopy = {
   title: 'Write with Spyda AI',
@@ -599,7 +599,7 @@ function DocsWorkspace({ item }: { item: DriveItem }) {
     const result = await requestToolAssist(
       'doc',
       { instruction, document: { title: name, html: documentHtml, selection: selectionHtml, empty: blank }, attached },
-      await spydaRequestHeaders({ openai: '', groq: '' }, 'groq'),
+      await spydaRequestHeaders({ openai: '', groq: '' }, TOOLS_MODEL_MODE),
     )
     const { edits, skipped } = readDocEdits(result.operations, Boolean(selectionHtml))
     let applied = 0

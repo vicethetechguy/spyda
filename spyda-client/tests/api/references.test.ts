@@ -43,3 +43,14 @@ describe('pictures as references', () => {
     expect(assistModelFor('groq', input)).toBe('openai/gpt-oss-120b')
   })
 })
+
+describe('Spyda AI in the creation tools on GPT-6.3 Astra', () => {
+  it('uses the flagship for OpenAI when the tools ask for it, even with pictures', async () => {
+    const { assistModelFor } = await import('../../api/_assist.js')
+    const input = readAssistInput({ surface: 'studio', instruction: 'Make a deck', document: { pages: [] } })
+    expect(assistModelFor('openai', input, true)).toBe('gpt-6.3-astra')
+    expect(assistModelFor('openai', input)).toBe('gpt-6.2-sol')
+    // The Groq fallback keeps its own model.
+    expect(assistModelFor('groq', input, true)).toBe('openai/gpt-oss-120b')
+  })
+})

@@ -23,7 +23,7 @@ import SliderValue from '../components/ui/SliderValue'
 import AssistPanel, { type AssistCopy, type AssistEntry } from '../components/editor/AssistPanel'
 import { applyStudioOperations, picturesUsed, describeStudio } from '../lib/studio/assist'
 import { requestToolAssist } from '../lib/chat'
-import { spydaRequestHeaders } from '../lib/spyda-api'
+import { TOOLS_MODEL_MODE, spydaRequestHeaders } from '../lib/spyda-api'
 
 /**
  * Spyda Studio: an ebook maker and a presentation maker in one. Pages hold
@@ -515,7 +515,7 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
       const result = await requestToolAssist(
         'studio',
         { instruction, document: describeStudio(asked, at), attached },
-        await spydaRequestHeaders({ openai: '', groq: '' }, 'groq'),
+        await spydaRequestHeaders({ openai: '', groq: '' }, TOOLS_MODEL_MODE),
       )
       // Apply to the document as it is now: edits made while Spyda worked are kept.
       // The person's pictures that Spyda placed are stored like any upload.

@@ -70,6 +70,8 @@ import { parseWalletTransaction, type WalletTransaction } from '../lib/wallet'
 import { devPreviewEnabled } from '../lib/dev-preview'
 import {
   SPYDA_BYOK_ROUND_CREDITS,
+  SPYDA_GPT_ASTRA_ROUND_CREDITS,
+  SPYDA_GPT_IMAGE_ONLY_ROUND_CREDITS,
   SPYDA_GROQ_GPT_IMAGE_ROUND_CREDITS,
   forgetClaudeKey,
 } from '../lib/spyda-api'
@@ -82,13 +84,17 @@ type AiModel = {
   id: string
   label: string
   description: string
+  /** The exact models it runs (the defaults in api/_models.ts, api/_chat.ts and api/_assist.ts). */
+  models: string[]
+  credits: number
   provider: string
 }
 
 const AI_MODELS: AiModel[] = [
-  { id: 'openai', label: 'GPT-Image 2', description: 'OpenAI vision + generation · 30 credits', provider: 'openai' },
-  { id: 'groq', label: 'Groq + GPT-Image 2', description: 'Groq analysis, OpenAI generation · 20 credits', provider: 'groq' },
-  { id: 'groq-only', label: 'Groq only', description: 'Chat and Canvas mode edits, no new images · 0 credits', provider: 'groq-only' },
+  { id: 'openai-astra', label: 'GPT-6.3 Astra', description: 'OpenAI’s flagship, best results', models: ['gpt-6.3-astra', 'gpt-image-2.6-sunburst'], credits: SPYDA_GPT_ASTRA_ROUND_CREDITS, provider: 'openai-astra' },
+  { id: 'openai', label: 'GPT-6.2 Sol', description: 'OpenAI, balanced', models: ['gpt-6.2-sol', 'gpt-image-2.6-sunburst'], credits: SPYDA_GPT_IMAGE_ONLY_ROUND_CREDITS, provider: 'openai' },
+  { id: 'groq', label: 'Qwen 3.8 27B + GPT-Image 2.6', description: 'Groq for thinking, OpenAI for images', models: ['qwen/qwen3.8-27b', 'gpt-image-2.6-sunburst'], credits: SPYDA_GROQ_GPT_IMAGE_ROUND_CREDITS, provider: 'groq' },
+  { id: 'groq-only', label: 'Qwen 3.8 27B', description: 'Groq only: chat and Canvas edits, no new images', models: ['qwen/qwen3.8-27b'], credits: 0, provider: 'groq-only' },
 ]
 
 type GenerationQaReport = {
@@ -177,7 +183,7 @@ export default function Workspace() {
   const [activeId, setActiveId] = useState(() => {
     try { return new URLSearchParams(window.location.search).get('view') || 'canvas' } catch { return 'canvas' }
   })
-  const [aiModel, setAiModel] = useState<AiModel>(AI_MODELS[1])
+  const [aiModel, setAiModel] = useState<AiModel>(() => AI_MODELS.find(model => model.id === 'groq')!)
   const [topbarSlot, setTopbarSlot] = useState<HTMLElement | null>(null)
   const [chatSeed, setChatSeed] = useState<ChatSeed | null>(null)
   const seedChat = useCallback((seed: Omit<ChatSeed, 'key'>) => {
@@ -185,7 +191,7 @@ export default function Workspace() {
     setActiveId('canvas')
   }, [])
   const [modelMenuOpen, setModelMenuOpen] = useState(false)
-  // While the model menu is open, 1-3 pick a model and Escape closes it.
+  // While the model menu is open, 1-4 pick a model and Escape closes it.
   useEffect(() => {
     if (!modelMenuOpen) return
     const onKey = (event: KeyboardEvent) => {
@@ -392,7 +398,7 @@ export default function Workspace() {
               {modelMenuOpen && (
                 <>
                   <div className="fixed inset-0 z-40" onClick={() => setModelMenuOpen(false)} />
-                  <div role="menu" aria-label="AI model" className="glass glass-strong glass-blur absolute right-0 top-10 z-50 w-72 rounded-xl border p-1.5 shadow-2xl animate-fade-in">
+                  <div role="menu" aria-label="AI model" className="glass glass-strong glass-blur absolute right-0 top-10 z-50 w-[19rem] rounded-xl border p-1.5 shadow-2xl animate-fade-in">
                     {AI_MODELS.map((m, index) => {
                       const chosen = aiModel.id === m.id
                       return (
@@ -405,8 +411,14 @@ export default function Workspace() {
                           className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors hover:bg-white/[0.06]"
                         >
                           <span className="min-w-0 flex-1">
-                            <span className={`block text-[13px] font-medium ${chosen ? 'text-foreground' : 'text-foreground/85'}`}>{m.label}</span>
+                            <span className={`flex items-center gap-1.5 text-[13px] font-medium ${chosen ? 'text-foreground' : 'text-foreground/85'}`}>
+                              {m.label}
+                              <span className="ml-auto shrink-0 text-[10px] font-normal tabular-nums text-muted-foreground">{m.credits ? `${m.credits} credits` : 'Free'}</span>
+                            </span>
                             <span className="mt-0.5 block text-[11px] leading-4 text-muted-foreground">{m.description}</span>
+                            <span className="mt-1 flex flex-wrap gap-1">
+                              {m.models.map(name => <code key={name} className="rounded bg-white/[0.06] px-1.5 py-px font-mono text-[10px] text-foreground/75">{name}</code>)}
+                            </span>
                           </span>
                           {chosen
                             ? <Check className="h-4 w-4 shrink-0 text-primary" aria-label="Selected" />
@@ -967,8 +979,9 @@ function WalletView({ onFund, onSend }: { onFund: () => void; onSend: () => void
           <section className="rounded-lg border border-white/[0.08] bg-surface p-5">
             <div className="flex items-center justify-between"><h3 className="font-heading text-base font-semibold">Usage economics</h3><Zap className="h-4 w-4 text-primary" /></div>
             <div className="mt-5 space-y-4">
-              <div className="flex items-end justify-between gap-3 border-b border-white/[0.07] pb-4"><div><p className="text-xs text-muted-foreground">Groq + GPT-Image 2</p><p className="mt-1 text-sm font-semibold">20 credits</p></div><span className="text-[10px] uppercase text-muted-foreground">per round</span></div>
-              <div className="flex items-end justify-between gap-3 border-b border-white/[0.07] pb-4"><div><p className="text-xs text-muted-foreground">GPT-Image 2 only</p><p className="mt-1 text-sm font-semibold">30 credits</p></div><span className="text-[10px] uppercase text-muted-foreground">per round</span></div>
+              <div className="flex items-end justify-between gap-3 border-b border-white/[0.07] pb-4"><div><p className="text-xs text-muted-foreground">Qwen 3.8 27B + GPT-Image 2.6</p><p className="mt-1 text-sm font-semibold">20 credits</p></div><span className="text-[10px] uppercase text-muted-foreground">per round</span></div>
+              <div className="flex items-end justify-between gap-3 border-b border-white/[0.07] pb-4"><div><p className="text-xs text-muted-foreground">GPT-6.2 Sol + GPT-Image 2.6</p><p className="mt-1 text-sm font-semibold">30 credits</p></div><span className="text-[10px] uppercase text-muted-foreground">per round</span></div>
+              <div className="flex items-end justify-between gap-3 border-b border-white/[0.07] pb-4"><div><p className="text-xs text-muted-foreground">GPT-6.3 Astra + GPT-Image 2.6</p><p className="mt-1 text-sm font-semibold">60 credits</p></div><span className="text-[10px] uppercase text-muted-foreground">per round</span></div>
               <div className="flex items-end justify-between gap-3 border-b border-white/[0.07] pb-4"><div><p className="text-xs text-muted-foreground">Groq only (chat and Canvas mode, no images)</p><p className="mt-1 text-sm font-semibold">0 credits</p></div><span className="text-[10px] uppercase text-muted-foreground">per reply</span></div>
               <div className="flex items-end justify-between gap-3"><div><p className="text-xs text-muted-foreground">Bring your own key</p><p className="mt-1 text-sm font-semibold">5 credits</p></div><span className="text-[10px] uppercase text-muted-foreground">per round</span></div>
             </div>

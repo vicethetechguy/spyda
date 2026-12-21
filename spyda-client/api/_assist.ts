@@ -1,6 +1,6 @@
 import { HttpError } from './_billing.js';
 import type { ChatKeys, ChatProvider } from './_chat.js';
-import { DEFAULT_OPENAI_TEXT_MODEL, samplingFor } from './_models.js';
+import { DEFAULT_OPENAI_TEXT_MODEL, flagshipTextModel, samplingFor } from './_models.js';
 import { readReferences, referencePictures, referencesBlock, type Reference } from './_references.js';
 import { groqChatModel } from './_chat.js';
 
@@ -198,7 +198,8 @@ export function buildAssistMessages(input: AssistInput) {
 }
 
 /** Groq's text model cannot see; requests with pictures go to its vision model. */
-export function assistModelFor(provider: ChatProvider, input: AssistInput) {
+export function assistModelFor(provider: ChatProvider, input: AssistInput, flagship = false) {
+  if (provider === 'openai' && flagship) return flagshipTextModel();
   if (provider === 'groq' && referencePictures(input.references).length) return process.env.GROQ_ASSIST_VISION_MODEL || groqChatModel();
   return assistModels[provider]();
 }
@@ -216,13 +217,14 @@ export function readAssistReply(text: string): AssistResult {
   };
 }
 
-async function requestFrom(provider: ChatProvider, key: string, input: AssistInput): Promise<AssistResult> {
+async function requestFrom(provider: ChatProvider, key: string, input: AssistInput, flagship = false): Promise<AssistResult> {
+  const model = assistModelFor(provider, input, flagship);
   const response = await fetch(ENDPOINTS[provider].url, {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      model: assistModelFor(provider, input),
-      ...samplingFor(assistModelFor(provider, input), 0.4, input.surface === 'canvas' ? 'low' : 'medium'),
+      model,
+      ...samplingFor(model, 0.4, input.surface === 'canvas' ? 'low' : 'medium'),
       response_format: { type: 'json_object' },
       messages: buildAssistMessages(input),
     }),
@@ -235,12 +237,13 @@ async function requestFrom(provider: ChatProvider, key: string, input: AssistInp
   return readAssistReply(String(payload?.choices?.[0]?.message?.content || ''));
 }
 
-export async function requestAssist(input: AssistInput, keys: ChatKeys, order: ChatProvider[]): Promise<AssistResult> {
+/** `flagship`: the person picked GPT-6.3 Astra, so OpenAI requests use it. */
+export async function requestAssist(input: AssistInput, keys: ChatKeys, order: ChatProvider[], flagship = false): Promise<AssistResult> {
   if (!order.length) throw new Error('No AI model is configured. Add GROQ_API_KEY or OPENAI_API_KEY.');
   const errors: string[] = [];
   for (const provider of order) {
     try {
-      return await requestFrom(provider, keys[provider]!, input);
+      return await requestFrom(provider, keys[provider]!, input, flagship);
     } catch (error: any) {
       errors.push(String(error?.message || error));
     }
