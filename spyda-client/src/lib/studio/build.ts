@@ -30,7 +30,8 @@ export function pagesMentioned(topic: string) {
 }
 
 export type OutlinePage = { title: string; brief: string }
-export type Outline = { title: string; look: string; pages: OutlinePage[] }
+/** `source`: what the server read from websites in the request; sent back with every batch. */
+export type Outline = { title: string; look: string; pages: OutlinePage[]; source?: string }
 
 export const levelOf = (id: BuildLevel) => BUILD_LEVELS.find(level => level.id === id) ?? BUILD_LEVELS[0]
 export const buildPrice = (pages: number, level: BuildLevel) => clampPages(pages) * levelOf(level).credits
@@ -69,11 +70,13 @@ export async function requestOutline(input: BuildBase & { pages: number }, heade
     headers: { 'Content-Type': 'application/json', ...headers },
     body: JSON.stringify({ action: 'studio-build', phase: 'outline', ...input, topic: withBrandContext(input.topic, 5600) }),
   })
-  return (await readJson<{ ok: true; outline: Outline }>(response)).outline
+  // Either the plan, or a question when Spyda has no facts about the subject.
+  const { outline, question } = await readJson<{ ok: true; outline?: Outline; question?: string }>(response)
+  return { outline, question }
 }
 
 export async function requestPages(
-  input: BuildBase & { outline: Outline; from: number; to: number; recent: unknown[] },
+  input: BuildBase & { outline: Outline; from: number; to: number; recent: unknown[]; styleSample?: unknown[] },
   headers: Record<string, string>,
 ) {
   const response = await fetch('/api/chat', {

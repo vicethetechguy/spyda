@@ -553,25 +553,11 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
     }
   }, [assistBusy, change, selection.page])
 
-  /** A new request: a whole ebook or deck gets the setup card first; anything else is an edit. */
-  const runAssist = useCallback((instruction: string, attached: Reference[] = []) => {
-    if (assistBusy) return
-    const building = build && build.progress.stage !== 'setup' && build.progress.stage !== 'finished'
-    if (building) return
-    if (isStarterDoc(docRef.current) || asksForWholeDocument(instruction)) {
-      setAssistEntries(current => [...current, { id: `${Date.now()}-${Math.random()}`, role: 'user', text: instruction }])
-      setAssistDraft('')
-      setBuild({ topic: instruction, attached, progress: { stage: 'setup' } })
-      return
-    }
-    setBuild(null)
-    void runEdit(instruction, attached)
-  }, [assistBusy, build, runEdit])
-
   /** Plans the outline (free), then writes and charges the pages a few at a time; each batch is one undo step. */
-  const runBuild = useCallback(async (pages: number, level: BuildLevel) => {
+  const runBuild = useCallback(async (pages: number, level: BuildLevel, replace: boolean, answered?: { topic: string; attached: Reference[] }) => {
     if (!build || assistBusy) return
-    const { topic, attached } = build
+    const { topic, attached } = answered ?? build
+    if (answered) setBuild(current => (current ? { ...current, ...answered } : current))
     const say = (text: string, error = false) => setAssistEntries(current => [...current, { id: `${Date.now()}-${Math.random()}`, role: 'assistant', text, error }])
     const progress = (next: BuildProgress) => setBuild(current => (current ? { ...current, progress: next } : current))
     stopBuild.current = false
@@ -586,15 +572,23 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
       const references = await buildReferences(topic, attached)
       const asked = docRef.current
       const base = { topic, level, kind: asked.kind, pageSize: { width: asked.size.width, height: asked.size.height }, references }
-      const outline = await requestOutline({ ...base, pages }, headers)
+      const { outline, question } = await requestOutline({ ...base, pages }, headers)
+      if (!outline) {
+        // Nothing to go on (a named project with no details or readable website): ask, charge nothing.
+        progress({ stage: 'question', pages, level, replace })
+        say(question || 'Tell me more about what this is for, and I will plan it.')
+        return
+      }
       total = outline.pages.length
-      // A blank starter document is replaced by the new pages once the first batch lands.
-      const starter = isStarterDoc(asked) ? new Set(asked.pages.map(item => item.id)) : null
+      // A blank starter, or the template being replaced, gives way to the new pages once the first batch lands.
+      const starter = isStarterDoc(asked) || replace ? new Set(asked.pages.map(item => item.id)) : null
+      // The template's design guides the first pages only when no reference picture sets the look.
+      const styleSample = replace && !isStarterDoc(asked) && !references.some(item => item.image) ? describeStudio(asked, 0).pages.slice(0, 2) : []
       for (const [from, to] of buildBatches(total, batchSizeFor(level))) {
         if (stopBuild.current) break
         progress({ stage: 'writing', done, to, total, spent })
         const recent = describeStudio(docRef.current, 0).pages.filter(item => !starter?.has(item.id)).slice(-2)
-        const result = await requestPages({ ...base, outline, from, to, recent }, headers)
+        const result = await requestPages({ ...base, outline, from, to, recent, styleSample: written ? [] : styleSample }, headers)
         spent += result.billing?.creditsCharged ?? 0
         const applied = applyStudioOperations(docRef.current, result.operations, await storePictures(result.operations, result.pictures))
         if (applied.applied) {
@@ -625,6 +619,31 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
       setAssistBusy(false)
     }
   }, [assistBusy, build, change])
+
+  /** A new request: a whole ebook or deck gets the setup card first; anything else is an edit. */
+  const runAssist = useCallback((instruction: string, attached: Reference[] = []) => {
+    if (assistBusy) return
+    const stage = build?.progress.stage
+    if (stage === 'outline' || stage === 'writing') return
+    const echo = () => setAssistEntries(current => [...current, { id: `${Date.now()}-${Math.random()}`, role: 'user', text: instruction }])
+    // Spyda asked about the subject: this message is the answer, and the build goes on with it.
+    if (build && build.progress.stage === 'question') {
+      const { pages, level, replace } = build.progress
+      echo()
+      setAssistDraft('')
+      void runBuild(pages, level, replace, { topic: `${build.topic}\n\nMore about it, from the person: ${instruction}`, attached: [...build.attached, ...attached] })
+      return
+    }
+    if (isStarterDoc(docRef.current) || asksForWholeDocument(instruction)) {
+      echo()
+      setAssistDraft('')
+      setBuild({ topic: instruction, attached, progress: { stage: 'setup' } })
+      return
+    }
+    setBuild(null)
+    void runEdit(instruction, attached)
+  }, [assistBusy, build, runBuild, runEdit])
+
 
   const pageIndex = clamp(selection.page, 0, doc.pages.length - 1)
   const page = doc.pages[pageIndex]
@@ -1007,8 +1026,8 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
             <div ref={assistPanelRef} className="flex min-h-[420px] flex-1 flex-col p-3">
               <AssistPanel entries={assistEntries} draft={assistDraft} setDraft={setAssistDraft} onSend={runAssist} busy={assistBusy} blank={isStarterDoc(doc)} copy={ASSIST_COPY[doc.kind]}
                 extra={build ? (
-                  <StudioBuildCard topic={build.topic} kind={doc.kind} progress={build.progress} onStart={runBuild} onStop={() => { stopBuild.current = true }}
-                    onCancel={() => { const { topic, attached } = build; setBuild(null); void runEdit(topic, attached, false) }} />
+                  <StudioBuildCard topic={build.topic} kind={doc.kind} existing={isStarterDoc(doc) ? 0 : doc.pages.length} progress={build.progress} onStart={runBuild} onStop={() => { stopBuild.current = true }}
+                    onCancel={() => { const { topic, attached, progress } = build; setBuild(null); if (progress.stage === 'setup') void runEdit(topic, attached, false) }} />
                 ) : null} />
             </div>
           ) : selected ? (

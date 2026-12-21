@@ -10,6 +10,8 @@ import { BUILD_LEVELS, BUILD_PAGE_CHOICES, MAX_BUILD_PAGES, buildPrice, clampPag
 
 export type BuildProgress =
   | { stage: 'setup' }
+  /** Spyda had nothing to go on and asked about the subject; the answer comes in the chat. */
+  | { stage: 'question'; pages: number; level: BuildLevel; replace: boolean }
   | { stage: 'outline' }
   | { stage: 'writing'; done: number; to: number; total: number; spent: number }
   | { stage: 'finished'; done: number; total: number; spent: number; stopped?: string }
@@ -18,19 +20,32 @@ type Props = {
   topic: string
   kind: 'ebook' | 'presentation'
   progress: BuildProgress
-  onStart: (pages: number, level: BuildLevel) => void
+  /** Pages already in the document (0 for a blank starter): the build can replace them. */
+  existing: number
+  onStart: (pages: number, level: BuildLevel, replace: boolean) => void
   onCancel: () => void
   onStop: () => void
 }
 
-export default function StudioBuildCard({ topic, kind, progress, onStart, onCancel, onStop }: Props) {
+export default function StudioBuildCard({ topic, kind, progress, existing, onStart, onCancel, onStop }: Props) {
   const noun = kind === 'ebook' ? 'pages' : 'slides'
   const mentioned = pagesMentioned(topic)
   const [pages, setPages] = useState(mentioned && (BUILD_PAGE_CHOICES as readonly number[]).includes(mentioned) ? mentioned : kind === 'ebook' ? 20 : 10)
   const [custom, setCustom] = useState(mentioned && !(BUILD_PAGE_CHOICES as readonly number[]).includes(mentioned) ? String(mentioned) : '')
   const [level, setLevel] = useState<BuildLevel>('advanced')
+  const [replace, setReplace] = useState(true)
   const count = custom ? clampPages(Number(custom)) : pages
   const price = buildPrice(count, level)
+
+  if (progress.stage === 'question') {
+    return (
+      <div className="spyda-ai-rise rounded-2xl border border-amber-300/20 bg-amber-300/[0.05] p-3.5" role="status">
+        <p className="flex items-center gap-2 text-[13px] font-semibold"><Sparkles className="h-4 w-4 text-amber-200" /> I need a little more first</p>
+        <p className="mt-1 text-[11px] leading-4 text-muted-foreground">Answer in the chat and I will plan the {progress.pages} {noun} with your details. Nothing has been charged.</p>
+        <button type="button" onClick={onCancel} className="mt-2.5 h-7 rounded-full border border-white/[0.1] px-3 text-[11px] text-muted-foreground transition-colors hover:text-foreground">Cancel</button>
+      </div>
+    )
+  }
 
   if (progress.stage !== 'setup') {
     const total = progress.stage === 'writing' || progress.stage === 'finished' ? progress.total : 0
@@ -95,6 +110,16 @@ export default function StudioBuildCard({ topic, kind, progress, onStart, onCanc
         ))}
       </div>
 
+      {existing ? (
+        <label className="mt-3 flex cursor-pointer items-start gap-2.5 rounded-xl border border-white/[0.07] px-3 py-2">
+          <input type="checkbox" checked={replace} onChange={event => setReplace(event.target.checked)} className="mt-0.5 h-3.5 w-3.5 accent-[hsl(var(--primary))]" />
+          <span className="text-[11px] leading-4">
+            <span className="block font-semibold">Replace the {existing} current {existing === 1 ? noun.slice(0, -1) : noun}</span>
+            <span className="text-muted-foreground">Their text is not reused. Undo brings them back. Untick to add the new {noun} after them.</span>
+          </span>
+        </label>
+      ) : null}
+
       <div className="mt-3 flex items-center justify-between rounded-xl bg-black/30 px-3 py-2">
         <span className="text-[11px] text-muted-foreground">{count} {noun} · {BUILD_LEVELS.find(item => item.id === level)?.label}</span>
         <span className="text-[13px] font-semibold">{price.toLocaleString()} credits</span>
@@ -102,7 +127,7 @@ export default function StudioBuildCard({ topic, kind, progress, onStart, onCanc
       <p className="mt-1.5 text-[10.5px] leading-4 text-muted-foreground">Charged a few {noun} at a time as they are written. Anything that fails is refunded, and stopping early costs only what was written.</p>
 
       <div className="mt-3 flex gap-2">
-        <button type="button" onClick={() => onStart(count, level)} className="h-9 flex-1 rounded-full bg-primary text-[12px] font-semibold text-primary-foreground transition-transform active:scale-[0.98]">
+        <button type="button" onClick={() => onStart(count, level, Boolean(existing) && replace)} className="h-9 flex-1 rounded-full bg-primary text-[12px] font-semibold text-primary-foreground transition-transform active:scale-[0.98]">
           Build {count} {noun}
         </button>
         <button type="button" onClick={onCancel} className="h-9 rounded-full border border-white/[0.1] px-3.5 text-[12px] text-muted-foreground transition-colors hover:text-foreground">

@@ -85,7 +85,7 @@ Design and writing rules:
 - Keep one coherent look across the whole document: the same two fonts, a palette of two or three colours plus neutrals, consistent margins and heading positions. Strong contrast between text and background.
 - Use entrance effects with restraint: headings rise or fade, supporting items follow with small delays (0.15 to 0.3 s apart). Keep one transition style across the document unless asked.
 - For "make a deck/book about X", build the whole thing: a title page, the content pages, and a closing page.
-- Reference material and pictures the person gives are the brief: follow them strictly for both content and design (layout, palette, fonts, imagery, mood). When pictures are given, every page must look and feel like them, not like a generic template.
+- Reference material and pictures the person gives are followed strictly: their documents for the content, their pictures for the design (layout, palette, fonts, imagery, mood). When pictures are given, every page must look and feel like them, not like a generic template, while saying what the person's subject needs, not the picture's sample text.
 - When reference material is given ("build an ebook from @My notes"), turn it into the document: use its content and structure (its headings become chapters or slides), edit it into clean, well-paced pages, and do not drop substantive sections. Replace the starter pages rather than keeping placeholder text.
 - Work on the page the person is looking at unless the request is about other pages or the whole document. Only use ids that exist. Quote any text the person gives exactly.
 - If the request is unclear, make a sensible choice rather than asking, and say what you chose.`;
@@ -170,7 +170,7 @@ const PLACING: Record<AssistInput['surface'], string> = {
   studio: 'To put picture N on a page, create { "op": "create", "page": "<page id>", "kind": "image", "picture": N, "name": "...", "set": { "x", "y", "w", "h" } } (also allowed in addPage elements); size it to the picture\'s shape.',
   doc: 'To put picture N in the document, write <img src="spyda-ref:N" alt="short description"> where it belongs.',
   sheet: 'You cannot place pictures in a sheet; read them (tables, receipts, figures) and use what they show.',
-  canvas: 'You cannot place these pictures on the canvas; rebuild their design with layers, matching their layout, colours, fonts, wording and feel as closely as layers allow.',
+  canvas: 'You cannot place these pictures on the canvas; rebuild their design with layers, matching their layout, colours, fonts and feel as closely as layers allow, with the person\'s own words and details in place of the picture\'s sample text.',
 };
 
 /** The request, with the person's pictures attached for a model that can see. */

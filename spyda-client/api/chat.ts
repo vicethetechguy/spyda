@@ -41,8 +41,8 @@ export default async function handler(req: any, res: any) {
       if (!openaiKey) return res.status(500).json({ ok: false, error: 'Building ebooks and slides needs OPENAI_API_KEY.' });
       const input = readBuildInput(body);
       if (input.phase === 'outline') {
-        const { outline } = await planOutline(input, openaiKey);
-        return res.status(200).json({ ok: true, outline });
+        const { outline, question } = await planOutline(input, openaiKey);
+        return res.status(200).json({ ok: true, ...(outline ? { outline } : { question }) });
       }
       const { result, charge } = await writePages(user.id, input, openaiKey);
       return res.status(200).json({ ok: true, ...result, billing: billingSummary(charge) });

@@ -2,6 +2,7 @@ import { HttpError, billingDb, refundGenerationCredits, type GenerationCharge } 
 import { buildAssistMessages, readAssistReply, userContent, type AssistResult } from './_assist.js';
 import { DEFAULT_OPENAI_TEXT_MODEL, flagshipTextModel, samplingFor } from './_models.js';
 import { readReferences, referencesBlock, type Reference } from './_references.js';
+import { readWebsite, type SiteFacts } from './_brand-site.js';
 
 declare const process: {
   env: Record<string, string | undefined>;
@@ -30,11 +31,13 @@ export const MAX_BUILD_PAGES = 50;
 export const MAX_BATCH_PAGES = 6;
 
 export type OutlinePage = { title: string; brief: string };
-export type Outline = { title: string; look: string; pages: OutlinePage[] };
+/** `source`: facts read from the websites in the request, carried with the outline so every batch has them. */
+export type Outline = { title: string; look: string; pages: OutlinePage[]; source?: string };
 
 type BuildCommon = { level: StudioLevel; topic: string; kind: 'ebook' | 'presentation'; pageSize: { width: number; height: number }; references: Reference[] };
 export type OutlineInput = BuildCommon & { phase: 'outline'; pages: number };
-export type PagesInput = BuildCommon & { phase: 'pages'; outline: Outline; from: number; to: number; recent: unknown[] };
+/** `styleSample`: the template being replaced, when its look is wanted (no reference pictures). */
+export type PagesInput = BuildCommon & { phase: 'pages'; outline: Outline; from: number; to: number; recent: unknown[]; styleSample: unknown[] };
 
 const text = (value: unknown, max: number) => String(value ?? '').trim().slice(0, max);
 
@@ -61,8 +64,48 @@ export function readBuildInput(body: any): OutlineInput | PagesInput {
     throw new HttpError(400, 'Those pages are not in the outline.');
   }
   const recent = Array.isArray(body?.recent) ? body.recent.slice(-2) : [];
-  if (JSON.stringify(recent).length > 120_000) throw new HttpError(413, 'The last pages are too large to send.');
-  return { ...common, phase: 'pages', outline, from, to, recent };
+  const styleSample = Array.isArray(body?.styleSample) ? body.styleSample.slice(0, 2) : [];
+  if (JSON.stringify(recent).length + JSON.stringify(styleSample).length > 160_000) throw new HttpError(413, 'The last pages are too large to send.');
+  return { ...common, phase: 'pages', outline, from, to, recent, styleSample };
+}
+
+/* ── websites named in the request ───────────────────────────────── */
+
+const NOT_SITES = /\.(js|ts|tsx|jsx|md|pdf|png|jpe?g|gif|svg|webp|docx?|pptx?|xlsx?|csv|txt|json|html?)$/i;
+
+/** Up to two website addresses in the request: full links, or bare domains like spyda.xyz. */
+export function findLinks(topic: string): string[] {
+  const found: string[] = [];
+  for (const match of topic.matchAll(/\bhttps?:\/\/[^\s<>"'()]+|\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,12}(?:\/[^\s<>"'()]*)?/gi)) {
+    const link = match[0].replace(/[.,;:!?]+$/, '');
+    if (match.index && topic[match.index - 1] === '@') continue; // an email address or an @mention
+    if (!/^https?:/i.test(link) && NOT_SITES.test(link.split('/')[0])) continue;
+    if (!found.some(seen => seen.replace(/^https?:\/\//i, '') === link.replace(/^https?:\/\//i, ''))) found.push(link);
+    if (found.length === 2) break;
+  }
+  return found;
+}
+
+/** What the websites say, as text for the planner: the content only (the look comes from the person's pictures or the plan). */
+export async function readLinkedSites(topic: string, read: (url: string) => Promise<SiteFacts> = readWebsite) {
+  const links = findLinks(topic);
+  const parts = await Promise.all(links.map(async link => {
+    try {
+      const site = await read(link);
+      return [
+        `Website ${site.url} (read just now):`,
+        `Name: ${site.name}`,
+        site.title && `Page title: ${site.title}`,
+        site.description && `Description: ${site.description}`,
+        site.headings.length ? `Headings: ${site.headings.join(' / ')}` : '',
+        `Page text:\n${site.text}`,
+        site.colors.length ? `Brand colours in its CSS (use only when the person gave no reference pictures): ${site.colors.slice(0, 6).map(color => color.hex).join(', ')}` : '',
+      ].filter(Boolean).join('\n');
+    } catch (error) {
+      return `Website ${link}: could not be read (${error instanceof Error ? error.message : 'no answer'}).`;
+    }
+  }));
+  return parts.join('\n\n').slice(0, 12_000);
 }
 
 /** The outline as the app sends it back (or as the model wrote it), trimmed and checked. */
@@ -72,7 +115,8 @@ export function readOutline(value: any): Outline {
     .map((page: any) => ({ title: text(page?.title, 160), brief: text(page?.brief, 900) }))
     .filter((page: OutlinePage) => page.title);
   if (!pages.length) throw new HttpError(502, 'Spyda AI could not plan the pages. Nothing was charged; try again.');
-  return { title: text(value?.title, 160) || pages[0].title, look: text(value?.look, 900), pages };
+  const source = text(value?.source, 12_000);
+  return { title: text(value?.title, 160) || pages[0].title, look: text(value?.look, 900), pages, ...(source ? { source } : {}) };
 }
 
 const OUTLINE_SYSTEM = `You are Spyda AI, a senior editor and presentation designer. Plan a document before it is written.
@@ -81,22 +125,26 @@ Reply with JSON only:
 {
   "title": "the document's title",
   "look": "one short style guide for the whole document: two fonts from (Space Grotesk, Montserrat, Inter, Poppins, DM Sans, Outfit, Playfair Display, Bebas Neue), a palette of two or three hex colours plus neutrals, background treatment, heading position, entrance effect and page transition",
-  "pages": [ { "title": "page or slide title", "brief": "what this page says: its key points, facts, examples or story beat, in 1-3 sentences" } ]
+  "pages": [ { "title": "page or slide title", "brief": "what this page says: its key points, facts, examples or story beat, in 1-3 sentences" } ],
+  "question": ""
 }
 
 Rules:
 - Exactly the number of pages asked for, in reading order: a title page first, then the content, then a closing page (summary, next steps or call to action).
 - Pace it well: each page carries one idea; an ebook's chapters may span several pages ("Chapter 2: ... (continued)").
-- Be specific to the topic: real points, numbers, examples and names where they help, never placeholders.
+- Be specific to the subject: real points, numbers, examples and names where they help, never placeholders.
 - Write in the language of the request.
-- Reference material and pictures the person gives are the brief and must be followed strictly. Build the pages from their content and structure. When pictures are given, write the look from what they show (their exact palette as hex, their font style, layout, imagery and mood) so every page looks and feels like them; never fall back to a generic style.`;
+- Content and look come from different places. The CONTENT (what the pages say) comes from the person's request, their documents and the website text given to you: a pitch deck for a project is about that project, its problem, product, market, traction, team and ask. The LOOK comes from the person's reference pictures, followed strictly: their exact palette as hex, font style, layout, imagery and mood, so every page looks and feels like them. Never fill the pages with the words of a reference picture or a template; those are design samples, unless the person says the picture is their content (notes, a document, a screenshot of their material).
+- With no reference pictures, take the look from the website's brand colours when given, else choose one that suits the subject.
+- Never invent facts about a real, named project, company, product or person. If the document is about one and you have no real facts about it (nothing in the request, the documents or the website text, or the website could not be read), return "pages": [] and put in "question" one short, friendly message saying what you could not find and asking for what you need (what it is and does, who it is for, the problem it solves, traction, team, what they are asking for), so the person can answer in one reply. Otherwise "question" is "". General subjects ("an ebook about saving money") never need a question.`;
 
-export function buildOutlineMessages(input: OutlineInput) {
+export function buildOutlineMessages(input: OutlineInput, source = '') {
   const noun = input.kind === 'ebook' ? 'ebook pages' : 'presentation slides';
   const references = referencesBlock(input.references, 'Describe their design in the look so every page can match it.');
+  const sites = source ? `\n\nWhat the websites in the request say (use it for the content):\n${source}` : '';
   return [
     { role: 'system', content: OUTLINE_SYSTEM },
-    { role: 'user', content: userContent(`Plan ${input.pages} ${noun} (${input.pageSize.width} x ${input.pageSize.height} px) about:\n${input.topic}${references}`, input.references) },
+    { role: 'user', content: userContent(`Plan ${input.pages} ${noun} (${input.pageSize.width} x ${input.pageSize.height} px) about:\n${input.topic}${sites}${references}`, input.references) },
   ];
 }
 
@@ -112,9 +160,11 @@ export function pagesInstruction(input: PagesInput) {
   return [
     `You are building "${input.outline.title}", a ${total}-${noun} ${input.kind}, a few ${noun}s at a time. The person asked for: ${input.topic}`,
     `Style guide for every ${noun}: ${input.outline.look || 'choose one and keep it.'}`,
+    input.outline.source ? `Facts about the subject, read from its website. Use them for the content, and invent nothing beyond them and the request:\n${input.outline.source}` : '',
     `The full plan:\n${plan}`,
-    `Write ${noun}s ${input.from} to ${input.to} now: one "addPage" operation each, in order, with no "after" (they go at the end), complete content and design, following the plan, the style guide and the person's reference material and pictures strictly (their content, their look and their feel), so they match the ${noun}s already written (the last ones are in the document). Do not change, delete or repeat any existing ${noun}. Write nothing for the ${noun}s marked done or later.`,
-  ].join('\n\n');
+    input.styleSample.length ? `"styleSample" in the document is the template the person chose: reuse its design (fonts, colours, backgrounds, layout, shapes) but none of its text.` : '',
+    `Write ${noun}s ${input.from} to ${input.to} now: one "addPage" operation each, in order, with no "after" (they go at the end). The words come from the plan and the facts above; the design follows the style guide and the person's reference pictures strictly (their look and feel), never their sample text. Match the ${noun}s already written (the last ones are in the document). Do not change, delete or repeat any existing ${noun}. Write nothing for the ${noun}s marked done or later.`,
+  ].filter(Boolean).join('\n\n');
 }
 
 /** Spyda's OpenAI call with the level's model and effort, JSON back. */
@@ -136,11 +186,18 @@ async function openAiJson(level: StudioLevel, messages: unknown[], key: string) 
   return { content, model: name };
 }
 
-export async function planOutline(input: OutlineInput, key: string) {
-  const { content, model } = await openAiJson(input.level, buildOutlineMessages(input), key);
-  let parsed: unknown;
+/**
+ * The plan, or a question when the document is about something Spyda has no
+ * facts on (a named project with no details and no readable website).
+ */
+export async function planOutline(input: OutlineInput, key: string, readSites = readLinkedSites): Promise<{ outline?: Outline; question?: string; model: string }> {
+  const source = await readSites(input.topic);
+  const { content, model } = await openAiJson(input.level, buildOutlineMessages(input, source), key);
+  let parsed: any;
   try { parsed = JSON.parse(content.slice(content.indexOf('{'), content.lastIndexOf('}') + 1)); } catch { throw new HttpError(502, 'Spyda AI could not plan the pages. Nothing was charged; try again.'); }
-  const outline = readOutline(parsed);
+  const question = text(parsed?.question, 1200);
+  if (question && !(Array.isArray(parsed?.pages) && parsed.pages.length)) return { question, model };
+  const outline = readOutline({ ...parsed, source });
   // Exactly the number asked for: extra pages are dropped; a short plan is padded with closing pages.
   outline.pages = outline.pages.slice(0, input.pages);
   while (outline.pages.length < input.pages) outline.pages.push({ title: `${outline.title} (continued)`, brief: 'Continue the topic with the next most useful point.' });
@@ -168,7 +225,7 @@ export async function writePages(userId: string, input: PagesInput, key: string)
     const messages = buildAssistMessages({
       surface: 'studio',
       instruction: pagesInstruction(input),
-      document: { kind: input.kind, title: input.outline.title, pageSize: input.pageSize, pagesSoFar: input.from - 1, lastPages: input.recent },
+      document: { kind: input.kind, title: input.outline.title, pageSize: input.pageSize, pagesSoFar: input.from - 1, lastPages: input.recent, ...(input.styleSample.length ? { styleSample: input.styleSample } : {}) },
       references: input.references,
     });
     const { content, model } = await openAiJson(input.level, messages, key);
