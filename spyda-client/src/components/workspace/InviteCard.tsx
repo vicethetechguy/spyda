@@ -3,7 +3,7 @@ import { Check, Copy, Gift, Share } from '../ui/icons'
 import { SIGN_UP_CREDITS, fetchMyReferral, inviteLink, type Referral } from '../../lib/referral'
 
 /** Refer a friend: the person's own link, and what it has earned them. */
-export default function InviteCard({ userId }: { userId?: string }) {
+export default function InviteCard({ userId, className = 'mt-6' }: { userId?: string; className?: string }) {
   const [referral, setReferral] = useState<Referral | null>(null)
   const [copied, setCopied] = useState(false)
   const field = useRef<HTMLInputElement>(null)
@@ -33,7 +33,7 @@ export default function InviteCard({ userId }: { userId?: string }) {
   const share = () => void navigator.share({ title: 'Spyda', text: `Sign up for Spyda with my link and claim ${gift} Spyda Credits.`, url: link }).catch(() => undefined)
 
   return (
-    <section aria-label="Refer a friend" className="mt-6 rounded-xl border border-primary/25 bg-[linear-gradient(135deg,rgba(157,250,176,0.12),rgba(157,250,176,0.03)_60%)] p-5">
+    <section aria-label="Refer a friend" className={`rounded-xl border border-primary/25 bg-[linear-gradient(135deg,rgba(157,250,176,0.12),rgba(157,250,176,0.03)_60%)] p-5 ${className}`}>
       <div className="flex items-start gap-3.5">
         <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/20 text-primary"><Gift className="h-5 w-5" aria-hidden /></span>
         <div className="min-w-0">

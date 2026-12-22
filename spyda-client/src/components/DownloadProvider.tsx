@@ -7,7 +7,8 @@ import { supabase } from '../lib/supabase'
 import { COMPRESS_PRICE, DOWNLOAD_PRICE, chargeForDownload, isProjectPaid, type DownloadKind } from '../lib/download-charge'
 import { canCompressVideo, compressImage, compressVideo, formatBytes } from '../lib/compress'
 import { devPreviewEnabled } from '../lib/dev-preview'
-import { IMAGE_FORMATS, canWriteWebp, convertImage, formatOfName, withExtension, type ImageFormat } from '../lib/image-format'
+import { IMAGE_FORMATS, canWriteWebp, convertImage, formatOfName, type ImageFormat } from '../lib/image-format'
+import { MOTION_FORMATS, isMotion, type MotionFormat } from '../lib/animation-export'
 
 /**
  * Every download in Spyda goes through here. A Spyda card shows the price
@@ -37,7 +38,9 @@ export type DownloadRequest = {
   /** Previews this download unlocks once paid (their watermark clears): sources or motion keys. */
   unlocks?: Array<string | null | undefined>
   /** Pictures: the format to start on. Otherwise the user's last pick. The user can change it on the card. */
-  format?: ImageFormat
+  format?: ImageFormat | MotionFormat
+  /** Designs that can move: adds MP4 and GIF to the formats. `watermark` marks every frame, for a free download. */
+  animation?: { moving: boolean; seconds: number; produce: (format: MotionFormat, report: (progress: number, label?: string) => void, watermark: boolean) => Promise<Blob> }
   /** Pictures: start with rounded corners on or off. Otherwise the user's last pick. */
   rounded?: boolean
 }
@@ -81,6 +84,9 @@ export async function fetchBlob(url: string) {
   return response.blob()
 }
 
+/** Browsers without MP4 write WebM instead; the name says what the file is. */
+const named = (name: string, blob: Blob) => (blob.type === 'video/webm' ? name.replace(/\.mp4$/i, '.webm') : name)
+
 const previewWithoutAccount = () => devPreviewEnabled()
 
 async function chargeDownload(request: DownloadRequest, compressed: boolean, name: string, signedIn: boolean) {
@@ -101,7 +107,7 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
   const [balance, setBalance] = useState<number | null>(null)
   // null while the server is asked whether this project is already paid for.
   const [paid, setPaid] = useState<boolean | null>(false)
-  const [format, setFormat] = useState<ImageFormat>('png')
+  const [format, setFormat] = useState<ImageFormat | MotionFormat>('png')
   const [rounded, setRounded] = useState(() => {
     try { return window.localStorage.getItem('spyda.downloadRounded') !== 'false' } catch { return true }
   })
@@ -156,11 +162,15 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
 
   const request = pending?.request
   const isImage = request?.kind === 'image'
-  const pickFormat = (next: ImageFormat) => {
+  const motion = isImage && request?.animation && isMotion(format) ? { format, ...request.animation } : null
+  const formats = [...IMAGE_FORMATS, ...(request?.animation ? MOTION_FORMATS : [])]
+  const pickFormat = (next: ImageFormat | MotionFormat) => {
     setFormat(next)
+    // An animation is this download's choice, not the usual one for pictures.
+    if (isMotion(next)) return
     try { window.localStorage.setItem('spyda.downloadFormat', next) } catch { /* storage off */ }
   }
-  const fileName = request ? (isImage ? withExtension(request.name, format) : request.name) : ''
+  const fileName = request ? (isImage ? request.name.replace(/\.[a-z0-9]+$/i, '') + `.${format}` : request.name) : ''
   // PNG is already lossless and PDF wraps the picture, so the compressor is for JPG and WebP.
   const canCompress = Boolean(request && (request.compressible ?? request.kind !== 'file') && (request.kind !== 'video' || canCompressVideo()) && (!isImage || format === 'jpg' || format === 'webp'))
   const useCompressor = canCompress && compress
@@ -175,9 +185,10 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
     try {
       setPhase({ step: 'working', label: request.kind === 'video' ? 'Rendering your video…' : 'Preparing your file…', progress: 0 })
       const report = (progress: number, label?: string) => setPhase(current => (current.step === 'working' ? { step: 'working', label: label ?? current.label, progress: progress * 0.4 } : current))
-      let blob = await request.produce(report)
+      let blob = motion ? await motion.produce(motion.format, (progress, label) => report(progress * 2.4, label), true) : await request.produce(report)
       let name = fileName
-      if (isImage) {
+      if (motion) name = named(name, blob)
+      else if (isImage && !isMotion(format)) {
         setPhase({ step: 'working', label: 'Adding the Spyda watermark…', progress: 0.5 })
         blob = await watermarkImage(blob)
         setPhase({ step: 'working', label: `Saving as ${format.toUpperCase()}…`, progress: 0.8 })
@@ -202,10 +213,10 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
     try {
       setPhase({ step: 'working', label: request.kind === 'video' ? 'Rendering your video…' : 'Preparing your file…', progress: 0 })
       const report = (progress: number, label?: string) => setPhase(current => (current.step === 'working' ? { step: 'working', label: label ?? current.label, progress: useCompressor ? progress * 0.6 : progress } : current))
-      let blob = await request.produce(report)
-      let name = fileName
+      let blob = motion ? await motion.produce(motion.format, report, false) : await request.produce(report)
+      let name = motion ? named(fileName, blob) : fileName
       // The file is made in the picked format, whatever the source was stored as.
-      if (isImage) {
+      if (isImage && !isMotion(format)) {
         setPhase({ step: 'working', label: `Saving as ${format.toUpperCase()}…`, progress: 0.5 })
         blob = await convertImage(blob, format, 0.95, rounded)
       }
@@ -222,7 +233,7 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
       }
       setPhase({ step: 'working', label: 'Finishing your download…', progress: 0.98 })
       // Charged only now that the file is ready; the compressor is only billed when it saved space.
-      const charge = await chargeDownload(request, compressed, name, Boolean(user))
+      const charge = await chargeDownload(motion ? { ...request, kind: 'video' } : request, compressed, name, Boolean(user))
       saveBlob(blob, name)
       if (request.unlocks?.length) unlock(request.unlocks)
       setPhase({ step: 'done', before, after: blob.size, compressed, charged: charge.charged, balance: charge.balance, name, repeat: Boolean(user) && charge.charged === 0 })
@@ -255,8 +266,8 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
                 {isImage ? (
                   <div className="mt-4">
                     <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Format</p>
-                    <div role="radiogroup" aria-label="File format" className="grid grid-cols-4 gap-1 rounded-xl bg-white/[0.04] p-1">
-                      {IMAGE_FORMATS.map(option => {
+                    <div role="radiogroup" aria-label="File format" className={`grid gap-1 rounded-xl bg-white/[0.04] p-1 ${formats.length > 4 ? 'grid-cols-6' : 'grid-cols-4'}`}>
+                      {formats.map(option => {
                         const off = option.id === 'webp' && !canWriteWebp()
                         return (
                           <button key={option.id} type="button" role="radio" aria-checked={format === option.id} aria-label={option.label} disabled={off} onClick={() => pickFormat(option.id)} title={off ? 'This browser cannot save WebP' : option.hint}
@@ -266,15 +277,15 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
                         )
                       })}
                     </div>
-                    <p className="mt-1.5 text-[10px] text-muted-foreground">{IMAGE_FORMATS.find(option => option.id === format)?.hint}.{format === 'png' || format === 'pdf' ? ' The compressor works with JPG and WebP.' : ''}</p>
-                    <button type="button" role="switch" aria-checked={rounded} onClick={toggleRounded} className={`spyda-glass mt-3 flex w-full items-center gap-3 rounded-xl p-2.5 text-left transition-colors ${rounded ?'bg-primary/[0.08]':''}`}>
+                    <p className="mt-1.5 text-[10px] text-muted-foreground">{formats.find(option => option.id === format)?.hint}.{motion ? (motion.moving ? ` ${Math.round(motion.seconds * 10) / 10} seconds.` : ' Nothing moves in this design yet: add animation on the Animate page first.') : ''}{format === 'png' || format === 'pdf' ? ' The compressor works with JPG and WebP.' : ''}</p>
+                    {motion ? null : <button type="button" role="switch" aria-checked={rounded} onClick={toggleRounded} className={`spyda-glass mt-3 flex w-full items-center gap-3 rounded-xl p-2.5 text-left transition-colors ${rounded ?'bg-primary/[0.08]':''}`}>
                       <span aria-hidden className={`h-7 w-7 shrink-0 border-2 ${rounded ? 'rounded-lg border-primary' : 'rounded-none border-muted-foreground/60'}`} />
                       <span className="min-w-0 flex-1">
                         <span className="block text-[12px] font-semibold">Rounded corners</span>
                         <span className="block text-[10px] text-muted-foreground">{rounded ? (format === 'jpg' ? 'JPG cannot be see-through, so the corners are white. Pick PNG for clear corners.' : 'The corners are cut round and see-through.') : 'Square corners, edge to edge.'}</span>
                       </span>
                       <span aria-hidden className={`relative h-4 w-7 shrink-0 rounded-full transition-colors ${rounded ? 'bg-primary' : 'bg-white/15'}`}><span className={`absolute top-0.5 h-3 w-3 rounded-full bg-white transition-all ${rounded ? 'left-3.5' : 'left-0.5'}`} /></span>
-                    </button>
+                    </button>}
                   </div>
                 ) : null}
                 {canCompress ? (
@@ -313,7 +324,7 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
                     <button type="button" onClick={() => { void startFree() }} className="spyda-glass mt-2 inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl text-[13px] font-semibold transition-colors hover:bg-white/[0.06] active:scale-[0.98]">
                       <img src="/assets/spyda-logo.png" alt="" className="h-4 w-4 object-contain" /> Download free · with watermark
                     </button>
-                    <p className="mt-1.5 text-center text-[10px] leading-4 text-muted-foreground">No credits used. The Spyda logo is added across the {request.kind === 'video' ? 'video' : 'picture'}{request.kind === 'video' ? ', which plays through once while it is made' : ''}.</p>
+                    <p className="mt-1.5 text-center text-[10px] leading-4 text-muted-foreground">No credits used. The Spyda logo is added across the {motion ? (motion.format === 'gif' ? 'GIF' : 'video') : request.kind === 'video' ? 'video' : 'picture'}{request.kind === 'video' ? ', which plays through once while it is made' : ''}.</p>
                   </>
                 ) : null}
               </>

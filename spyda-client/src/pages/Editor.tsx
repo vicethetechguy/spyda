@@ -9,6 +9,7 @@ import { useDownload } from '../components/DownloadProvider'
 import CreateDesignDialog from '../components/CreateDesignDialog'
 import {
   ArrowLeft, ChevronDown, Link as LinkIcon, Shapes, Clapperboard, Clock, Copy, Download, Eye, Image as ImageIcon, Layers, Loader2, LogOut, Maximize2, Move, Palette, Play, Plus,
+  Repeat2,
   Redo2, Sparkles, Square, Trash2, Type, Undo2, Wand2, X, type LucideIcon,
   DesignTools, Motion, Store, LayoutTemplate, SlidersHorizontal,
 } from '../components/ui/icons'
@@ -76,6 +77,8 @@ import SellDesignDialog from '../components/marketplace/SellDesignDialog'
 import { packFlyer } from '../lib/design-package'
 import { ColorSourcesProvider, ColorSwatch, usePhotoPalettes } from '../components/ui/ColorPicker'
 import { hasMotion, magicAnimation, playLength } from '../lib/canvas-fx'
+import { exportAnimation, isMotion, type MotionFormat } from '../lib/animation-export'
+import { paintWatermark, watermarkLogo } from '../lib/watermark'
 import { glowBehind, glowLayer } from '../lib/color-glow'
 import { isZip, picturesInZip } from '../lib/element-zip'
 import { listMyElements, placeMyElement, removeMyElement, saveMyElement, unionBox, type MyElement } from '../lib/my-elements'
@@ -135,7 +138,7 @@ type BootState = { project: StoredProject | null; history: IntentHistory | null 
 /** The editor's pages, like a video editor's: one job each, the canvas always in the middle. */
 type EditorPage = 'design' | 'text' | 'colour' | 'media' | 'animate' | 'ai' | 'deliver' | 'history' | 'brand'
 const PAGE_ORDER: EditorPage[] = ['design', 'text', 'colour', 'media', 'animate', 'ai', 'deliver', 'history', 'brand']
-type Delivery = { format: 'png' | 'jpeg'; scale: number; name: string }
+type Delivery = { format: 'png' | 'jpeg' | MotionFormat; scale: number; name: string }
 type LayerFilter = 'all' | 'text' | 'pictures' | 'logos' | 'shapes'
 
 /** Each page icon's small gesture on hover, like the tool rail's: the pen tilts, the clock winds back… */
@@ -281,7 +284,8 @@ export default function Editor() {
   const [thumbnail, setThumbnail] = useState('')
   const [showShortcuts, setShowShortcuts] = useState(false)
   const [playing, setPlaying] = useState<number | null>(null)
-  const [recording, setRecording] = useState(false)
+  /** Puts the canvas at one moment of the animation, for exports. */
+  const poseRef = useRef<((t: number | null) => void) | null>(null)
   const [contextMenu, setContextMenu] = useState<{ id: string; x: number; y: number } | null>(null)
   const clipboard = useRef<DesignObject[] | null>(null)
   const styleClipboard = useRef<DesignObject['style'] | null>(null)
@@ -855,6 +859,44 @@ export default function Editor() {
     }
   }, [addLayer, applyStep, design, fitView, setSelectedId])
 
+  /** The design's animation as a file, drawn frame by frame off its own canvas layer. */
+  const renderAnimation = useCallback(async (format: MotionFormat, report: (progress: number, label?: string) => void, watermark: boolean) => {
+    const stage = stageRef.current
+    const layer = stage?.getLayers()[0]
+    if (!stage || !layer || !design || !poseRef.current) throw new Error('The canvas is not ready yet. Try again in a moment. Nothing was charged.')
+    setSelectedId(null)
+    setPlaying(null)
+    // Let the selection and any playback clear first.
+    await new Promise(resolve => window.setTimeout(resolve, 80))
+    const mark = watermark ? (await watermarkLogo()).bitmap : null
+    const surface = layer.getCanvas()
+    const previous = surface.getPixelRatio()
+    const label = format === 'mp4' ? 'Making your video…' : 'Making your GIF…'
+    try {
+      const width = design.canvas.width || stage.width()
+      const height = design.canvas.height || stage.height()
+      surface.setPixelRatio(Math.max(0.5, (width * Math.min(1, (format === 'mp4' ? 1920 : 720) / Math.max(width, height))) / stage.width()))
+      return await exportAnimation(format, {
+        width,
+        height,
+        length: playLength(design.objects),
+        moving: hasMotion(design.objects),
+        paint: (context, w, h, t) => {
+          poseRef.current?.(t)
+          layer.draw()
+          context.fillStyle = '#ffffff'
+          context.fillRect(0, 0, w, h)
+          context.drawImage(layer.getNativeCanvasElement(), 0, 0, w, h)
+          if (mark) paintWatermark(context, w, h, mark)
+        },
+      }, progress => report(progress, label))
+    } finally {
+      poseRef.current?.(null)
+      surface.setPixelRatio(previous)
+      layer.draw()
+    }
+  }, [design, setSelectedId])
+
   const handleExport = useCallback(async (options: Delivery = { format: 'png', scale: 1, name: '' }) => {
     const stage = stageRef.current
     if (!stage || !design) return
@@ -865,7 +907,8 @@ export default function Editor() {
       await download({
         name: `${base}.${options.format === 'jpeg' ? 'jpg' : 'png'}`,
         kind: 'image',
-        format: options.format === 'jpeg' ? 'jpg' : 'png',
+        format: isMotion(options.format) ? options.format : options.format === 'jpeg' ? 'jpg' : 'png',
+        animation: { moving: hasMotion(design.objects), seconds: playLength(design.objects), produce: renderAnimation },
         title: 'Download your design',
         project: projectId ? `flyer:${projectId}` : undefined,
         unlocks: projectId ? [`project:${projectId}`] : undefined,
@@ -894,7 +937,7 @@ export default function Editor() {
     } finally {
       setExporting(false)
     }
-  }, [design, download, designName, setSelectedId])
+  }, [design, download, designName, projectId, renderAnimation, setSelectedId])
 
   /** The marketplace cover: the design as buyers will see it, without selection handles. */
   const makeCover = useCallback(async (size = 900, type: 'image/jpeg' | 'image/png' = 'image/jpeg') => {
@@ -1700,75 +1743,6 @@ export default function Editor() {
     setPlaying(null)
   }
 
-  /**
-   * The design as a video: playback drawn frame by frame into a recorder at up
-   * to 1920 px wide. MP4 where the browser can write it, otherwise WebM.
-   */
-  const exportVideo = async () => {
-    const stage = stageRef.current
-    if (!stage || !design || recording) return
-    if (typeof MediaRecorder === 'undefined') {
-      setNotice({ tone: 'error', text: 'This browser cannot record video. Try Chrome or Edge.' })
-      return
-    }
-    const type = ['video/mp4;codecs=avc1.42E01E', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(candidate => MediaRecorder.isTypeSupported(candidate))
-    if (!type) { setNotice({ tone: 'error', text: 'This browser cannot record video.' }); return }
-    const layer = stage.getLayers()[0]
-    if (!layer) return
-    const base = designFileName(delivery.name.trim() || designName, 'spyda-motion')
-    const length = playLength(design.objects)
-    // The download card records the animation, compresses it when asked, then charges for it.
-    const saved = await download({
-      name: `${base}.${type.includes('mp4') ? 'mp4' : 'webm'}`,
-      kind: 'video',
-      title: 'Download your animation',
-      project: projectId ? `flyer:${projectId}` : undefined,
-      unlocks: projectId ? [`project:${projectId}`] : undefined,
-      produce: async report => {
-        setSelectedId(null)
-        setRecording(true)
-        try {
-          await new Promise(resolve => window.setTimeout(resolve, 120))
-          const width = Math.min(1920, design.canvas.width || 1080)
-          const ratio = width / stage.width()
-          const out = document.createElement('canvas')
-          out.width = Math.round((stage.width() * ratio) / 2) * 2
-          out.height = Math.round((stage.height() * ratio) / 2) * 2
-          const context = out.getContext('2d')!
-          const previous = layer.getCanvas().getPixelRatio()
-          layer.getCanvas().setPixelRatio(ratio)
-          layer.draw()
-          const stream = out.captureStream(30)
-          const recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 14_000_000 })
-          const chunks: Blob[] = []
-          recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data) }
-          const done = new Promise<void>(resolve => { recorder.onstop = () => resolve() })
-          const start = performance.now()
-          setPlaying(start)
-          recorder.start()
-          const frame = () => {
-            context.fillStyle = '#ffffff'
-            context.fillRect(0, 0, out.width, out.height)
-            context.drawImage(layer.getNativeCanvasElement(), 0, 0, out.width, out.height)
-            const elapsed = performance.now() - start
-            report(Math.min(1, elapsed / (length * 1000 + 250)), 'Recording your animation…')
-            if (elapsed < length * 1000 + 250) requestAnimationFrame(frame)
-            else recorder.stop()
-          }
-          requestAnimationFrame(frame)
-          await done
-          layer.getCanvas().setPixelRatio(previous)
-          layer.draw()
-          return new Blob(chunks, { type: type.split(';')[0] })
-        } finally {
-          setPlaying(null)
-          setRecording(false)
-        }
-      },
-    })
-    if (saved) setNotice({ tone: 'info', text: `Exported a ${Math.round(length * 10) / 10}s video.` })
-  }
-
   const editText = (objectId: string) => {
     const object = design?.objects.find(item => item.id === objectId)
     if (!object || !matchesFilter(object, 'text')) return
@@ -2164,10 +2138,10 @@ export default function Editor() {
           <p className="mt-1.5 text-[10px] leading-4 text-muted-foreground">Select a layer to choose its entrance, timing and loop in Properties.</p>
         </div>
         {multi ? <div className="border-t border-white/[0.06] pt-2">{selectionPanel}</div> : selectedObject && selectedObject.kind !== 'background' ? <div className="border-t border-white/[0.06] pt-2">{inspector}</div> : null}
-        <button type="button" onClick={() => { void exportVideo() }} disabled={recording || !hasMotion(objects)} className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-md bg-white text-[12px] font-semibold text-[#0b1210] disabled:opacity-40">
-          {recording ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Clapperboard className="h-3.5 w-3.5" />}
-          {recording ? 'Recording…' : 'Export video'}
-        </button>
+        <div className="grid grid-cols-2 gap-1.5">
+          <button type="button" onClick={() => { void handleExport({ ...delivery, format: 'mp4' }) }} disabled={exporting || !hasMotion(objects)} className="inline-flex h-9 items-center justify-center gap-2 rounded-md bg-white text-[12px] font-semibold text-[#0b1210] disabled:opacity-40"><Clapperboard className="h-3.5 w-3.5" /> Export MP4</button>
+          <button type="button" onClick={() => { void handleExport({ ...delivery, format: 'gif' }) }} disabled={exporting || !hasMotion(objects)} className="inline-flex h-9 items-center justify-center gap-2 rounded-md bg-white/[0.08] text-[12px] font-semibold disabled:opacity-40"><Repeat2 className="h-3.5 w-3.5" /> Export GIF</button>
+        </div>
       </div>
     ),
     history: steps.length ? (
@@ -2212,7 +2186,7 @@ export default function Editor() {
         <div>
           {sectionLabel('Format')}
           <div className="grid grid-cols-2 gap-1.5">
-            {(['png', 'jpeg'] as const).map(format => (
+            {(['png', 'jpeg', 'mp4', 'gif'] as const).map(format => (
               <button
                 key={format}
                 type="button"
@@ -2220,12 +2194,12 @@ export default function Editor() {
                 aria-pressed={delivery.format === format}
                 className={`h-8 rounded-md text-[11px] font-semibold ${delivery.format === format ? 'bg-white text-[#0b1210]' : 'bg-white/[0.05] text-muted-foreground hover:text-foreground'}`}
               >
-                {format === 'png' ? 'PNG · sharpest' : 'JPEG · smaller'}
+                {{ png: 'PNG · sharpest', jpeg: 'JPEG · smaller', mp4: 'MP4 · video', gif: 'GIF · loops' }[format]}
               </button>
             ))}
           </div>
         </div>
-        <div>
+        {isMotion(delivery.format) ? null : <div>
           {sectionLabel('Size')}
           <div className="grid grid-cols-2 gap-1.5">
             {[1, 2, UHD_LONG_EDGE / Math.max(1, design?.canvas.width || 0, design?.canvas.height || 0)].map((scale, index) => (
@@ -2240,7 +2214,7 @@ export default function Editor() {
               </button>
             ))}
           </div>
-        </div>
+        </div>}
         <label className="block">
           {sectionLabel('File name')}
           <input
@@ -2259,15 +2233,7 @@ export default function Editor() {
           {exporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
           Export {delivery.format.toUpperCase()}
         </button>
-        <p className="text-[10px] leading-4 text-muted-foreground">Exports exactly what is on the canvas, at the size you pick.</p>
-        <div className="border-t border-white/[0.06] pt-3">
-          {sectionLabel('Video')}
-          <button type="button" onClick={() => { void exportVideo() }} disabled={recording || !hasMotion(objects)} className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-md bg-white/[0.08] text-[12px] font-semibold disabled:opacity-40">
-            {recording ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Clapperboard className="h-3.5 w-3.5" />}
-            {recording ? 'Recording…' : 'Export animated video'}
-          </button>
-          <p className="mt-1.5 text-[10px] leading-4 text-muted-foreground">{hasMotion(objects) ? `Plays every animation into an MP4 (or WebM), ${Math.round(playLength(objects) * 10) / 10}s long.` : 'Add animation on the Animate page first, or use Magic Animate.'}</p>
-        </div>
+        <p className="text-[10px] leading-4 text-muted-foreground">{!isMotion(delivery.format) ? 'Exports exactly what is on the canvas, at the size you pick.' : hasMotion(objects) ? `Plays every animation, ${Math.round(playLength(objects) * 10) / 10}s long.` : 'Nothing moves yet. Add animation on the Animate page, or use Magic Animate.'}</p>
       </div>
     ),
   }
@@ -2308,6 +2274,8 @@ export default function Editor() {
         { separator: true },
         { label: 'Export PNG', onSelect: () => exportAs('png'), disabled: !design || exporting },
         { label: 'Export JPEG', onSelect: () => exportAs('jpeg'), disabled: !design || exporting },
+        { label: 'Export MP4 video', onSelect: () => exportAs('mp4'), disabled: !design || exporting },
+        { label: 'Export GIF', onSelect: () => exportAs('gif'), disabled: !design || exporting },
         { label: 'Export settings…', onSelect: () => openPage('deliver') },
         { label: 'Sell on the marketplace…', onSelect: () => setSellOpen(true), disabled: !design },
         { label: 'Send to video', onSelect: () => { void sendToVideo() }, disabled: !design || sending },
@@ -2712,6 +2680,7 @@ export default function Editor() {
                   applyStep(intents, fontScale ? 'Resize text' : 'Move layer', fontScale ? undefined : `move:${objectId}`)
                 }}
                 playing={playing}
+                poseRef={poseRef}
                 onPlaybackEnd={stopPlaying}
                 onTextChange={(objectId, text) => applyIntent({ objectId, property: 'text', value: text })}
                 onContextMenu={(id, x, y) => setContextMenu({ id, x, y })}

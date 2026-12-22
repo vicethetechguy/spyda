@@ -1519,6 +1519,8 @@ function SettingsView({ profilePic, setProfilePic, onManageSubscription }: { pro
             </div>
           </div>
 
+          <InviteCard userId={user?.id} className="" />
+
           {/* Preferences Section */}
           <div className="rounded-2xl border border-white/[0.06] bg-surface p-5 sm:p-8">
             <h3 className="font-heading text-lg font-bold mb-6">Workspace Preferences</h3>

@@ -250,7 +250,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
           'Effects: drop shadow, glow, gradient fill, blend mode, blur, brightness, contrast, saturation and black & white.',
           'Open Animate to give each layer an entrance (fade, rise, pop, slide, typewriter and more) and a loop.',
           'Use Magic Animate to animate the whole design at once, then press Play (Ctrl+Enter) to preview.',
-          'Export video records the animation as an MP4 through the download card.',
+          'Export MP4 or GIF saves the animation through the download card, usually in a few seconds.',
         ],
       },
     ],

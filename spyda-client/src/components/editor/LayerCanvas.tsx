@@ -86,6 +86,8 @@ export type LayerCanvasProps = {
   /** Playback start (performance.now()), or null when the design is still. */
   playing?: number | null
   onPlaybackEnd?: () => void
+  /** Filled with a way to put the design at one moment of its animation (null: as it is when still), for exports. */
+  poseRef?: { current: ((t: number | null) => void) | null }
   /** Typing in a text layer on the canvas. */
   onTextChange?: (objectId: string, text: string) => void
   /** Alignment from the floating text toolbar on the canvas. */
@@ -348,6 +350,7 @@ export default function LayerCanvas({
   artboardLabel,
   scanning = null,
   playing = null,
+  poseRef,
   onPlaybackEnd,
   onTextChange,
   onTextAlign,
@@ -740,35 +743,48 @@ export default function LayerCanvas({
   }, [clampWithinCanvas, display, document.objects, selectedIds])
 
   // Playback: every layer's motion group follows its entrance and loop.
-  useEffect(() => {
-    if (playing == null) {
+  const pose = useCallback((t: number | null) => {
+    if (t == null) {
       for (const [id, group] of motionRefs.current) {
         group.setAttrs({ x: group.offsetX(), y: group.offsetY(), scaleX: 1, scaleY: 1, rotation: 0, opacity: 1 })
         const object = document.objects.find(item => item.id === id)
         if (object?.style.fx?.enter?.type === 'typewriter') revealText(group, object, 1)
       }
+      return
+    }
+    const travel = Math.max(24, display.height * 0.08)
+    for (const object of document.objects) {
+      const group = motionRefs.current.get(object.id)
+      if (!group) continue
+      const m = motionAt(object.style.fx, t, travel)
+      group.setAttrs({ x: group.offsetX() + m.dx, y: group.offsetY() + m.dy, scaleX: m.scaleX, scaleY: m.scaleY, rotation: m.rotation, opacity: m.opacity })
+      if (object.style.fx?.enter?.type === 'typewriter') revealText(group, object, m.reveal)
+    }
+  }, [display.height, document.objects])
+  useEffect(() => {
+    if (!poseRef) return
+    poseRef.current = pose
+    return () => { poseRef.current = null }
+  }, [pose, poseRef])
+
+  useEffect(() => {
+    if (playing == null) {
+      pose(null)
       motionRefs.current.values().next().value?.getLayer()?.batchDraw()
       return
     }
     const length = playLength(document.objects)
-    const travel = Math.max(24, display.height * 0.08)
     let frame = 0
     const tick = () => {
       const t = (performance.now() - playing) / 1000
-      for (const object of document.objects) {
-        const group = motionRefs.current.get(object.id)
-        if (!group) continue
-        const m = motionAt(object.style.fx, t, travel)
-        group.setAttrs({ x: group.offsetX() + m.dx, y: group.offsetY() + m.dy, scaleX: m.scaleX, scaleY: m.scaleY, rotation: m.rotation, opacity: m.opacity })
-        if (object.style.fx?.enter?.type === 'typewriter') revealText(group, object, m.reveal)
-      }
+      pose(t)
       motionRefs.current.values().next().value?.getLayer()?.batchDraw()
       if (t >= length) { onPlaybackEnd?.(); return }
       frame = requestAnimationFrame(tick)
     }
     frame = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
-  }, [display.height, document.objects, onPlaybackEnd, playing])
+  }, [document.objects, onPlaybackEnd, playing, pose])
 
   // A selection box released outside the canvas is cancelled, never left hanging.
   useEffect(() => {
