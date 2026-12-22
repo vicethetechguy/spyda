@@ -86,6 +86,16 @@ describe('Magic layer services',()=>{
     await expect(magicAnalysis({...repair,mask:'data:image/png;base64,AAAA'},'user')).resolves.toMatchObject({image:'data:image/webp;base64,AAAA'})
     expect(charge.mock.calls.map(call=>call[1])).toEqual(['magic-repair'])
   })
+  it('rebuilds a whole background without a mask, in the shape of the flyer',async()=>{
+    vi.stubEnv('OPENAI_API_KEY','test')
+    const whole = {...body,action:'magic-repair',whole:true}
+    await expect(magicAnalysis({...whole,shape:'9999x9999'},'user')).rejects.toThrow(/shape/)
+    expect(charge).not.toHaveBeenCalled()
+    edit.mockResolvedValueOnce({data:[{b64_json:'AAAA'}]})
+    await expect(magicAnalysis({...whole,shape:'portrait'},'user')).resolves.toMatchObject({image:'data:image/webp;base64,AAAA'})
+    expect(edit.mock.calls[0][0]).toMatchObject({size:'1024x1536',maskDataUrl:null})
+    expect(charge.mock.calls.map(call=>call[1])).toEqual(['magic-repair'])
+  })
   it('caps every GPT reading',async()=>{
     vi.stubEnv('OPENAI_API_KEY','test')
     gpt.mockResolvedValueOnce({layers})

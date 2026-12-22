@@ -16,7 +16,33 @@ export const ASSIST_FONTS = ['Space Grotesk', 'Montserrat', 'Inter', 'Poppins', 
 
 const round = (value: number) => Math.round(value * 10) / 10
 
+export const isBackdrop = (object: DesignObject) => object.source.evidence.includes('inpainted-background')
+
+/**
+ * A flyer that has not been split yet: one picture filling the canvas, with its
+ * text, people and background all inside it. The white sheet under it is not
+ * the flyer's background, so deleting the picture leaves an empty canvas.
+ */
+export function flattenedPicture(document: DesignDocument): DesignObject | null {
+  const layers = document.objects.filter(object => !object.status.removed && object.kind !== 'background')
+  const covers = (object: DesignObject) => {
+    const bounds = object.transform.bounds
+    return object.kind === 'image' && !isBackdrop(object) && Boolean(bounds && bounds.width >= 85 && bounds.height >= 85)
+  }
+  return layers.find(object => object.id === 'flat-flyer' && covers(object)) ?? (layers.length === 1 && covers(layers[0]) ? layers[0] : null)
+}
+
+const BACKGROUND = String.raw`(?:the\s+|its\s+|this\s+|my\s+)?(?:(?:flyer|design|picture|image)(?:'?s)?\s+)?(?:back\s?ground|backdrop)`
+const REMOVES_BACKGROUND = new RegExp(String.raw`\b(?:remove|delete|erase|clear|cut\s+out|take\s+(?:out|off|away)|get\s+rid\s+of)\s+(?:only\s+|just\s+)?${BACKGROUND}`, 'i')
+const KEEPS_BACKGROUND = new RegExp(String.raw`\b(?:only|just|keep|keeping|leave|leaving|except|but|besides|apart\s+from|other\s+than|not)\s+(?:for\s+|only\s+|just\s+|leave\s+|keep\s+|with\s+)*${BACKGROUND}|${BACKGROUND}\s+(?:only|alone)\b`, 'i')
+
+/** "Remove all but the background", "leave only the background", "keep the background". */
+export function keepsBackground(instruction: string) {
+  return KEEPS_BACKGROUND.test(instruction) && !REMOVES_BACKGROUND.test(instruction)
+}
+
 export function describeCanvas(document: DesignDocument) {
+  const flattened = flattenedPicture(document)
   const layers = [...document.objects]
     .filter(object => !object.status.removed)
     .sort((left, right) => left.zIndex - right.zIndex)
@@ -37,6 +63,8 @@ export function describeCanvas(document: DesignDocument) {
         ...(object.transform.opacity !== 1 ? { opacity: object.transform.opacity } : {}),
         ...(object.transform.rotation ? { rotation: object.transform.rotation } : {}),
         ...(object.content.assetRef ? { hasPicture: true } : {}),
+        ...(object === flattened ? { flattened: true } : {}),
+        ...(isBackdrop(object) ? { backdrop: true } : {}),
         ...(!object.status.visible ? { hidden: true } : {}),
         ...(object.protection.locked ? { locked: true } : {}),
       }
@@ -113,12 +141,16 @@ function styleIntents(object: DesignObject, set: Record<string, unknown>) {
   return intents
 }
 
-export type TranslatedOperations = { intents: DesignEditIntent[]; skipped: number; created: number }
+/** `extract`: a flattened picture to replace with only its background; the editor asks how first. */
+export type TranslatedOperations = { intents: DesignEditIntent[]; skipped: number; created: number; extract: DesignObject | null }
 
-export function translateOperations(document: DesignDocument, operations: unknown[]): TranslatedOperations {
+export function translateOperations(document: DesignDocument, operations: unknown[], instruction = ''): TranslatedOperations {
   const intents: DesignEditIntent[] = []
   let skipped = 0
   let created = 0
+  let extract: DesignObject | null = null
+  const flattened = flattenedPicture(document)
+  const keepBackground = keepsBackground(instruction)
   // Created layers stack in the order given; ids of new layers can be used later in the same answer.
   let working = document
 
@@ -164,8 +196,14 @@ export function translateOperations(document: DesignDocument, operations: unknow
       continue
     }
 
+    // Deleting the flattened flyer when its background should stay would leave a blank canvas.
+    if (operation.op === 'extractBackground' || (operation.op === 'delete' && keepBackground)) {
+      if (target.id === flattened?.id) { extract = target; continue }
+      if (operation.op === 'extractBackground') { skipped += 1; continue }
+    }
+
     if (operation.op === 'delete') {
-      if (target.kind === 'background') skipped += 1
+      if (target.kind === 'background' || (keepBackground && isBackdrop(target))) skipped += 1
       else intents.push({ objectId: target.id, property: 'removed', value: true })
       continue
     }
@@ -180,5 +218,7 @@ export function translateOperations(document: DesignDocument, operations: unknow
     skipped += 1
   }
 
-  return { intents, skipped, created }
+  // The picture is about to be replaced, so changes to it would be lost.
+  const replaced = (extract as DesignObject | null)?.id
+  return { intents: replaced ? intents.filter(intent => intent.objectId !== replaced) : intents, skipped, created, extract }
 }

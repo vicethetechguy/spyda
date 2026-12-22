@@ -243,3 +243,22 @@ export async function repairReview(review: Review): Promise<Review> {
   const updated = parts.map((p,i) => i ? {...p} : {...p,image})
   return { ...review, assets, parts:updated, ...measure(original,updated) }
 }
+
+/** A flattened flyer's background with everything in front of it removed by the image model. Charged as a background repair. */
+export async function rebuildBackground(source: HTMLImageElement | ImageBitmap) {
+  const w = source instanceof HTMLImageElement ? source.naturalWidth : source.width
+  const h = source instanceof HTMLImageElement ? source.naturalHeight : source.height
+  const shape = w/h > 1.2 ? 'landscape' : w/h < 1/1.2 ? 'portrait' : 'square'
+  // Sent in the shape the model returns, so the answer maps straight back.
+  const sent = canvas(shape==='landscape' ? 1536 : 1024, shape==='portrait' ? 1536 : 1024)
+  sent.getContext('2d')!.drawImage(source,0,0,sent.width,sent.height)
+  const data = await request({ action:'magic-repair', whole:true, shape, base64Image:sent.toDataURL('image/jpeg',0.9) })
+  window.dispatchEvent(new CustomEvent('spyda:wallet',{detail:{balance:data.billing.walletBalance}}))
+  const rebuilt = await loadDrawable(await (await fetch(data.image)).blob())
+  const full = canvas(w,h)
+  const ctx = full.getContext('2d')!
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(rebuilt,0,0,w,h)
+  if ('close' in rebuilt) rebuilt.close()
+  return { picture:full, credits:data.billing.creditsCharged as number }
+}

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { ArrowUp, AtSign, Loader2, Mic, Paperclip, Sparkles, Square } from '../ui/icons'
+import CopyMessage from '../ui/CopyMessage'
 import { useSpeechInput } from '../chat/useSpeechInput'
 import BrandMentionMenu from '../brand/BrandMentionMenu'
 import ReferenceMentionMenu from '../assist/ReferenceMentionMenu'
@@ -13,7 +14,9 @@ import { ReferenceKindMark } from '../assist/ReferenceMentionMenu'
  */
 
 /** `attachments`: what the person sent with the message, shown inside it. */
-export type AssistEntry = { id: string; role: 'user' | 'assistant'; text: string; error?: boolean; attachments?: SentAttachment[] }
+export type AssistEntry = { id: string; role: 'user' | 'assistant'; text: string; error?: boolean; attachments?: SentAttachment[]; actions?: AssistAction[] }
+/** A choice offered under a reply; the first is the recommended one. */
+export type AssistAction = { id: string; label: string }
 export type SentAttachment = { name: string; kind: string; image?: string }
 
 /** The files sent with a message, as the message shows them. */
@@ -27,6 +30,8 @@ type AssistPanelProps = {
   /** `attached`: documents from the device, kept for follow-ups until removed. */
   onSend: (instruction: string, attached: Reference[]) => void
   busy: boolean
+  /** The person picked one of the choices offered under a reply. */
+  onAction?: (entryId: string, actionId: string) => void
   /** A canvas with nothing but its background gets layout ideas instead of edits. */
   blank: boolean
   /** Words and ideas for a tool other than the design canvas. */
@@ -66,7 +71,7 @@ const CANVAS_COPY: AssistCopy = {
   busy: 'Spyda is designing…',
 }
 
-export default function AssistPanel({ entries, draft, setDraft, onSend, busy, blank, copy = CANVAS_COPY, extra }: AssistPanelProps) {
+export default function AssistPanel({ entries, draft, setDraft, onSend, onAction, busy, blank, copy = CANVAS_COPY, extra }: AssistPanelProps) {
   const listRef = useRef<HTMLDivElement | null>(null)
   const inputRef = useRef<HTMLTextAreaElement | null>(null)
   const spokenBase = useRef('')
@@ -116,7 +121,7 @@ export default function AssistPanel({ entries, draft, setDraft, onSend, busy, bl
           </div>
         ) : null}
         {entries.map(entry => (
-          <div key={entry.id} className={entry.role === 'user' ? 'flex flex-col items-end gap-1.5' : 'flex'}>
+          <div key={entry.id} className={entry.role === 'user' ? 'flex flex-col items-end gap-1.5' : 'flex flex-col gap-2'}>
             {entry.attachments?.length ? (
               <div className="flex max-w-[90%] flex-wrap justify-end gap-1.5" aria-label="Sent with this message">
                 {entry.attachments.map((item, index) => item.image ? (
@@ -128,7 +133,8 @@ export default function AssistPanel({ entries, draft, setDraft, onSend, busy, bl
                 ))}
               </div>
             ) : null}
-            <p className={`max-w-[90%] whitespace-pre-wrap rounded-2xl px-3 py-2 text-[13px] leading-5 ${
+            <div className={`group/message flex max-w-full items-end gap-0.5 ${entry.role === 'user' ? 'flex-row-reverse' : ''}`}>
+            <p className={`min-w-0 max-w-[90%] whitespace-pre-wrap [overflow-wrap:anywhere] rounded-2xl px-3 py-2 text-[13px] leading-5 ${
               entry.role === 'user'
                 ? 'rounded-br-md bg-primary/15 text-foreground'
                 : entry.error
@@ -137,6 +143,18 @@ export default function AssistPanel({ entries, draft, setDraft, onSend, busy, bl
             }`}>
               {entry.text}
             </p>
+            {entry.text ? <CopyMessage text={entry.text} /> : null}
+            </div>
+            {entry.actions?.length ? (
+              <div className="flex flex-wrap gap-1.5">
+                {entry.actions.map((action, index) => (
+                  <button key={action.id} type="button" disabled={busy} onClick={() => onAction?.(entry.id, action.id)}
+                    className={`rounded-full px-3.5 py-2 text-xs font-semibold transition-transform active:scale-[0.97] disabled:opacity-50 ${index === 0 ? 'bg-primary text-primary-foreground' : 'spyda-glass text-foreground'}`}>
+                    {action.label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
           </div>
         ))}
         {extra}

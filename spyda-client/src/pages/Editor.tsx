@@ -24,7 +24,8 @@ import { CUTOUT_KINDS } from '../core/layer-extraction'
 import { ARTBOARD_MAX, ARTBOARD_MIN, type DesignEditIntent } from '../core/constraint-engine'
 import { putAsset } from '../lib/asset-store'
 import { canCombine, makeLayer, pathFromPoints, shapeLayer, type NewLayerKind } from '../lib/editor-objects'
-import { describeCanvas, translateOperations } from '../lib/canvas-assist'
+import { MAGIC_PRICES } from '../core/layer-plan'
+import { describeCanvas, isBackdrop, translateOperations } from '../lib/canvas-assist'
 import MagicLayersStudio from '../components/editor/MagicLayersStudio'
 import { requestCanvasAssist } from '../lib/chat'
 import { TOOLS_MODEL_MODE, spydaRequestHeaders } from '../lib/spyda-api'
@@ -232,6 +233,11 @@ function readEditorState(projectId: string | undefined): BootState {
   return { project, history: design ? createHistory(design) : null }
 }
 
+const BACKGROUND_CHOICES = [
+  { id: 'ai', label: `Rebuild with AI · ${MAGIC_PRICES.repair} credits` },
+  { id: 'local', label: 'Free quick version' },
+]
+
 export default function Editor() {
   const { projectId } = useParams<{ projectId: string }>()
   const [{ project }] = useState<BootState>(() => readEditorState(projectId))
@@ -252,6 +258,8 @@ export default function Editor() {
   }, [page, setSelectedId])
   const [filter, setFilter] = useState<LayerFilter>('all')
   const [assistEntries, setAssistEntries] = useState<AssistEntry[]>([])
+  /** The latest "keep only the background" request, waiting for the person to choose how. */
+  const [backgroundOffer, setBackgroundOffer] = useState<{ entryId: string; objectId: string; intents: DesignEditIntent[]; label: string } | null>(null)
   const [assistDraft, setAssistDraft] = useState('')
   const [assistBusy, setAssistBusy] = useState(false)
   const [exporting, setExporting] = useState(false)
@@ -1126,6 +1134,41 @@ export default function Editor() {
     setNotice({tone:'info',text:'Created '+layers.length+' layers. Undo restores the previous design.'})
   }
 
+  /** Only the background of a flattened flyer: rebuilt by the image model, or on this device for free. */
+  const extractBackground = useCallback(async (object: DesignObject, how: 'ai' | 'local') => {
+    const frame = object.transform.bounds
+    if (!design || !frame) throw new Error('This picture has no pixels to work with yet.')
+    setNotice({ tone: 'info', text: how === 'ai' ? 'Rebuilding the background. This takes up to a minute.' : 'Finding the background. The first time, the cut-out model downloads once.' })
+    const source = await loadDrawable(await pictureBlob(object))
+    try {
+      let picture: HTMLCanvasElement | null | undefined
+      let credits = 0
+      if (how === 'ai') {
+        const { rebuildBackground } = await import('../lib/layer-review')
+        ;({ picture, credits } = await rebuildBackground(source))
+      } else {
+        const [{ runMagicLayers }, { backgroundOnly }] = await Promise.all([import('../lib/magic-layers'), import('../lib/background-fill')])
+        // The lifted pieces only show where to fill, so they are not stored.
+        const pieces = new Map<string, Blob>()
+        const { objects } = await runMagicLayers({
+          source, frame, document: design, analysed: [], wholeFlyer: false,
+          saveAsset: async blob => { const id = `piece-${pieces.size}`; pieces.set(id, blob); return id },
+          onProgress: label => setNotice({ tone: 'info', text: `${label}…` }),
+        })
+        picture = await backgroundOnly(source, objects.filter(layer => !isBackdrop(layer)), pieces, frame)
+      }
+      if (!picture) throw new Error('The background could not be separated. The flyer is unchanged.')
+      const id = await putAsset((await pictureAt4K(await encodeCanvas(picture, false))).blob)
+      const layer = makeLayer(design, 'image', { assetRef: `asset:${id}`, name: 'Flyer background', bounds: { ...frame }, zIndex: object.zIndex })
+      layer.sectionId = object.sectionId
+      layer.source = { provider: 'magic-layers', confidence: 1, evidence: ['inpainted-background'] }
+      return { layer, credits }
+    } finally {
+      if ('close' in source) source.close()
+      setNotice(null)
+    }
+  }, [design, pictureBlob])
+
   /** Spyda AI: the canvas as layers out, validated operations back in, one undo step. */
   const runAssist = useCallback(async (instruction: string, attached: Reference[] = []) => {
     if (!design || assistBusy) return
@@ -1138,7 +1181,14 @@ export default function Editor() {
         { instruction, ...describeCanvas(design), attached },
         await spydaRequestHeaders({ openai: '', groq: '' }, TOOLS_MODEL_MODE),
       )
-      const { intents, skipped } = translateOperations(design, result.operations)
+      const { intents, skipped, extract } = translateOperations(design, result.operations, instruction)
+      if (extract) {
+        // Never spend credits unasked: the choice and its price come first.
+        const offer = entry('assistant', `This flyer is one flat picture, so its background has to be rebuilt behind the text and pictures. AI does this properly. The free version runs on your device and suits simple flyers; busy ones can keep some leftovers.`)
+        setBackgroundOffer({ entryId: offer.id, objectId: extract.id, intents, label: `Spyda AI: ${instruction.slice(0, 40)}` })
+        setAssistEntries(current => [...current.map(item => ({ ...item, actions: undefined })), { ...offer, actions: BACKGROUND_CHOICES }])
+        return
+      }
       if (intents.length) applyStep(intents, `Spyda AI: ${instruction.slice(0, 40)}`)
       const note = !intents.length
         ? ' No changes could be applied.'
@@ -1150,6 +1200,34 @@ export default function Editor() {
       setAssistBusy(false)
     }
   }, [applyStep, assistBusy, design])
+
+  const chooseBackground = async (entryId: string, how: string) => {
+    const offer = backgroundOffer
+    if (!design || assistBusy || offer?.entryId !== entryId) return
+    const say = (text: string, error = false) => setAssistEntries(current => [...current, { id: `${Date.now()}-${Math.random()}`, role: 'assistant', text, error }])
+    const setActions = (actions?: AssistEntry['actions']) => setAssistEntries(current => current.map(item => item.id === entryId ? { ...item, actions } : item))
+    const present = (id: string) => design.objects.find(object => object.id === id && !object.status.removed)
+    const flyer = present(offer.objectId)
+    setActions(undefined)
+    if (!flyer) { say('That flyer is no longer on the canvas. Undo to bring it back, then ask again.', true); return }
+    setAssistBusy(true)
+    try {
+      const { layer, credits } = await extractBackground(flyer, how === 'ai' ? 'ai' : 'local')
+      applyStep([
+        ...offer.intents.filter(intent => intent.property === 'create' || present(intent.objectId)),
+        { objectId: flyer.id, property: 'removed', value: true },
+        { objectId: layer.id, property: 'create', value: layer },
+      ], offer.label)
+      say(credits
+        ? `Done. Only the background is left. ${credits} credits used. Undo brings the flyer back.`
+        : 'Done, using the free version. If anything is left over, undo and ask again to rebuild it with AI.')
+    } catch (error) {
+      say(error instanceof Error ? error.message : 'The background could not be rebuilt. The flyer is unchanged.', true)
+      setActions(BACKGROUND_CHOICES)
+    } finally {
+      setAssistBusy(false)
+    }
+  }
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -2045,7 +2123,7 @@ export default function Editor() {
       </div>
     ),
     ai: (
-      <AssistPanel entries={assistEntries} draft={assistDraft} setDraft={setAssistDraft} onSend={runAssist} busy={assistBusy} blank={blankCanvas} />
+      <AssistPanel entries={assistEntries} draft={assistDraft} setDraft={setAssistDraft} onSend={runAssist} onAction={chooseBackground} busy={assistBusy} blank={blankCanvas} />
     ),
     animate: (
       <div className="space-y-3">

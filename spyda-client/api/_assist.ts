@@ -37,7 +37,8 @@ Do what the person asks by changing the layers. Reply with JSON only, in this sh
     { "op": "update", "id": "<existing layer id>", "set": { ...properties to change } },
     { "op": "create", "kind": "text" | "rect" | "circle", "name": "short layer name", "set": { ...properties } },
     { "op": "delete", "id": "<existing layer id>" },
-    { "op": "background", "fill": "#RRGGBB" }
+    { "op": "background", "fill": "#RRGGBB" },
+    { "op": "extractBackground", "id": "<id of a layer marked flattened>" }
   ]
 }
 
@@ -51,6 +52,8 @@ Design rules:
 - Fonts available: Space Grotesk, Montserrat, Inter, Poppins, Playfair Display, Bebas Neue, DM Sans, Outfit.
 - To lay out a new design, create the layers in back-to-front order (shapes first, text last).
 - To put text on a shape (a button label), give the text exactly the same x, y, width and height as the shape and textAlign "center".
+- A layer marked "flattened" is a whole flyer in one picture: its text, people, logos and background are all inside it, and the plain background layer under it is only a blank sheet. Never delete it to remove things from the flyer: that leaves an empty canvas. When the person wants everything gone except the flyer's background, use extractBackground on it, and delete the other layers. When they want one thing inside it changed or removed, make no operations on it and tell them to run Magic Layers first, which splits the flyer into layers.
+- A layer marked "backdrop" is the flyer's real background picture. Keep it when the person asks to keep the background.
 - Never touch layers marked locked. Only use ids that exist. Quote any text the person gives exactly.
 - If the request is unclear, make a sensible design choice rather than asking, and say what you chose.`;
 

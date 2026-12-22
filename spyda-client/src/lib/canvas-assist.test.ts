@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { adaptBreakdownToDesignDocument } from '../core/design-document'
 import { applyDesignEdits } from '../core/constraint-engine'
 import { blankBreakdown, CANVAS_PRESETS, makeLayer } from './editor-objects'
-import { describeCanvas, readBounds, translateOperations } from './canvas-assist'
+import { describeCanvas, keepsBackground, readBounds, translateOperations } from './canvas-assist'
 import { commitStep, createHistory, currentDocument, redo, undo } from './intent-history'
 
 function blank() {
@@ -118,5 +118,46 @@ describe('pro editing', () => {
     expect(line.geometry?.type).toBe('line')
     expect(line.style.stroke).toBeTruthy()
     expect(line.constraints.lockAspectRatio).toBe(false)
+  })
+})
+
+describe('keeping the background of a flyer', () => {
+  function flyer(withBackdrop = false) {
+    const document = blank()
+    const picture = makeLayer(document, 'image', { name: 'Original flyer', bounds: { x: 0, y: 0, width: 100, height: 100 } })
+    if (withBackdrop) picture.source.evidence = ['inpainted-background']
+    else picture.id = 'flat-flyer'
+    const text = makeLayer(document, 'text', { name: 'Added text' })
+    return { ...document, objects: [...document.objects, picture, text] }
+  }
+  const asked = 'On the flyer, remove all but leave only the background of this flyer'
+  const deleteAll = (document: ReturnType<typeof flyer>) => document.objects.map(object => ({ op: 'delete', id: object.id }))
+
+  it('lifts the background out of a flattened flyer instead of deleting it', () => {
+    const document = flyer()
+    expect(describeCanvas(document).layers[1]).toMatchObject({ id: 'flat-flyer', flattened: true })
+    const { extract, intents } = translateOperations(document, deleteAll(document), asked)
+    expect(extract?.id).toBe('flat-flyer')
+    expect(intents).toEqual([{ objectId: document.objects[2].id, property: 'removed', value: true }])
+    expect(translateOperations(document, [{ op: 'extractBackground', id: 'flat-flyer' }]).extract?.id).toBe('flat-flyer')
+  })
+
+  it('keeps the background picture of a flyer that is already split', () => {
+    const document = flyer(true)
+    const { extract, intents } = translateOperations(document, deleteAll(document), asked)
+    expect(extract).toBeNull()
+    expect(intents.map(intent => intent.objectId)).toEqual([document.objects[2].id])
+  })
+
+  it('still deletes the flyer when that is what was asked', () => {
+    const document = flyer()
+    const { extract, intents } = translateOperations(document, deleteAll(document), 'Delete everything')
+    expect(extract).toBeNull()
+    expect(intents).toHaveLength(2)
+  })
+
+  it('tells keeping the background from removing it', () => {
+    for (const text of [asked, 'keep only the background', 'remove everything except the background', "delete all but the flyer's background", 'Leave just the background', 'I want the background only', 'remove everything and leave the background']) expect(keepsBackground(text), text).toBe(true)
+    for (const text of ['remove the background', 'delete only the background', 'make the background blue', 'remove everything', 'remove just the background and keep the text']) expect(keepsBackground(text), text).toBe(false)
   })
 })

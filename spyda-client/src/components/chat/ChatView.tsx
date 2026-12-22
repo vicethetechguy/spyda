@@ -24,6 +24,7 @@ import {
 } from '../ui/icons'
 import BrandMark from '../brand/BrandMark'
 import ChatMarkdown from './ChatMarkdown'
+import CopyMessage from '../ui/CopyMessage'
 import MotionCard from './MotionCard'
 import { useSpeechInput } from './useSpeechInput'
 import { useAuth } from '../../lib/AuthContext'
@@ -560,7 +561,9 @@ function EditCard({ edit, cost, imagesOff, canAfford, onGenerate, onDecline, onO
 function MessageRow({ message, live = false, loading = false, children }: { message: ChatMessage; live?: boolean; loading?: boolean; children?: React.ReactNode }) {
   if (message.role === 'user') {
     return (
-      <div className="flex justify-end">
+      <div className="group/message relative flex justify-end">
+        {/* Sits in the gap between messages, so nothing moves when it appears. */}
+        {message.text ? <CopyMessage text={message.text} className="absolute -bottom-7 right-1" /> : null}
         <div className="flex max-w-[85%] flex-col items-end gap-2">
           {message.images?.length ? (
             <div className="flex flex-wrap justify-end gap-2">
@@ -588,7 +591,8 @@ function MessageRow({ message, live = false, loading = false, children }: { mess
   }
 
   return (
-    <div className="flex gap-3">
+    <div className="group/message relative flex gap-3">
+      {message.text ? <CopyMessage text={message.text} className="absolute -bottom-7 left-10" /> : null}
       <div className={`brand-ring mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border bg-[#0b1412] ${loading ? 'brand-ring--on border-transparent' : 'border-primary/25'}`}>
         <BrandMark size={22} animated={live || loading} />
       </div>
