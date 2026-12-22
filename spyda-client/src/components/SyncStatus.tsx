@@ -30,7 +30,7 @@ export default function SyncStatus({ className = '' }: { className?: string }) {
       {status.state === 'syncing'
         ? <Loader2 className="h-3 w-3 animate-spin text-primary" aria-hidden />
         : <span className={`h-1.5 w-1.5 rounded-full ${bad ? 'bg-amber-300' : 'bg-primary'}`} />}
-      <span className="hidden sm:inline">{label}</span>
+      <span className={bad ? '' : 'hidden sm:inline'}>{label}</span>
     </button>
   )
 }

@@ -4,7 +4,7 @@ import { DRIVE_UPDATED_EVENT } from '../drive/store'
 import { STUDIO_UPDATED_EVENT, studioReady } from '../studio/store'
 import { VIDEO_PROJECTS_EVENT, listVideoProjects } from '../video/video-projects'
 import { adapters } from './adapters'
-import { NotSetUp, accountCloud } from './cloud'
+import { accountCloud } from './cloud'
 import { SYNC_CHANGED_EVENT, loadDeleted, noteDeleted } from './deletions'
 import { CloudDown, SyncEngine, takeOffDevice, type Base, type Memory } from './engine'
 import { setFileSource } from './source'
@@ -39,8 +39,8 @@ async function pass(current: Running) {
     if (running === current) setStatus({ state: result.failed ? 'partly' : 'synced', at: Date.now(), tooBig: result.tooBig, newer: result.newer, copies: result.copies })
   } catch (error) {
     if (running !== current) return
-    if (error instanceof NotSetUp) { current.stop(); running = null; setFileSource(null); setStatus({ state: 'off' }); return }
     if (!(error instanceof CloudDown)) console.warn('Spyda could not sync.', error)
+    // Tried again every minute and on coming back: nothing the account answers switches the sync off for good.
     setStatus({ state: 'offline' })
   }
 }

@@ -8,12 +8,9 @@ const TABLE = 'user_projects'
 const BUCKET = 'user-files'
 const PAGE = 1000
 export const MAX_FILE = 50 * 1024 * 1024
-/** The database side has not been set up yet (its migration was not run). */
-export class NotSetUp extends CloudDown {}
 
 function check(error: { code?: string; message?: string } | null) {
   if (!error) return
-  if (error.code === 'PGRST205' || error.code === '42P01') throw new NotSetUp(error.message)
   // A rule refused this one project (too large, too many); anything else is the connection or the account.
   if (error.code === '23514' || error.code === '54000') throw new Error(error.message)
   throw new CloudDown(error.message)
@@ -76,6 +73,8 @@ export function accountCloud(userId: string): Cloud {
       if (status === 409 || /already exists/i.test(error.message)) return
       // Too large for the project's own limit, or the account's space is used up: it stays on this device.
       if (status === 413 || status === 403 || /maximum allowed size|row-level security/i.test(error.message)) throw new FileTooBig(name)
+      // This one file was refused: its project waits, the others still go.
+      if (status === 400 || status === 415) throw new Error(error.message)
       throw new CloudDown(error.message)
     },
     async getFile(name) {
