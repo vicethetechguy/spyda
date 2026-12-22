@@ -18,6 +18,15 @@ describe('paying for a download', () => {
     expect(await chargeForDownload('file', false, 'a.pdf', 'studio:1')).toEqual({ balance: 500, charged: 100 })
     expect(rpc).toHaveBeenLastCalledWith('charge_download', { p_kind: 'file', p_compressed: false, p_file_name: 'a.pdf' })
   })
+  it('never sends a key without a real project in it', async () => {
+    for (const bad of ['video:undefined', 'video:null', 'flyer:', '']) {
+      expect(await isProjectPaid(bad, 'a.mp4')).toBe(false)
+      rpc.mockResolvedValueOnce(row(100))
+      await chargeForDownload('video', false, 'a.mp4', bad)
+      expect(rpc).toHaveBeenLastCalledWith('charge_download', { p_kind: 'video', p_compressed: false, p_file_name: 'a.mp4' })
+    }
+    expect(rpc).toHaveBeenCalledTimes(4)
+  })
   it('never charges a second time after any other error', async () => {
     rpc.mockResolvedValueOnce({ data: null, error: { code: 'P0001', message: 'Not enough Spyda credits' } })
     await expect(chargeForDownload('file', false, 'a.pdf', 'studio:1')).rejects.toThrow('You need 100')

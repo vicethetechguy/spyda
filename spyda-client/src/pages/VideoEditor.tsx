@@ -1701,7 +1701,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
     void download({
       name: `spyda-frame-${formatTime(time).replace(/[:.]/g, '-')}.png`,
       kind: 'image',
-      project: `video:${project.id}`,
+      project: `video:${projectId}`,
       title: 'Download this frame',
       produce: async () => {
         stop()
@@ -1923,7 +1923,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
     const saved = await download({
       name: fileName,
       kind: 'video',
-      project: `video:${project.id}`,
+      project: `video:${projectId}`,
       title: 'Download your video',
       produce: async report => {
         stop()
