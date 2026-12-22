@@ -1,3 +1,4 @@
+import type { Stabilisation, Tracking } from './motion'
 import type { ClipColor } from './color'
 import { IDENTITY_TRANSFORM, NEUTRAL_GRADE, type BlendMode, type ClipFit, type ClipTransform, type EffectId, type Grade, type TransitionId } from './renderer'
 
@@ -30,6 +31,8 @@ export type MediaItem = {
 }
 
 export type Clip = {
+  cutout?: import('./cutout').Cutout
+  stabilisation?: Stabilisation
   id: string
   mediaId: string
   /** Trim, in seconds of the source. */
@@ -189,6 +192,7 @@ export const CLIP_MOTIONS: Array<{ id: ClipMotion; name: string }> = [
 export type TitleAnimation = 'fade' | 'rise' | 'pop' | 'slide' | 'typewriter' | 'zoom'
 
 export type Title = {
+  tracking?: Tracking
   id: string
   text: string
   start: number
@@ -222,6 +226,11 @@ export type Title = {
   maxWidth: number
   /** Made by Spyda AI's captions, so a new set of captions replaces it. */
   caption?: boolean
+  captionMode?: import('./captions').CaptionMode
+  wordStarts?: number[]
+  accent?: string
+  speaker?: string
+  translation?: string
 }
 
 /** Older titles (and presets) fill in from these. */
@@ -265,6 +274,8 @@ export const FORMATS = [
   { id: 'portrait', name: '9:16 · 1080 × 1920', width: 1080, height: 1920 },
   { id: 'square', name: '1:1 · 1080 × 1080', width: 1080, height: 1080 },
   { id: 'post', name: '4:5 · 1080 × 1350', width: 1080, height: 1350 },
+  { id: 'landscape-4k', name: '16:9 · 4K UHD', width: 3840, height: 2160 },
+  { id: 'portrait-4k', name: '9:16 · 4K UHD', width: 2160, height: 3840 },
 ] as const
 
 export const IMAGE_DURATION = 4
@@ -355,6 +366,9 @@ export function sourceTime(item: Placed, t: number) {
 export function titleFrame(title: Title, t: number) {
   const local = t - title.start
   if (local < 0 || local > title.duration) return null
+  if (title.caption && title.captionMode && title.animation === 'fade') {
+    return { opacity: local < title.duration ? 1 : 0, dx: 0, dy: 0, scale: 1, reveal: 1 }
+  }
   const edge = Math.min(0.5, title.duration / 3)
   const p = Math.min(1, local / edge)
   const q = Math.min(1, (title.duration - local) / edge)
@@ -525,4 +539,39 @@ export function splitAudioAt(item: AudioTrackItem, at: number, newId: () => stri
     { ...item, out: cut, fadeOut: 0 },
     { ...item, id: newId(), start: at, in: cut, fadeIn: 0 },
   ]
+}
+
+/** Keep tracked labels attached to the same source interval through timeline
+ * edits. A split creates a separate editable label for the new fragment. */
+export function syncTrackedTitles(before: VideoProject, after: VideoProject): VideoProject {
+  if (!after.titles.some(t => t.tracking) || (before.clips === after.clips && before.overlays === after.overlays)) return after
+  const positions = (p: VideoProject) => [...layout(p.clips).placed, ...placeOverlays(p.overlays)]
+  const old = positions(before), next = positions(after)
+  const titles = after.titles.flatMap((title): Title[] => {
+    const tracking = title.tracking
+    if (!tracking) return [title]
+    const source = old.find(p => p.clip.id === tracking.clipId)
+    const previous = before.titles.find(t => t.id === title.id)
+    if (!source || !previous) return [title]
+    const item = next.find(p => p.clip.id === tracking.clipId)
+    if (!item || item.clip.mediaId !== source.clip.mediaId) return []
+    if (previous.start !== title.start || previous.duration !== title.duration) return [title]
+    if (item.start === source.start && item.clip.in === source.clip.in && item.clip.out === source.clip.out && item.clip.speed === source.clip.speed) return [title]
+    const from = sourceTime(source, title.start)
+    const to = sourceTime(source, title.start + title.duration)
+    const fragments = [item]
+    if (item.clip.out < source.clip.out) {
+      const right = next.find(p => p.clip.mediaId === source.clip.mediaId && p.clip.in === item.clip.out &&
+        p.clip.out === source.clip.out && !old.some(prior => prior.clip.id === p.clip.id))
+      if (right) fragments.push(right)
+    }
+    return fragments.flatMap(({ clip, start }) => {
+      const a = Math.max(from, clip.in), b = Math.min(to, clip.out)
+      if (a >= b) return []
+      return [{ ...title, id: clip.id === tracking.clipId ? title.id : newId('title'),
+        start: start + (a - clip.in) / clip.speed, duration: (b - a) / clip.speed,
+        tracking: { ...tracking, clipId: clip.id } }]
+    })
+  })
+  return { ...after, titles }
 }

@@ -1,3 +1,4 @@
+import { matteIds } from './cutout'
 import { deleteAsset, getAssetBlob, putAsset } from '../asset-store'
 import { EFFECTS } from './renderer'
 import type { Clip, MediaItem, VideoProject } from './timeline'
@@ -106,6 +107,8 @@ export async function deleteVideoProject(id: string) {
   if (!target) return
   const rest = all.filter(item => item.id !== id)
   write(rest)
+  const retained = new Set(rest.flatMap(item => [...matteIds(item.project)]))
+  for (const key of matteIds(target.project)) if (!retained.has(key)) await forgetMediaFile(key)
   const stillUsed = new Set(rest.flatMap(item => item.media.map(entry => entry.id)))
   for (const item of target.media) if (!item.sfx && !stillUsed.has(item.id)) await deleteAsset(mediaKey(item.id)).catch(() => undefined)
   if (currentVideoProjectId() === id) { try { window.localStorage.removeItem(CURRENT) } catch { /* storage off */ } }

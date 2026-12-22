@@ -1,11 +1,12 @@
+import { timedCues } from '../../lib/video/captions'
 import { useEffect, useState } from 'react'
 import BrandMentionMenu from '../brand/BrandMentionMenu'
 import { SpydaAiHeader } from './SpydaAiPanel'
 import { Check, Loader2, Sparkles } from '../ui/icons'
-import { CUT_AI_CREDITS, hearEdit, stillTimes } from '../../lib/video/cut-ai'
+import { CUT_AI_CREDITS, hearEdit, stillTimes, speechClips, type SpeechSource } from '../../lib/video/cut-ai'
 import { TITLE_STYLE_LABEL, editClipList, requestEditPlan, type EditPlan } from '../../lib/video/edit-ai'
 import { TRANSITIONS } from '../../lib/video/renderer'
-import { formatTime, layout, type MediaItem, type VideoProject } from '../../lib/video/timeline'
+import { formatTime, type MediaItem, type VideoProject } from '../../lib/video/timeline'
 import { supabase } from '../../lib/supabase'
 
 const QUICK = [
@@ -37,7 +38,8 @@ const transitionName = (id: string) => TRANSITIONS.find(item => item.id === id)?
  * transitions. Claude Opus 5.5 proposes them; you untick any you don't want
  * and apply the rest as one change that Ctrl+Z undoes.
  */
-export default function EditAssistant({ project, media, captureStills, onApply, onSeek, onClose }: {
+export default function EditAssistant({ initialRequest, project, media, captureStills, onApply, onSeek, onClose }: {
+  initialRequest?: string
   project: VideoProject
   media: MediaItem[]
   captureStills: (times: number[]) => Promise<Array<{ t: number; image: string }>>
@@ -45,7 +47,11 @@ export default function EditAssistant({ project, media, captureStills, onApply, 
   onSeek: (time: number) => void
   onClose: () => void
 }) {
-  const [request, setRequest] = useState('')
+  const [request, setRequest] = useState(initialRequest ?? '')
+  const [speech, setSpeech] = useState<SpeechSource>('video')
+  const [language, setLanguage] = useState('')
+  const [speakers, setSpeakers] = useState(false)
+  const hasVoice = project.audio.some(t => t.lane === 'voice')
   const [phase, setPhase] = useState<Phase>({ step: 'ask' })
   const [error, setError] = useState('')
   const [useCaptions, setUseCaptions] = useState(true)
@@ -54,7 +60,8 @@ export default function EditAssistant({ project, media, captureStills, onApply, 
   const [showCaptions, setShowCaptions] = useState(false)
   const [signedIn, setSignedIn] = useState(true)
   useEffect(() => { void supabase.auth.getSession().then(({ data }) => setSignedIn(Boolean(data.session))) }, [])
-  const total = layout(project.clips).total
+  const source = hasVoice ? speech : 'video'
+  const total = speechClips(project, source).total
   const clips = editClipList(project, media)
   const hasOldCaptions = project.titles.some(title => title.caption)
 
@@ -63,17 +70,17 @@ export default function EditAssistant({ project, media, captureStills, onApply, 
     if (!ask || !total) return
     setError('')
     try {
-      const sound = await hearEdit(project, media, (at, progress) => setPhase({ step: 'working', at, progress }))
+      const sound = await hearEdit(project, media, (at, progress) => setPhase({ step: 'working', at, progress }), source)
       setPhase({ step: 'working', at: 'look', progress: 0 })
       const frames = await captureStills(stillTimes({ start: 0, end: total }))
       setPhase({ step: 'working', at: 'plan', progress: 0 })
       const plan = await requestEditPlan({
-        request: ask, duration: total, words: sound.words, clips, frames,
+        request: [ask, language.trim() && 'Include bilingual captions with a second line in ' + language.trim() + '.', speakers && 'Include speaker labels on captions where clear.'].filter(Boolean).join(' '), duration: total, words: sound.words, clips, frames,
         titles: project.titles.filter(title => !title.caption).map(title => ({ start: title.start, duration: title.duration, text: title.text })),
       })
       if (plan.billing) window.dispatchEvent(new CustomEvent('spyda:wallet', { detail: { balance: plan.billing.walletBalance } }))
       // Transitions only between clips that are still there.
-      const result: EditPlan = { summary: plan.summary, captions: plan.captions, titles: plan.titles, transitions: plan.transitions.filter(item => item.after_clip >= 0 && item.after_clip < clips.length - 1) }
+      const result: EditPlan = { summary: plan.summary, captions: timedCues(plan.captions, sound.words), titles: plan.titles, transitions: plan.transitions.filter(item => item.after_clip >= 0 && item.after_clip < clips.length - 1) }
       setUseCaptions(true)
       setUseTitles(result.titles.map(() => true))
       setUseTransitions(result.transitions.map(() => true))
@@ -129,6 +136,17 @@ export default function EditAssistant({ project, media, captureStills, onApply, 
           <p className="text-[11px] leading-5 text-muted-foreground">Put a clip on the timeline first. Spyda AI works on what is on the main track.</p>
         ) : phase.step === 'ask' || working ? (
           <div className="space-y-3">
+            <fieldset disabled={working} className="space-y-2 rounded-xl border border-white/10 p-3 text-[11px]">
+              <legend className="px-1 font-semibold">Caption options</legend>
+              {hasVoice && <label className="flex items-center justify-between gap-2">Transcribe
+                <select className="rounded bg-[#26262b] p-1.5" value={source} onChange={e => setSpeech(e.target.value as SpeechSource)}>
+                  <option value="video">Main video</option><option value="voice">Voice-over</option><option value="both">Video + voice-over</option>
+                </select>
+              </label>}
+              <input className="w-full rounded bg-white/5 p-2" value={language} maxLength={48} onChange={e => setLanguage(e.target.value)} aria-label="Second caption language" placeholder="Second language, e.g. French (optional)" />
+              <label className="flex items-center gap-2"><input type="checkbox" checked={speakers} onChange={e => setSpeakers(e.target.checked)} /> Suggest speaker labels</label>
+              {speakers && <p className="text-muted-foreground">Based on dialogue cues. Check names and speaker changes before applying.</p>}
+            </fieldset>
             <div className="flex flex-wrap gap-1.5">
               {QUICK.map(item => (
                 <button key={item.label} type="button" disabled={working} onClick={() => setRequest(item.request)} aria-pressed={request === item.request}
@@ -140,7 +158,7 @@ export default function EditAssistant({ project, media, captureStills, onApply, 
 
             <label className="block">
               <span className="sr-only">What should Spyda AI add?</span>
-              <textarea value={request} disabled={working} onChange={event => setRequest(event.target.value)} rows={4} maxLength={3000}
+              <textarea value={request} disabled={working} onChange={event => setRequest(event.target.value)} rows={4} maxLength={2800}
                 onKeyDown={event => { event.stopPropagation(); if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) void run() }}
                 placeholder="Tell Spyda AI what to add (type @brand/ to use a brand kit), e.g. “Captions for everything I say, and a title card at the start that says what the video is about.”"
                 className="w-full resize-none rounded-xl border border-white/[0.08] bg-black/30 p-3 text-[12px] leading-5 outline-none placeholder:text-muted-foreground/70 focus:border-primary/50" />
@@ -179,7 +197,7 @@ export default function EditAssistant({ project, media, captureStills, onApply, 
                   <input type="checkbox" checked={useCaptions} aria-label="Add the captions" onChange={() => setUseCaptions(on => !on)} className="h-3.5 w-3.5 accent-[#9dfab0]" />
                   <div className="min-w-0 flex-1">
                     <p className="text-[11px] font-semibold">{plan.captions.length} caption{plan.captions.length === 1 ? '' : 's'}</p>
-                    <p className="text-[10px] text-muted-foreground">{hasOldCaptions ? 'Replace Spyda AI’s earlier captions' : 'Timed to every word'}</p>
+                    <p className="text-[10px] text-muted-foreground">{hasOldCaptions ? 'Replace all captions, including imported lines' : 'Timed to every word'}</p>
                   </div>
                   <button type="button" onClick={() => setShowCaptions(open => !open)} aria-expanded={showCaptions} className="rounded-md px-2 py-1 text-[10px] font-semibold text-muted-foreground hover:bg-white/[0.06] hover:text-foreground">{showCaptions ? 'Hide' : 'Show'}</button>
                 </div>
@@ -189,7 +207,7 @@ export default function EditAssistant({ project, media, captureStills, onApply, 
                       <li key={`${item.start}-${item.text}`}>
                         <button type="button" onClick={() => onSeek(item.start)} className="flex w-full gap-2 rounded px-1.5 py-1 text-left hover:bg-white/[0.05]">
                           <span className="shrink-0 font-mono text-[10px] text-muted-foreground">{formatTime(item.start)}</span>
-                          <span className="text-[11px] leading-4">{item.text}</span>
+                          <span className="text-[11px] leading-4">{item.speaker && <b>{item.speaker} · </b>}{item.text}{item.translation && <span className="block text-primary">{item.translation}</span>}</span>
                         </button>
                       </li>
                     ))}

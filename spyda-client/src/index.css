@@ -1079,6 +1079,186 @@
 .video-transport .transport-label { display: none; }
 @container (min-width: 900px) { .video-transport .transport-label { display: inline; } }
 
+/*
+ * The video studio card (Media, Cut, Edit, Color, Mixer): one rounded piece of
+ * dark green glass with a large picture, and the timeline or files under it.
+ * Tools sit in a slim dock. On a computer their panels open beside the picture;
+ * on a phone they slide up under it, so the picture is always in view.
+ */
+.studio-card {
+  --stage-pad: 10px;
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  overflow: hidden;
+  margin: 8px 8px 2px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 24px;
+  background: linear-gradient(170deg, rgba(26, 35, 30, 0.94), rgba(9, 12, 11, 0.97));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 24px 60px -24px rgba(0, 0, 0, 0.8);
+}
+.studio-card.studio-off { display: none; }
+.mac-ui .studio-card .mac-workspace { gap: 8px; padding: 8px 8px 0; }
+.mac-ui .studio-card .mac-window,
+.mac-ui .studio-card .mac-timeline,
+.mac-ui .studio-card .mac-sidebar {
+  margin: 0;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.mac-ui .studio-card .mac-window { border-radius: 0; overflow: visible; }
+.mac-ui .studio-card .mac-timeline { border-radius: 0; padding: 0 10px 4px 6px; }
+.mac-ui .studio-card .studio-panel,
+.mac-ui .studio-card .spyda-ai-panel {
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.035) !important;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.055);
+}
+
+/* The screen: the picture on a blur of itself. */
+.studio-screen { position: relative; isolation: isolate; display: flex; min-height: 0; flex: 1; flex-direction: column; overflow: hidden; border-radius: 18px; background: #0b0e0d; }
+.studio-ambient { position: absolute; inset: -8%; z-index: -1; width: 116%; height: 116%; max-width: none; object-fit: cover; filter: blur(34px) saturate(1.35) brightness(0.62); pointer-events: none; }
+/* Judging colour needs neutral surroundings. */
+.studio-card[data-page="color"] .studio-screen { background: #141414; }
+.studio-card[data-page="color"] .studio-ambient { display: none; }
+.studio-picture { position: absolute; inset: var(--stage-pad); display: flex; align-items: center; justify-content: center; filter: drop-shadow(0 14px 34px rgba(0, 0, 0, 0.5)); container-type: size; }
+.studio-framed { width: min(100cqw, calc(100cqh * var(--picture))); height: auto; aspect-ratio: var(--picture); overflow: hidden; border-radius: 14px; }
+.studio-screen:fullscreen { border-radius: 0; }
+.studio-card[data-page="media"] .studio-screen { flex: 0 0 56%; }
+
+/* Picture zoom controls wait out of sight until the pointer is over the picture, or it is zoomed. */
+.studio-screen .zoom-corner { transition: opacity 160ms ease; }
+@media (hover: hover) {
+  .studio-screen .zoom-corner:not([data-zoomed]) { opacity: 0; }
+  .studio-screen:hover .zoom-corner, .studio-screen .zoom-corner:focus-within { opacity: 1; }
+}
+
+/* The dock */
+.studio-dock { display: flex; width: 58px; flex-shrink: 0; flex-direction: column; gap: 2px; overflow-y: auto; }
+.studio-dock-item {
+  display: flex; min-height: 46px; flex-shrink: 0; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  border-radius: 13px; color: rgba(255, 255, 255, 0.6); font-size: 9px; font-weight: 600; line-height: 1; white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease, transform 120ms ease; -webkit-tap-highlight-color: transparent;
+}
+.studio-dock-item:active { transform: scale(0.95); }
+.studio-dock-item[data-accent] { color: #9dfab0; }
+.studio-dock-item[aria-expanded="true"] { background: rgba(157, 250, 176, 0.13); color: #b9ffc7; }
+@media (min-width: 1024px) and (max-height: 800px) { .studio-dock-item { min-height: 40px; gap: 3px; } }
+@media (hover: hover) { .studio-dock-item:hover { background-color: rgba(255, 255, 255, 0.07); color: #fff; } }
+.studio-dock-divide { position: relative; margin-top: 11px; }
+.studio-dock-divide::before { content: ""; position: absolute; top: -7px; left: 16px; right: 16px; height: 1px; background: rgba(255, 255, 255, 0.1); }
+
+.studio-panel-head { position: sticky; top: 0; z-index: 12; display: flex; flex-shrink: 0; align-items: center; gap: 8px; min-height: 40px; padding: 4px 6px 4px 12px; background: rgba(24, 31, 27, 0.92); }
+.studio-grip { display: none; }
+
+/* Transport: tools on the left, play in the middle, view on the right. */
+.studio-card .video-transport { display: flex; height: 48px; flex-shrink: 0; align-items: center; gap: 8px; overflow-x: auto; overflow-y: hidden; padding: 0 2px; white-space: nowrap; }
+.transport-tools, .transport-play, .transport-view { display: flex; flex-shrink: 0; align-items: center; gap: 2px; }
+.transport-tools, .transport-view { flex: 1 0 0; min-width: max-content; }
+.transport-view { justify-content: flex-end; color: rgba(255, 255, 255, 0.6); }
+@container (min-width: 900px) { .studio-card .video-transport .transport-label { display: none; } }
+@container (max-width: 860px) { .video-transport .transport-extra { display: none; } }
+@container (min-width: 1240px) { .studio-card .video-transport .transport-label { display: inline; } }
+
+/* Timeline pieces */
+.studio-bottom { position: relative; z-index: 0; isolation: isolate; }
+.timeline-tile { overflow: hidden; border-radius: 11px; background-color: #1d2723; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16); }
+.timeline-chip { display: flex; cursor: grab; align-items: center; overflow: hidden; border: 1px solid rgba(var(--chip), 0.5); border-radius: 10px; background: rgba(var(--chip), 0.17); color: rgb(var(--chip)); white-space: nowrap; }
+.timeline-chip:active { cursor: grabbing; }
+.timeline-tile.is-selected { box-shadow: inset 0 0 0 2.5px #9dfab0; }
+.timeline-chip.is-selected { border-color: #9dfab0; box-shadow: 0 0 0 1px #9dfab0, 0 0 14px rgba(157, 250, 176, 0.25); }
+/* Names stay off the pictures until you point at a clip or select it. */
+.timeline-name { position: absolute; bottom: 3px; left: 4px; max-width: calc(100% - 8px); overflow: hidden; border-radius: 6px; background: rgba(8, 11, 10, 0.74); padding: 0 6px; color: #fff; font-size: 9px; font-weight: 500; line-height: 15px; text-overflow: ellipsis; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity 120ms ease; }
+.is-selected > .timeline-name { opacity: 1; }
+@media (hover: hover) { .group:hover > .timeline-name { opacity: 1; } }
+.timeline-grip { position: absolute; top: 0; bottom: 0; width: 8px; cursor: ew-resize; touch-action: none; }
+.timeline-grip:hover, .is-selected > .timeline-grip { background: rgba(157, 250, 176, 0.75); }
+.is-selected > .timeline-grip::after { content: ""; position: absolute; inset: 0; margin: auto; width: 2px; height: 12px; border-radius: 2px; background: rgba(8, 20, 12, 0.7); }
+@media (pointer: coarse) { .is-selected > .timeline-grip { width: 13px; } }
+.timeline-join { position: absolute; z-index: 10; display: flex; width: 24px; height: 24px; transform: translateX(-50%); align-items: center; justify-content: center; }
+.timeline-join > span:first-child { width: 10px; height: 10px; border-radius: 3px; background: #0e1411; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.75), 0 2px 8px rgba(0, 0, 0, 0.6); transform: rotate(45deg); transition: transform 140ms ease; }
+.timeline-join:hover > span:first-child { transform: rotate(45deg) scale(1.3); }
+.timeline-join.has-transition > span:first-child { background: #9dfab0; }
+.timeline-join.is-selected > span:first-child { background: #fff; box-shadow: 0 0 0 2px #9dfab0; }
+.timeline-playhead { position: absolute; top: 0; bottom: 0; z-index: 30; width: 2px; margin-left: -1px; border-radius: 2px; background: #fff; box-shadow: 0 0 12px rgba(255, 255, 255, 0.65); pointer-events: none; }
+.timeline-playhead > span { position: absolute; top: 2px; left: -6px; width: 14px; height: 14px; border-radius: 5px; background: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5); }
+
+.studio-wheels > :first-child { margin-left: auto; }
+.studio-wheels > :last-child { margin-right: auto; }
+
+@media (max-width: 1023px) {
+  .spyda-editor[data-fixed] { height: 100dvh !important; min-height: 0; overflow: hidden !important; }
+  .studio-card {
+    --stage-pad: 8px;
+    --bar: 48px;
+    --dock: 54px;
+    --stage-h: min(44dvh, calc((100vw - 32px) / var(--stage-ratio) + 16px));
+    margin: 6px 6px 4px;
+    border-radius: 22px;
+    padding-bottom: var(--dock);
+  }
+  .studio-card[data-page="media"] { --bar: 0px; --stage-h: min(34dvh, 58vw); }
+  .spyda-editor .studio-card .mac-workspace { padding: 6px 6px 0; }
+  .spyda-editor .studio-card:not([data-page="media"]) .mac-workspace { height: calc(var(--stage-h) + var(--bar) + 6px); }
+  .spyda-editor .studio-card[data-page="media"] .mac-workspace { flex: 1 1 0 !important; }
+  .spyda-editor .studio-card .mac-workspace > .studio-stage { order: 0; height: auto; min-height: 0; flex: 1 1 0 !important; }
+  .studio-card .studio-screen, .studio-card[data-page="media"] .studio-screen { flex: 0 0 var(--stage-h); border-radius: 17px; }
+
+  .studio-card .studio-bottom { height: auto !important; min-height: 0; flex: 1 1 0; }
+  .mac-ui .studio-card .mac-timeline { padding: 0 4px 0 0; }
+
+  .spyda-editor .studio-card .mac-workspace > .studio-dock { position: absolute; right: 0; bottom: 0; left: 0; z-index: 32; order: 0; width: auto !important; height: var(--dock); min-height: 0; flex-direction: row; gap: 2px; overflow-x: auto; border-top: 1px solid rgba(255, 255, 255, 0.07); background: #0c100e; padding: 3px 6px; }
+  /* One small + on the picture; the rest of the zoom controls come once it is zoomed. */
+  .studio-screen .zoom-corner { right: 12px; bottom: 12px; }
+  .studio-screen .zoom-corner:not([data-zoomed]) > div { padding: 0; border-radius: 999px; background: rgba(12, 16, 14, 0.5); box-shadow: none; }
+  .studio-screen .zoom-corner:not([data-zoomed]) button:not(:nth-child(3)) { display: none; }
+  .studio-dock-item { min-width: 58px; min-height: 0; flex: 1 0 auto; padding: 0 6px; }
+  .studio-dock-divide { margin-top: 0; }
+  .studio-dock-divide::before { display: none; }
+
+  /* Sheets: from just under the picture and its play bar down to the dock. */
+  .spyda-editor .studio-card .mac-workspace > .studio-panel,
+  .spyda-editor .studio-card .mac-workspace > .spyda-ai-panel {
+    position: absolute; inset: calc(var(--stage-h) + var(--bar) + 6px) 0 var(--dock); z-index: 30; order: 0; width: 100% !important; height: auto; min-height: 0;
+    border: 0; border-radius: 20px 20px 0 0;
+    background: #131a16 !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 -14px 40px rgba(0, 0, 0, 0.45);
+    transition: transform 240ms cubic-bezier(0.32, 0.72, 0, 1);
+    animation: studio-sheet 280ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  .studio-panel-head { min-height: 44px; padding-top: 8px; background: #131a16; touch-action: none; }
+  .studio-grip { position: absolute; top: 5px; left: 50%; display: block; width: 34px; height: 4px; border-radius: 4px; background: rgba(255, 255, 255, 0.22); transform: translateX(-50%); }
+
+  /* Play first, then the tools; the rest is a swipe away. */
+  .studio-card .video-transport { height: var(--bar); gap: 6px; }
+  .transport-tools, .transport-view { flex: none; }
+  .transport-play { position: sticky; left: 0; z-index: 2; order: -1; padding-right: 6px; background: linear-gradient(90deg, #111714 88%, transparent); }
+  .studio-card .transport-tools button { min-width: 38px; height: 38px; }
+  .studio-wheels > :first-child { margin-left: 0; }
+}
+@keyframes studio-sheet { from { transform: translateY(100%); } }
+
+/* On phones the Feedback tab shrinks to its icon while a video is being edited. */
+@media (max-width: 1023px) {
+  body:has(.spyda-editor[data-fixed]) .feedback-tab > span { display: none; }
+  body:has(.spyda-editor[data-fixed]) .feedback-tab { padding: 8px 5px; opacity: 0.8; }
+}
+
+/* A phone on its side: the card keeps a usable height and the page scrolls. */
+@media (max-width: 1023px) and (max-height: 540px) {
+  .spyda-editor[data-fixed] { overflow-y: auto !important; }
+  .studio-card { min-height: 440px; --stage-h: 200px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spyda-editor .studio-card .mac-workspace > .studio-panel, .spyda-editor .studio-card .mac-workspace > .spyda-ai-panel { animation: none; transition: none; }
+}
+
 /* Video studio page bar: floats on the desktop like a dock. */
 .mac-ui .mac-pagebar { background: transparent !important; border-top-color: transparent !important; }
 .mac-ui .mac-pagebar [role="tablist"] {

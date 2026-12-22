@@ -54,7 +54,7 @@ export function ColorWheel({ label, hint, value, onChange, onReset }: { label: s
   }
   const strength = Math.round(Math.min(1, Math.hypot(value.x, value.y)) * 100)
   return (
-    <div className="flex w-[150px] flex-col items-center gap-2">
+    <div className="flex w-[140px] shrink-0 flex-col items-center gap-1.5">
       <div className="flex w-full items-center justify-between">
         <p className="text-[11px] font-semibold" title={hint}>{label}</p>
         <button type="button" onClick={onReset} className="text-[9px] text-muted-foreground hover:text-foreground" title={`Reset ${label.toLowerCase()}`}>Reset</button>
@@ -74,7 +74,7 @@ export function ColorWheel({ label, hint, value, onChange, onReset }: { label: s
           event.preventDefault(); event.stopPropagation()
           onChange({ ...value, x: clamp(value.x + delta[0], -1, 1), y: clamp(value.y + delta[1], -1, 1) }, `wheel:${label}`)
         }}
-        className="relative h-[128px] w-[128px] cursor-crosshair touch-none rounded-full ring-1 ring-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        className="relative h-[116px] w-[116px] cursor-crosshair touch-none rounded-full ring-1 ring-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         title={`${hint}. Drag the dot towards a colour; double-click to centre it.`}
       >
         <canvas ref={face} width={128} height={128} className="h-full w-full rounded-full" aria-hidden="true" />
@@ -131,8 +131,8 @@ export function CurvesEditor({ curves, onChange }: { curves: Curves; onChange: (
     window.addEventListener('pointerup', up)
   }
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-center justify-between">
+    <div className="flex shrink-0 flex-col gap-1.5">
+      <div className="flex items-center justify-between gap-2">
         <div role="radiogroup" aria-label="Curve" className="flex gap-0.5 rounded-md bg-white/[0.04] p-0.5">
           {CHANNELS.map(item => (
             <button key={item.id} type="button" role="radio" aria-checked={channel === item.id} onClick={() => setChannel(item.id)} className={`h-6 rounded px-2 text-[10px] font-semibold ${channel === item.id ? 'bg-white/[0.12] text-foreground' : 'text-muted-foreground hover:text-foreground'}`}>
@@ -145,7 +145,7 @@ export function CurvesEditor({ curves, onChange }: { curves: Curves; onChange: (
       <svg
         ref={box}
         viewBox={`0 0 ${size} ${size}`}
-        className="h-[200px] w-[200px] cursor-crosshair touch-none rounded-lg bg-black/40 ring-1 ring-white/10"
+        className="mx-auto h-[142px] w-[142px] cursor-crosshair touch-none rounded-lg bg-black/40 ring-1 ring-white/10"
         onPointerDown={event => {
           if ((event.target as Element).getAttribute('data-point')) return
           const point = toPoint(event.clientX, event.clientY)
@@ -176,7 +176,6 @@ export function CurvesEditor({ curves, onChange }: { curves: Curves; onChange: (
           />
         ))}
       </svg>
-      <p className="w-[200px] text-[9px] leading-3 text-muted-foreground">Click to add a point, drag to bend. Up brightens, down darkens; an S-shape adds contrast.</p>
     </div>
   )
 }

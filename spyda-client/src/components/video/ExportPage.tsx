@@ -16,6 +16,8 @@ const PRESETS: Preset[] = [
   { id: 'tiktok', name: 'TikTok, Reels, Shorts', detail: '9:16 · 1080 × 1920 · 30 fps', format: 'portrait', fps: 30, icon: Smartphone },
   { id: 'youtube', name: 'YouTube', detail: '16:9 · 1920 × 1080 · 30 fps', format: 'landscape', fps: 30, icon: Monitor },
   { id: 'youtube-60', name: 'YouTube, smooth', detail: '16:9 · 1920 × 1080 · 60 fps', format: 'landscape', fps: 60, icon: Monitor },
+  { id: 'uhd', name: '4K UHD', detail: '16:9 · 3840 × 2160', format: 'landscape-4k', fps: 30, icon: Monitor },
+  { id: 'vertical-uhd', name: 'Vertical 4K', detail: '9:16 · 2160 × 3840', format: 'portrait-4k', fps: 30, icon: Smartphone },
   { id: 'feed', name: 'Instagram & Facebook feed', detail: '4:5 · 1080 × 1350 · 30 fps', format: 'post', fps: 30, icon: Square },
   { id: 'square', name: 'Square post', detail: '1:1 · 1080 × 1080 · 30 fps', format: 'square', fps: 30, icon: Square },
   { id: 'film', name: 'Film look', detail: '16:9 · 1920 × 1080 · 24 fps', format: 'landscape', fps: 24, icon: Clapperboard },
@@ -49,15 +51,15 @@ export default function ExportPage({ projectName, format, onFormat, fps, onFps, 
   const fromValue = range === 'all' ? 0 : Math.max(0, Math.min(end, Number(from) || 0))
   const toValue = range === 'all' ? end : Math.max(fromValue, Math.min(end, Number(to) || end))
   const length = toValue - fromValue
-  const active = PRESETS.find(preset => preset.format === format && preset.fps === fps)
+  const active = PRESETS.find(preset => preset.format === format && (preset.fps === fps || format.endsWith('-4k')))
   const size = formatById(format)
   const ready = clipCount > 0 && length >= 0.2 && exporting == null
+  const bits = quality === 'max' ? 2 : quality === 'standard' ? 0.5 : 1
+  const bitrate = canFastExport() ? exportBitrate(size.width, size.height, fps, bits) : size.width * size.height * fps * 0.27 * bits
   const estimate = useMemo(() => {
-    const bits = quality === 'max' ? 2 : quality === 'standard' ? 0.5 : 1
-    // The most it can be: simple footage comes out much smaller.
-    const megabytes = ((canFastExport() ? exportBitrate(size.width, size.height, fps, bits) : size.width * size.height * fps * 0.27 * bits) + 192_000) * length / 8 / 1024 / 1024
+    const megabytes = (bitrate + 192_000) * length / 8 / 1024 / 1024
     return megabytes < 1 ? `${Math.max(1, Math.round(megabytes * 1024))} KB` : `${megabytes.toFixed(megabytes < 10 ? 1 : 0)} MB`
-  }, [fps, length, quality, size.height, size.width])
+  }, [bitrate, length])
 
   return (
     <div className="mac-workspace flex min-h-0 flex-1">
@@ -68,7 +70,7 @@ export default function ExportPage({ projectName, format, onFormat, fps, onFps, 
           {PRESETS.map(preset => {
             const selected = active?.id === preset.id
             return (
-              <button key={preset.id} type="button" onClick={() => { onFormat(preset.format); onFps(preset.fps as 24 | 30 | 60) }} aria-pressed={selected} className={`spyda-glass flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors ${selected ?'bg-primary/10':'hover:bg-white/[0.03]'}`}>
+              <button key={preset.id} type="button" disabled={exporting != null} onClick={() => { onFormat(preset.format); onFps(preset.fps as 24 | 30 | 60) }} aria-pressed={selected} className={`spyda-glass flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors ${selected ?'bg-primary/10':'hover:bg-white/[0.03]'}`}>
                 <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${selected ? 'bg-primary text-primary-foreground' : 'bg-white/[0.06] text-muted-foreground'}`}><preset.icon className="h-4 w-4" /></span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[12px] font-semibold">{preset.name}</span>
@@ -96,6 +98,19 @@ export default function ExportPage({ projectName, format, onFormat, fps, onFps, 
             </div>
           </div>
 
+          <div className="rounded-xl border border-white/10 bg-white/[0.025] p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-semibold">Frame rate</span>
+              <div className="flex gap-1">
+                {([24, 30, 60] as const).map(rate => (
+                  <button type="button" key={rate} disabled={exporting != null} aria-pressed={fps === rate}
+                    onClick={() => onFps(rate)} className="rounded-md bg-white/5 px-3 py-1.5 text-xs aria-pressed:bg-primary aria-pressed:text-primary-foreground">{rate} fps</button>
+                ))}
+              </div>
+            </div>
+            <p className="mt-2 text-[11px] text-muted-foreground">Target {(bitrate / 1e6).toFixed(1)} Mbps · Rendered from original media</p>
+            {format.endsWith('-4k') && <p className="mt-1 text-[11px] text-muted-foreground">4K needs more memory and a compatible encoder. Lower-resolution clips will be enlarged.</p>}
+          </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="block">
               <span className="text-[11px] font-semibold text-muted-foreground">File name</span>

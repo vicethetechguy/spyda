@@ -150,7 +150,7 @@ export default function ZoomViewport({ aspect, padding = 24, children, overlay, 
         </div>
       </div>
       {overlay}
-      {controlsPortal ? createPortal(controls, controlsPortal) : <div className="absolute bottom-3 right-3 z-20">{controls}</div>}
+      {controlsPortal ? createPortal(controls, controlsPortal) : <div data-zoomed={zoom !== 1 || undefined} className="zoom-corner absolute bottom-3 right-3 z-20">{controls}</div>}
       {zoom > 1.001 && size.width > 460 ? <p className="pointer-events-none absolute left-3 top-3 z-20 rounded-md bg-black/55 px-2 py-1 text-[10px] text-white/75">{spacePan ? 'Hold Space and drag to move around' : 'Scroll, or drag with the middle mouse button, to move around'}</p> : null}
     </div>
   )

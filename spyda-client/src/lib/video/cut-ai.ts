@@ -129,9 +129,20 @@ export function savedSeconds(ranges: Range[], total: number) {
 
 /* ── hearing the edit ────────────────────────────────────────────── */
 
-/** The main track's sound, mixed down to 16 kHz mono, as it plays on the timeline. */
-export async function mixEditSound(project: VideoProject, media: MediaItem[], onProgress?: (share: number) => void): Promise<Float32Array> {
+export type SpeechSource = 'video' | 'voice' | 'both'
+
+export function speechClips(project: VideoProject, source: SpeechSource) {
   const { placed, total } = layout(project.clips)
+  const items = source === 'voice' ? [] : placed.map(({ start, clip }) => ({ start, clip }))
+  const voices = source === 'video' ? [] : project.audio.filter(t => t.lane === 'voice').map(t => ({
+    start: t.start, clip: { mediaId: t.mediaId, in: t.in, out: t.out, volume: t.volume, speed: 1, muted: false },
+  }))
+  return { total: Math.max(total, ...voices.map(t => t.start + t.clip.out - t.clip.in)), placed: [...items, ...voices] }
+}
+
+/** The chosen speech tracks, mixed down to 16 kHz mono, as it plays on the timeline. */
+export async function mixEditSound(project: VideoProject, media: MediaItem[], onProgress?: (share: number) => void, speech: SpeechSource = 'video'): Promise<Float32Array> {
+  const { placed, total } = speechClips(project, speech)
   const length = Math.max(1, Math.ceil(total * HEAR_RATE))
   const context = new OfflineAudioContext(1, length, HEAR_RATE)
   const decoded = new Map<string, AudioBuffer | null>()
@@ -152,7 +163,9 @@ export async function mixEditSound(project: VideoProject, media: MediaItem[], on
     const source = context.createBufferSource()
     source.buffer = buffer
     source.playbackRate.value = item.clip.speed
-    source.connect(context.destination)
+    const gain = context.createGain()
+    gain.gain.value = item.clip.volume
+    source.connect(gain).connect(context.destination)
     source.start(item.start, item.clip.in, Math.max(0, item.clip.out - item.clip.in))
   }
   const rendered = await context.startRendering()
@@ -275,17 +288,18 @@ export function stillTimes(range: Range, count = 12) {
 export type Heard = { words: Word[]; silences: Range[] }
 let heardCache: { key: string; heard: Heard } | null = null
 
-/** The main track's sound changes only when its clips do. */
-export function soundKey(project: VideoProject) {
-  return JSON.stringify(project.clips.map(clip => [clip.mediaId, clip.in, clip.out, clip.speed, clip.muted, clip.volume]))
+/** Include timeline offsets so edits to transition lengths invalidate the transcript. */
+export function soundKey(project: VideoProject, speech: SpeechSource = 'video') {
+  const { placed, total } = speechClips(project, speech)
+  return JSON.stringify([speech, total, placed.map(({ start, clip }) => [start, clip.mediaId, clip.in, clip.out, clip.speed, clip.muted, clip.volume])])
 }
 
 /** The words and quiet stretches of the edit; reused across pages until the main track changes. */
-export async function hearEdit(project: VideoProject, media: MediaItem[], onStep: (step: 'listen' | 'transcribe', share: number) => void): Promise<Heard> {
-  const key = soundKey(project)
+export async function hearEdit(project: VideoProject, media: MediaItem[], onStep: (step: 'listen' | 'transcribe', share: number) => void, speech: SpeechSource = 'video'): Promise<Heard> {
+  const key = soundKey(project, speech)
   if (heardCache?.key === key) return heardCache.heard
   onStep('listen', 0)
-  const samples = await mixEditSound(project, media, share => onStep('listen', share))
+  const samples = await mixEditSound(project, media, share => onStep('listen', share), speech)
   const silences = findSilences(samples)
   onStep('transcribe', 0)
   const words = await transcribeEdit(samples, silences, share => onStep('transcribe', share))

@@ -72,6 +72,7 @@ function localVercelApi(): Plugin {
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), localVercelApi()],
+  worker: { format: 'es' },
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),

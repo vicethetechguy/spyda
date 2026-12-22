@@ -227,7 +227,7 @@ export async function fastExportExtension(width: number, height: number): Promis
 /** An H.264 encoder setup this browser supports for the size, at a level that covers it. */
 async function h264Config(width: number, height: number, fps: number, bitrate: number): Promise<VideoEncoderConfig | null> {
   const rate = width * height * fps
-  const levels = rate <= 1920 * 1088 * 30 ? ['640028', '4d0028', '42e028'] : rate <= 1920 * 1088 * 60 ? ['64002a', '4d002a'] : ['640033', '4d0033', '640034']
+  const levels = rate <= 1920 * 1088 * 30 ? ['640028', '4d0028', '42e028'] : rate <= 1920 * 1088 * 60 ? ['64002a', '4d002a'] : rate <= 3840 * 2160 * 30 ? ['640033', '4d0033', '640034'] : ['640034', '4d0034']
   for (const level of levels) {
     const config: VideoEncoderConfig = { codec: `avc1.${level}`, width, height, bitrate, framerate: fps, latencyMode: 'quality', bitrateMode: 'variable', avc: { format: 'avc' } }
     const support = await VideoEncoder.isConfigSupported(config).catch(() => null)
@@ -348,10 +348,10 @@ export async function fastExport(args: FastExportArgs): Promise<{ blob: Blob; ex
     if (failed) throw failed
     if (!encoder) { await canvasSource!.add(index / fps, 1 / fps); return }
     const frame = new VideoFrame(canvas, { timestamp: Math.round((index * 1e6) / fps), duration: Math.round(1e6 / fps), alpha: 'discard' })
-    encoder.encode(frame, { keyFrame: index % keyEvery === 0 })
-    frame.close()
+    try { encoder.encode(frame, { keyFrame: index % keyEvery === 0 }) }
+    finally { frame.close() }
     // Keep a few frames queued so the encoder never waits for the next one.
-    while (encoder.encodeQueueSize > 6) await new Promise(resolve => encoder.addEventListener('dequeue', resolve, { once: true }))
+    while (encoder.encodeQueueSize > (width * height > 1920 * 1080 ? 2 : 6)) await new Promise(resolve => encoder.addEventListener('dequeue', resolve, { once: true }))
   }
 
   // Each video clip's source times, one per output frame it appears in.
@@ -390,6 +390,7 @@ export async function fastExport(args: FastExportArgs): Promise<{ blob: Blob; ex
     onProgress(0.99, 'Finishing the file…')
     await output.finalize()
   } finally {
+    if (encoder && encoder.state !== 'closed') encoder.close()
     for (const source of frames.values()) await source.close()
   }
   const buffer = (output.target as InstanceType<typeof mb.BufferTarget>).buffer

@@ -21,8 +21,8 @@ const PAGES: Array<{ id: StudioPage; label: string; icon: LucideIcon; key: strin
 
 export default function PageBar({ page, onChange }: { page: StudioPage; onChange: (page: StudioPage) => void }) {
   return (
-    <nav aria-label="Studio pages" className="mac-pagebar flex h-12 shrink-0 items-center overflow-x-auto border-t border-white/[0.06] bg-[#111214] px-2 sm:px-3">
-      <div role="tablist" aria-label="Pages" className="mx-auto flex shrink-0 items-center gap-0.5 sm:gap-1 rounded-full bg-white/[0.04] p-1 ring-1 ring-inset ring-white/[0.07]">
+    <nav aria-label="Studio pages" className="mac-pagebar flex h-[52px] shrink-0 items-center overflow-x-auto border-t border-white/[0.06] bg-[#111214] px-1.5 sm:h-12 sm:px-3">
+      <div role="tablist" aria-label="Pages" className="mx-auto flex w-full shrink-0 items-center justify-between rounded-[18px] sm:w-auto sm:justify-start sm:gap-1 sm:rounded-full bg-white/[0.04] p-1 ring-1 ring-inset ring-white/[0.07]">
         {PAGES.map(item => {
           const active = page === item.id
           return (
@@ -34,11 +34,11 @@ export default function PageBar({ page, onChange }: { page: StudioPage; onChange
               disabled={Boolean(item.soon)}
               onClick={() => onChange(item.id)}
               title={item.soon ? `${item.label}, coming soon: ${item.soon}` : `${item.label}: ${item.hint} (Shift+${item.key})`}
-              className={`relative isolate inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[11px] font-semibold sm:px-3.5 transition-colors ${active ? 'text-foreground' : item.soon ? 'cursor-default text-muted-foreground/45' : 'text-muted-foreground hover:bg-white/[0.06] hover:text-foreground'}`}
+              className={`relative isolate inline-flex h-10 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-[14px] text-[9px] font-semibold sm:h-8 sm:flex-none sm:flex-row sm:gap-1.5 sm:rounded-full sm:px-3.5 sm:text-[11px] transition-colors ${active ? 'text-foreground' : item.soon ? 'cursor-default text-muted-foreground/45' : 'text-muted-foreground hover:bg-white/[0.06] hover:text-foreground'}`}
             >
-              {active ? <SlidingPill id="video-page" className="rounded-full bg-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_1px_3px_rgba(0,0,0,0.35)]" /> : null}
-              <item.icon className={`h-3.5 w-3.5 ${active ? 'text-primary' : ''}`} />
-              <span className={active ? '' : 'hidden sm:inline'}>{item.label}</span>
+              {active ? <SlidingPill id="video-page" className="rounded-[14px] sm:rounded-full bg-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_1px_3px_rgba(0,0,0,0.35)]" /> : null}
+              <item.icon className={`h-4 w-4 sm:h-3.5 sm:w-3.5 ${active ? 'text-primary' : ''}`} />
+              <span>{item.label}</span>
               {item.soon ? <span className="rounded-full bg-white/[0.06] px-1.5 py-px text-[8px] font-medium uppercase tracking-wider">Soon</span> : null}
             </button>
           )

@@ -100,6 +100,9 @@ export type ClipTransform = {
 export const IDENTITY_TRANSFORM: ClipTransform = { scale: 1, x: 0, y: 0, rotate: 0, flipX: false, flipY: false }
 
 export type ClipLayer = {
+  cutout?: ReturnType<import('./cutout').Matte['sample']> & {
+    mode: 'transparent' | 'colour' | 'blur'; colour: [number, number, number]; edge: number; feather: number
+  }
   source: TexImageSource
   width: number
   height: number
@@ -170,6 +173,11 @@ uniform vec3 uGain;
 uniform int uHasCurve;
 uniform sampler2D uCurve;  // 256 x 1: red, green and blue curves
 uniform int uHasKey;       // green screen
+uniform sampler2D uMatteA;
+uniform sampler2D uMatteB;
+uniform int uCutout;
+uniform vec3 uMatteParams;
+uniform vec3 uFill;
 uniform vec3 uKey;
 uniform vec3 uKeyParams;   // tolerance, softness, spill
 uniform int uMask;         // 0 none, 1 rectangle, 2 ellipse
@@ -378,6 +386,13 @@ void main() {
   if (uFlip.y > 0.5) q.y = 1.0 - q.y;
   vec2 s = q * uFit.xy + uFit.zw;
   bool inside = s.x >= 0.0 && s.y >= 0.0 && s.x <= 1.0 && s.y <= 1.0;
+  float subject = 1.0;
+  if (uCutout > 0) {
+    float confidence = mix(texture(uMatteA, s).r, texture(uMatteB, s).r, uMatteParams.x);
+    float centre = 0.5 + uMatteParams.y;
+    float softness = max(uMatteParams.z, 0.01);
+    subject = inside ? smoothstep(centre - softness, centre + softness, confidence) : 0.0;
+  }
   if (uOverlay == 1) {
     // The clip as a (rounded) box in its own units: height 1, width its aspect.
     vec2 box = vec2(uSrcAspect, 1.0) * 0.5;
@@ -395,6 +410,9 @@ void main() {
     vec3 o = body > 0.0 ? look(colour(grade(spatial(uTex, uFit, q, uFx, uAmt, uTime), uGrade, vUv)), vUv, uFx, uAmt, uTime) : vec3(0.0);
     float rim = uRound.y > 0.0 ? smoothstep(-uRound.y - aa, -uRound.y + aa, dist) : 0.0;
     float a = body * clamp(uOpacity, 0.0, 1.0);
+    if (uCutout == 1) { a *= subject; shadow = 0.0; rim = 0.0; }
+    if (uCutout == 2) o = mix(uFill, o, subject);
+    if (uCutout == 3) o = mix(textureLod(uTex, s, 5.0).rgb, o, subject);
     if (uHasKey == 1) {
       // Distance from the key colour in colour (not brightness), so shadows on the screen still key.
       vec2 cc = vec2(-0.1146 * o.r - 0.3854 * o.g + 0.5 * o.b, 0.5 * o.r - 0.4542 * o.g - 0.0458 * o.b);
@@ -436,6 +454,7 @@ void main() {
     if (body < 1.0) c = mix(uBlurBg == 1 ? backdrop(vUv) : vec3(0.0), c, body);
   }
   c = look(colour(grade(c, uGrade, vUv)), vUv, uFx, uAmt, uTime);
+  if (uCutout > 0) c = mix(uCutout == 3 ? backdrop(vUv) : uFill, c, subject);
   outColor = vec4(clamp(c, 0.0, 1.0) * clamp(uOpacity, 0.0, 1.0), 1.0);
 }`
 
@@ -620,6 +639,7 @@ export class VideoRenderer {
   private overlayProgram: WebGLProgram
   private blendProgram: WebGLProgram
   private baseTexture: WebGLTexture
+  private matteTextures: WebGLTexture[]
   private source: WebGLTexture
   private curveTexture: WebGLTexture
   /** Finished clips A and B, each with its framebuffer. */
@@ -652,9 +672,12 @@ export class VideoRenderer {
     gl.uniform1i(this.u(this.mixProgram, 'uB'), 2)
     this.curveTexture = this.makeTexture()
     this.baseTexture = this.makeTexture()
+    this.matteTextures = [this.makeTexture(), this.makeTexture()]
     gl.useProgram(this.clipProgram)
     gl.uniform1i(this.u(this.clipProgram, 'uTex'), 0)
     gl.uniform1i(this.u(this.clipProgram, 'uCurve'), 4)
+    gl.uniform1i(this.u(this.clipProgram, 'uMatteA'), 6)
+    gl.uniform1i(this.u(this.clipProgram, 'uMatteB'), 7)
   }
 
   private u(program: WebGLProgram, name: string) {
@@ -714,6 +737,20 @@ export class VideoRenderer {
     gl.uniform2f(this.u(program, 'uFlip'), move.flipX ? 1 : 0, move.flipY ? 1 : 0)
     gl.uniform1i(this.u(program, 'uBlurBg'), layer.fit === 'blur' ? 1 : 0)
     gl.uniform1f(this.u(program, 'uOpacity'), layer.opacity ?? 1)
+    const matte = layer.cutout
+    gl.uniform1i(this.u(program, 'uCutout'), !matte ? 0 : matte.mode === 'transparent' ? 1 : matte.mode === 'colour' ? 2 : 3)
+    if (matte) {
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
+      for (let i = 0; i < 2; i++) {
+        gl.activeTexture(gl.TEXTURE6 + i)
+        gl.bindTexture(gl.TEXTURE_2D, this.matteTextures[i])
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, matte.width, matte.height, 0, gl.RED, gl.UNSIGNED_BYTE, i ? matte.b : matte.a)
+      }
+      gl.activeTexture(gl.TEXTURE0)
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
+      gl.uniform3f(this.u(program, 'uMatteParams'), matte.mix, matte.edge, matte.feather)
+      gl.uniform3fv(this.u(program, 'uFill'), matte.colour)
+    }
     gl.uniform1i(this.u(program, 'uOverlay'), overlay ? 1 : 0)
     gl.uniform1f(this.u(program, 'uCorner'), overlay ? 0 : this.cornerRadius)
     const wheels = layer.wheels

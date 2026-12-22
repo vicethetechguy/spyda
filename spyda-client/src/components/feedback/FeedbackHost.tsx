@@ -79,7 +79,7 @@ function FeedbackEdgeTab({ onOpen }: { onOpen: () => void }) {
       }}
       onPointerCancel={() => { drag.current = null }}
       style={{ top: `${top}%` }}
-      className="spyda-glass fixed right-0 z-[85] flex -translate-y-1/2 touch-none select-none flex-col items-center gap-1.5 rounded-l-2xl border-r-0 bg-[linear-gradient(180deg,#0f7a59_0%,#0a4a37_100%)] px-1.5 py-3 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18),-8px_10px_30px_rgba(0,0,0,0.45)] active:brightness-110"
+      className="feedback-tab spyda-glass fixed right-0 z-[85] flex -translate-y-1/2 touch-none select-none flex-col items-center gap-1.5 rounded-l-2xl border-r-0 bg-[linear-gradient(180deg,#0f7a59_0%,#0a4a37_100%)] px-1.5 py-3 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18),-8px_10px_30px_rgba(0,0,0,0.45)] active:brightness-110"
     >
       <MessageSquareText className="h-4 w-4" />
       <span className="text-[10px] font-semibold tracking-[0.08em] [writing-mode:vertical-rl] rotate-180">Feedback</span>

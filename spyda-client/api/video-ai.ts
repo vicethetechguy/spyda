@@ -1,5 +1,5 @@
-import { HttpError, billingSummary, requireUser, sendError } from './_billing.js';
-import { VIDEO_AI_MODEL, planCuts, planEdit, readCutInput, readEditInput, readTranscribeInput, transcribe } from './_video-ai.js';
+import { HttpError, withGenerationCharge, billingSummary, requireUser, sendError } from './_billing.js';
+import { VIDEO_AI_MODEL, readDirectorInput, planDirector, planCuts, planEdit, readCutInput, readEditInput, readTranscribeInput, transcribe } from './_video-ai.js';
 import { planAssist, readAssistInput, readAssistLimits } from './_video-assist.js';
 import { claudeAvailable, claudeClientFor, explainClaudeKeyError, withClaudeFee } from './_claude.js';
 
@@ -51,6 +51,18 @@ export default async function handler(req: any, res: any) {
       const input = readCutInput(req.body);
       const { result, charge } = await withClaudeFee(req, user.id, 'video-cut', () => planCuts(input, claudeClientFor(req)));
       return res.status(200).json({ ok: true, ...result, model: VIDEO_AI_MODEL, ...(charge ? { billing: billingSummary(charge) } : {}) });
+    }
+
+    if (action === 'director') {
+      const input = readDirectorInput(req.body);
+      if (!claudeAvailable(req)) throw new HttpError(500, 'Configure a Claude API key to use AI Director.');
+      if (input.voice !== 'none' && !process.env.OPENAI_API_KEY) throw new HttpError(500, 'AI narration needs OPENAI_API_KEY. Select original sound to continue.');
+      const run = () => planDirector(input, claudeClientFor(req));
+      // Narrated plans use a server-paid speech model even when Claude uses a personal key.
+      const { result, charge } = input.voice === 'none'
+        ? await withClaudeFee(req, user.id, 'video-cut', run)
+        : await withGenerationCharge(user.id, 'video-cut', false, run);
+      return res.status(200).json({ ok: true, ...result, ...(charge ? { billing: billingSummary(charge) } : {}) });
     }
 
     if (action === 'edit') {

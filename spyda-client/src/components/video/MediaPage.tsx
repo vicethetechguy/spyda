@@ -6,15 +6,17 @@ import SpydaSelect from '../ui/SpydaSelect'
 import { formatTime, type MediaItem } from '../../lib/video/timeline'
 import type { SavedVideoProject } from '../../lib/video/video-projects'
 import DeleteMediaButton from './DeleteMediaButton'
+import { PanelHead, StudioDock, useStudioPanels } from './StudioShell'
+import Waveform from './Waveform'
 import {
-  Check, Clapperboard, Folder, FolderPlus, Image as ImageIcon, Library, Loader2, MusicNote, Pause, Play, Plus, Search, Star, Trash2, Upload, X, Zap,
+  Check, Clapperboard, Folder, FolderPlus, Image as ImageIcon, Library, Loader2, MusicNote, Pause, Play, Plus, Search, SlidersHorizontal, Star, Trash2, Upload, X, Zap,
 } from '../ui/icons'
 import { NOTHING, keepShown, pick, pickAll, type Picked } from '../../lib/video/media-selection'
 
 /**
- * The Media page: every file in the project, organised. Bins on the left
- * (smart filters, your folders, your projects), the files in the middle, and
- * a large preview with the file's details and actions on the right.
+ * The Media page: every file in the project, organised. The chosen file plays
+ * large on top with all the files as tiles under it; the library (smart
+ * filters, your folders, your projects) and the file's details open beside it.
  */
 
 type Bin = 'all' | 'video' | 'image' | 'audio' | 'sfx' | 'favourites' | 'unused' | `folder:${string}`
@@ -94,6 +96,11 @@ export default function MediaPage(props: MediaPageProps) {
   const chosen = current.ids.map(id => media.find(item => item.id === id)).filter((item): item is MediaItem => Boolean(item))
   const selected = chosen.length === 1 ? chosen[0] : null
   const many = chosen.length > 1
+  // The screen is never empty: with nothing chosen it shows the first file of the list.
+  const onScreen = selected ?? (many ? null : shown[0] ?? null)
+  const shell = useStudioPanels()
+  const showRight = shell.right
+  const showLeft = shell.left && !(shell.narrow && !shell.compact && showRight)
   useEffect(() => { setDeleteArmed(false) }, [picked])
 
   const click = (event: React.MouseEvent, item: MediaItem) => {
@@ -179,7 +186,13 @@ export default function MediaPage(props: MediaPageProps) {
   )
 
   return (
+    <div className="studio-card" data-page="media" style={{ ['--stage-ratio' as string]: 16 / 9 }}>
     <div className="mac-workspace flex min-h-0 flex-1">
+      <StudioDock label="Library" items={[
+        { id: 'library', label: 'Library', icon: Library, active: showLeft, hint: 'Sections, folders and projects', onClick: () => shell.set('left', !showLeft) },
+        { id: 'details', label: 'Details', icon: SlidersHorizontal, active: showRight, hint: 'Name, size, folder and actions', onClick: () => shell.set('right', !showRight) },
+        { id: 'import', label: 'Import', icon: importing ? Loader2 : Upload, active: false, accent: true, divide: true, hint: 'Import media', onClick: onImport },
+      ]} />
       {moving ? (
         <MoveToFolder
           items={moving}
@@ -195,8 +208,9 @@ export default function MediaPage(props: MediaPageProps) {
         />
       ) : null}
       {/* Bins */}
-      <aside className="mac-sidebar flex w-[240px] shrink-0 flex-col overflow-y-auto border-r border-white/[0.06] bg-[#111214] p-3">
-        <button type="button" onClick={onImport} className="mb-3 inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-primary text-[12px] font-semibold text-primary-foreground">
+      {showLeft ? <aside className="studio-panel mac-sidebar flex w-[230px] shrink-0 flex-col overflow-y-auto p-3">
+        <PanelHead title="Library" onClose={() => shell.set('left', false)} inset />
+        <button type="button" onClick={onImport} className="mb-3 inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-lg bg-primary text-[12px] font-semibold text-primary-foreground">
           {importing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />} Import media
         </button>
         <p className="mb-1 px-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Library</p>
@@ -234,22 +248,23 @@ export default function MediaPage(props: MediaPageProps) {
             </div>
           ))}
         </div>
-      </aside>
+      </aside> : null}
 
-      {/* Files */}
-      <section className="mac-window flex min-w-0 flex-1 flex-col">
-        <div className="flex min-h-12 shrink-0 flex-wrap items-center gap-2 border-b border-white/[0.06] px-3 py-2">
-          <label className="flex h-8 min-w-0 flex-1 basis-full items-center gap-2 sm:basis-auto rounded-lg bg-white/[0.05] px-2.5 focus-within:ring-1 focus-within:ring-primary/60">
+      {/* The chosen file, large, with the files under it */}
+      <section className="studio-stage mac-window flex min-w-0 flex-1 flex-col">
+        {many ? <div className="studio-screen"><Fan items={chosen} /></div> : onScreen ? <Screen key={onScreen.id} item={onScreen} onAdd={onAdd} /> : null}
+        <div className="flex shrink-0 items-center gap-1.5 px-2.5 py-2 sm:gap-2">
+          <label className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg bg-white/[0.05] px-2.5 focus-within:ring-1 focus-within:ring-primary/60">
             <Search className="h-3.5 w-3.5 text-muted-foreground" />
             <input type="search" value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => event.stopPropagation()} placeholder="Search files" aria-label="Search files" className="min-w-0 flex-1 bg-transparent text-[12px] outline-none placeholder:text-muted-foreground" />
           </label>
-          <div role="radiogroup" aria-label="Sort" className="flex flex-1 items-center gap-0.5 sm:flex-none sm:shrink-0 rounded-lg bg-white/[0.04] p-0.5">
+          <div role="radiogroup" aria-label="Sort" className="flex shrink-0 items-center gap-0.5 rounded-lg bg-white/[0.04] p-0.5">
             {([['newest', 'Newest'], ['name', 'Name'], ['length', 'Length']] as const).map(([id, label]) => (
-              <button key={id} type="button" role="radio" aria-checked={sort === id} onClick={() => setSort(id)} className={`h-7 rounded-md px-2.5 text-[11px] ${sort === id ? 'bg-white/[0.12] font-semibold text-foreground' : 'text-muted-foreground hover:text-foreground'}`}>{label}</button>
+              <button key={id} type="button" role="radio" aria-checked={sort === id} onClick={() => setSort(id)} className={`h-7 rounded-md px-1.5 text-[11px] sm:px-2.5 ${sort === id ? 'bg-white/[0.12] font-semibold text-foreground' : 'text-muted-foreground hover:text-foreground'}`}>{label}</button>
             ))}
           </div>
           <button type="button" aria-pressed={selectMode} onClick={() => setSelectMode(on => !on)} title="Select several files: each tap adds or removes one. With a keyboard: Ctrl+A, Shift-click, Ctrl- or Alt-click" className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[11px] font-semibold ${selectMode ? 'bg-primary/[0.15] text-primary ring-1 ring-inset ring-primary/40' : 'bg-white/[0.04] text-muted-foreground hover:text-foreground'}`}>
-            <Check className="h-3.5 w-3.5" /><span>Select</span>
+            <Check className="h-3.5 w-3.5" /><span className="max-sm:sr-only">Select</span>
           </button>
         </div>
         {many || selectMode ? (
@@ -263,9 +278,9 @@ export default function MediaPage(props: MediaPageProps) {
             <button type="button" onClick={() => { setPicked(NOTHING); setSelectMode(false) }} aria-label="Clear selection" className="rounded-md p-1 text-muted-foreground hover:bg-white/[0.06] hover:text-foreground ml-auto lg:ml-0"><X className="h-3.5 w-3.5" /></button>
           </div>
         ) : null}
-        <div className="min-h-0 flex-1 overflow-y-auto p-3" onClick={event => { if (event.target === event.currentTarget && !selectMode) setPicked(NOTHING) }}>
+        <div className="min-h-0 flex-1 overflow-y-auto px-2.5 pb-3 pt-1" onClick={event => { if (event.target === event.currentTarget && !selectMode) setPicked(NOTHING) }}>
           {shown.length ? (
-            <div role="listbox" aria-multiselectable="true" aria-label="Files" className="grid select-none grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-3">
+            <div role="listbox" aria-multiselectable="true" aria-label="Files" className="grid select-none grid-cols-[repeat(auto-fill,minmax(104px,1fr))] gap-2 sm:grid-cols-[repeat(auto-fill,minmax(150px,1fr))] sm:gap-2.5">
               {shown.map(item => {
                 const used = usage.get(item.id) ?? 0
                 const active = current.ids.includes(item.id)
@@ -283,10 +298,10 @@ export default function MediaPage(props: MediaPageProps) {
                     onClick={event => click(event, item)}
                     onDoubleClick={event => { if (!event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey && !selectMode) onAdd(item) }}
                     title="Click to preview, double-click to add to the edit. Shift-click, Ctrl- or Alt-click to select several"
-                    className={`block w-full overflow-hidden rounded-xl border bg-black/30 text-left transition-colors ${active ? 'border-primary ring-1 ring-primary/50' : 'border-white/[0.08] hover:border-white/25'}`}
+                    className={`block w-full rounded-[13px] text-left`}
                   >
-                    <span className="relative block aspect-video bg-[#16171a]">
-                      {item.thumbnail ? <img src={item.thumbnail} alt="" draggable={false} className="h-full w-full object-contain" /> : <span className="flex h-full items-center justify-center text-muted-foreground">{item.sfx ? <Zap className="h-6 w-6 text-[#7cc7ff]" /> : <MusicNote className="h-6 w-6 text-[#ffb36b]" />}</span>}
+                    <span className={`relative block aspect-video overflow-hidden rounded-[12px] bg-[#16171a] ring-inset transition-shadow ${active ? 'shadow-[0_0_0_2px_#9dfab0,0_0_18px_rgba(157,250,176,0.25)]' : onScreen?.id === item.id ? 'shadow-[0_0_0_1.5px_rgba(255,255,255,0.45)]' : 'shadow-[0_0_0_1px_rgba(255,255,255,0.07)] group-hover:shadow-[0_0_0_1.5px_rgba(255,255,255,0.28)]'}`}>
+                      {item.thumbnail ? <img src={item.thumbnail} alt="" draggable={false} className="h-full w-full object-cover" /> : <SoundTile item={item} />}
                       <span className="absolute bottom-1.5 right-1.5 rounded bg-black/70 px-1.5 font-mono text-[9px]">{item.kind === 'image' ? 'Picture' : formatTime(item.duration)}</span>
                       {used ? <span className="absolute left-1.5 top-1.5 rounded bg-primary px-1.5 text-[9px] font-semibold text-primary-foreground">In use · {used}</span> : null}
                       {item.favourite ? <Star className="absolute right-1.5 top-1.5 h-3.5 w-3.5 text-amber-300" /> : null}
@@ -298,7 +313,7 @@ export default function MediaPage(props: MediaPageProps) {
                     <span className="block truncate px-2 pb-1.5 text-[10px] text-muted-foreground">{item.sfx ? (item.sfxCategory ?? 'Sound effect') : KIND_LABEL[item.kind]}{item.width ? ` · ${item.width}×${item.height}` : ''}{item.folder ? ` · ${item.folder}` : ''}</span>
                   </button>
                   {!item.sfx ? (
-                    <span className={`absolute right-1.5 z-10 flex items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100 ${item.favourite ? 'top-7' : 'top-1.5'}`}>
+                    <span className={`absolute right-1.5 z-10 flex items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 ${item.favourite ? 'top-7' : 'top-1.5'}`}>
                       <button type="button" onClick={() => setMoving(active && chosen.length > 1 ? chosen.filter(entry => !entry.sfx) : [item])} title={item.folder ? `In ${item.folder}: move to another folder` : 'Move to a folder'} aria-label={`Move ${item.name} to a folder`}
                         className="flex h-7 w-7 items-center justify-center rounded-full bg-black/70 text-white/85 ring-1 ring-white/15 backdrop-blur hover:text-primary">
                         <Folder className="h-3.5 w-3.5" />
@@ -320,11 +335,12 @@ export default function MediaPage(props: MediaPageProps) {
         </div>
       </section>
 
-      {/* Preview and details */}
-      <aside className="mac-sidebar flex w-[340px] shrink-0 flex-col overflow-y-auto border-l border-white/[0.06] bg-[#111214]">
+      {/* Details */}
+      {showRight ? <aside className="studio-panel mac-sidebar flex w-[280px] shrink-0 flex-col overflow-y-auto">
+        <PanelHead title="Details" onClose={() => shell.set('right', false)} />
         {many ? (
           <SelectionPanel items={chosen} usage={usage} folders={folders} deleteArmed={deleteArmed} onAddMany={onAddMany} onDelete={removeChosen} onUpdate={onUpdate} onClear={() => { setPicked(NOTHING); setSelectMode(false) }} />
-        ) : selected ? <Inspector key={selected.id} item={selected} used={usage.get(selected.id) ?? 0} folders={folders} onAdd={onAdd} onLocate={onLocate} onRemove={onRemove} onUpdate={onUpdate} /> : (
+        ) : onScreen ? <Inspector key={onScreen.id} item={onScreen} used={usage.get(onScreen.id) ?? 0} folders={folders} onAdd={onAdd} onLocate={onLocate} onRemove={onRemove} onUpdate={onUpdate} /> : (
           <div className="space-y-3 p-5 text-[12px] leading-5 text-muted-foreground">
             <p>Select a file to preview it and see its details.</p>
             <ul className="space-y-1 text-[11px]">
@@ -335,7 +351,84 @@ export default function MediaPage(props: MediaPageProps) {
             </ul>
           </div>
         )}
-      </aside>
+      </aside> : null}
+    </div>
+    </div>
+  )
+}
+
+/** A sound's tile: its own wave (effects are only read once chosen, there are dozens). */
+function SoundTile({ item }: { item: MediaItem }) {
+  if (item.sfx) return <span className="flex h-full items-center justify-center bg-[rgba(255,125,156,0.13)]"><Zap className="h-6 w-6 text-[#ff7d9c]" /></span>
+  return (
+    <span className="flex h-full items-center justify-center overflow-hidden bg-[rgba(201,162,255,0.13)]">
+      <Waveform media={item} from={0} to={item.duration} width={120} height={44} color="rgba(201,162,255,0.9)" />
+    </span>
+  )
+}
+
+/** Several files chosen: a hand of cards on the screen. */
+function Fan({ items }: { items: MediaItem[] }) {
+  return (
+    <div className="absolute inset-0 flex items-center justify-center">
+      {items.slice(0, 5).map((item, index, all) => {
+        const from = index - (all.length - 1) / 2
+        return (
+          <span key={item.id} className="absolute aspect-video w-[min(46%,340px)] overflow-hidden rounded-[14px] bg-[#16171a] shadow-[0_14px_40px_rgba(0,0,0,0.55)] ring-1 ring-white/15" style={{ transform: `translate(${from * 42}px, ${Math.abs(from) * 8}px) rotate(${from * 5}deg)` }}>
+            {item.thumbnail ? <img src={item.thumbnail} alt="" className="h-full w-full object-cover" /> : <SoundTile item={item} />}
+          </span>
+        )
+      })}
+    </div>
+  )
+}
+
+/** The chosen file, large: the picture or film with a blur of itself around it, or the sound's wave. */
+function Screen({ item, onAdd }: { item: MediaItem; onAdd: (item: MediaItem) => void }) {
+  const [playing, setPlaying] = useState(false)
+  const [heard, setHeard] = useState(0)
+  const player = useRef<HTMLAudioElement | null>(null)
+  const secure = useRef<SecureVideoHandle>(null)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => () => { player.current?.pause(); secure.current?.video?.pause() }, [])
+  const toggle = () => {
+    const element = item.kind === 'video' ? secure.current?.video : player.current
+    if (!element) return
+    if (element.paused) void element.play().then(() => setPlaying(true)).catch(() => undefined)
+    else { element.pause(); setPlaying(false) }
+  }
+  const tint = item.sfx ? '255,125,156' : '201,162,255'
+  return (
+    <div className="studio-screen" style={{ ['--picture' as string]: item.width && item.height ? item.width / item.height : 16 / 9 }}>
+      {item.thumbnail ? <img src={item.thumbnail} alt="" aria-hidden="true" className="studio-ambient" /> : <span aria-hidden="true" className="absolute inset-0" style={{ background: `radial-gradient(60% 80% at 50% 45%, rgba(${tint},0.2), transparent 75%)` }} />}
+      <div className="studio-picture">
+        {item.kind === 'video' ? (
+          <SecureVideo ref={secure} src={item.url} className="studio-framed" onEnded={() => setPlaying(false)} onPause={() => setPlaying(false)} onPlay={() => setPlaying(true)} onClick={toggle} />
+        ) : item.kind === 'image' ? (
+          <SecureImage clean src={item.url} alt="" className="studio-framed" />
+        ) : (
+          <>
+            <audio ref={player} src={item.url} onEnded={() => { setPlaying(false); setHeard(0) }} onTimeUpdate={event => setHeard(event.currentTarget.currentTime / Math.max(0.01, item.duration))} />
+            <button type="button" aria-label="Move to a point in the sound" className="relative [&>svg]:max-w-full" onClick={event => {
+              const rect = event.currentTarget.getBoundingClientRect()
+              const share = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width))
+              if (player.current) { player.current.currentTime = share * item.duration; setHeard(share) }
+            }}>
+              <Waveform media={item} from={0} to={item.duration} width={560} height={130} color={`rgba(${tint},0.9)`} step={8} />
+              <span aria-hidden="true" className="absolute inset-y-0 w-0.5 rounded-full bg-white shadow-[0_0_10px_rgba(255,255,255,0.7)]" style={{ left: `${Math.min(1, heard) * 100}%` }} />
+            </button>
+          </>
+        )}
+      </div>
+      <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex items-center gap-2 [&>*]:pointer-events-auto">
+        {item.kind !== 'image' ? (
+          <button type="button" onClick={toggle} aria-label={playing ? 'Pause' : 'Play'} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-[0_0_14px_rgba(157,250,176,0.35)] transition-transform active:scale-95">
+            {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4 translate-x-[1px]" />}
+          </button>
+        ) : null}
+        <span className="min-w-0 truncate rounded-full bg-black/55 px-3 py-1.5 text-[11px] font-medium backdrop-blur-md">{item.name}</span>
+        <button type="button" onClick={() => onAdd(item)} title="Add at the playhead" className="ml-auto inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-primary px-3.5 text-[12px] font-semibold text-primary-foreground transition-transform active:scale-[0.97]"><Plus className="h-4 w-4" /> Add to edit</button>
+      </div>
     </div>
   )
 }
@@ -354,13 +447,6 @@ function SelectionPanel({ items, usage, folders, deleteArmed, onAddMany, onDelet
   const parts: Array<[number, string]> = [[count('video'), 'video'], [count('image'), 'picture'], [count('audio'), 'song'], [items.filter(item => item.sfx).length, 'sound effect']]
   return (
     <div className="flex flex-col">
-      <div className="relative flex aspect-video items-center justify-center overflow-hidden bg-black">
-        {items.slice(0, 4).map((item, index) => (
-          <span key={item.id} className="absolute h-[62%] w-[62%] overflow-hidden rounded-lg bg-[#16171a] shadow-[0_8px_24px_rgba(0,0,0,0.5)] ring-1 ring-white/15" style={{ transform: `translate(${(index - 1.5) * 14}px, ${(index - 1.5) * 8}px) rotate(${(index - 1.5) * 4}deg)` }}>
-            {item.thumbnail ? <img src={item.thumbnail} alt="" className="h-full w-full object-cover" /> : <span className="flex h-full items-center justify-center">{item.sfx ? <Zap className="h-8 w-8 text-[#7cc7ff]" /> : <MusicNote className="h-8 w-8 text-[#ffb36b]" />}</span>}
-          </span>
-        ))}
-      </div>
       <div className="space-y-4 p-4">
         <div>
           <p className="text-[14px] font-semibold">{items.length} files selected</p>
@@ -408,16 +494,6 @@ function Inspector({ item, used, folders, onAdd, onLocate, onRemove, onUpdate }:
   onAdd: (item: MediaItem) => void; onLocate: (item: MediaItem) => void; onRemove: (item: MediaItem) => void; onUpdate: (id: string, patch: Partial<MediaItem>) => void
 }) {
   const [name, setName] = useState(item.name)
-  const [playing, setPlaying] = useState(false)
-  const player = useRef<HTMLVideoElement | HTMLAudioElement | null>(null)
-  const secure = useRef<SecureVideoHandle>(null)
-  useEffect(() => () => { player.current?.pause(); secure.current?.video?.pause() }, [])
-  const toggle = () => {
-    const element = item.kind === 'video' ? secure.current?.video : player.current
-    if (!element) return
-    if (element.paused) void element.play().then(() => setPlaying(true)).catch(() => undefined)
-    else { element.pause(); setPlaying(false) }
-  }
   const rows: Array<[string, string]> = [
     ['Type', item.sfx ? `Sound effect${item.sfxCategory ? ` · ${item.sfxCategory}` : ''}` : KIND_LABEL[item.kind]],
     ['Length', item.kind === 'image' ? 'Still' : formatTime(item.duration)],
@@ -428,23 +504,6 @@ function Inspector({ item, used, folders, onAdd, onLocate, onRemove, onUpdate }:
   ]
   return (
     <div className="flex flex-col">
-      <div className="relative flex aspect-video items-center justify-center bg-black">
-        {item.kind === 'video' ? (
-          <SecureVideo ref={secure} src={item.url} className="h-full w-full" onEnded={() => setPlaying(false)} onPause={() => setPlaying(false)} onPlay={() => setPlaying(true)} onClick={toggle} />
-        ) : item.kind === 'image' ? (
-          <SecureImage clean src={item.url} alt="" className="h-full w-full object-contain" />
-        ) : (
-          <>
-            <audio ref={node => { player.current = node }} src={item.url} onEnded={() => setPlaying(false)} />
-            {item.sfx ? <Zap className="h-10 w-10 text-[#7cc7ff]" /> : <MusicNote className="h-10 w-10 text-[#ffb36b]" />}
-          </>
-        )}
-        {item.kind !== 'image' ? (
-          <button type="button" onClick={toggle} aria-label={playing ? 'Pause' : 'Play'} className="absolute bottom-3 left-3 flex h-10 w-10 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-[0_0_14px_rgba(157,250,176,0.35)]">
-            {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4 translate-x-[1px]" />}
-          </button>
-        ) : null}
-      </div>
       <div className="space-y-4 p-4">
         {item.sfx ? <p className="text-[14px] font-semibold">{item.name}</p> : (
           <input value={name} onChange={event => setName(event.target.value)} onBlur={() => { const clean = name.trim(); if (clean && clean !== item.name) onUpdate(item.id, { name: clean }); else setName(item.name) }} onKeyDown={event => { event.stopPropagation(); if (event.key === 'Enter') (event.target as HTMLInputElement).blur() }} aria-label="File name" title="Click to rename" className="w-full rounded-md bg-transparent px-1 py-0.5 text-[14px] font-semibold outline-none hover:bg-white/[0.04] focus:bg-white/[0.06] focus:ring-1 focus:ring-primary/50" />

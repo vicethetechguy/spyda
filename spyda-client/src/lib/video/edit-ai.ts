@@ -1,3 +1,4 @@
+import { makeCaption, type Cue } from './captions'
 /**
  * Spyda AI on the Edit page: captions from the transcript, on-screen titles
  * and transitions, planned by Claude Opus 5.5 on the server and applied here
@@ -10,7 +11,7 @@ import type { TransitionId } from './renderer'
 export type TitleStyle = 'big' | 'headline' | 'lower-third' | 'label'
 export type EditPlan = {
   summary: string
-  captions: Array<{ start: number; end: number; text: string }>
+  captions: Cue[]
   titles: Array<{ start: number; duration: number; text: string; style: TitleStyle; reason: string }>
   transitions: Array<{ after_clip: number; type: TransitionId; reason: string }>
 }
@@ -38,7 +39,7 @@ export function applyEditPlan(project: VideoProject, plan: EditPlan, use: { capt
   let titles = project.titles
   if (use.captions && plan.captions.length) {
     titles = titles.filter(title => !title.caption)
-    titles = [...titles, ...plan.captions.map(item => make(item.start, item.end - item.start, item.text, 'caption'))]
+    titles = [...titles, ...plan.captions.map(item => makeCaption(item, project.width, project.height))]
   }
   titles = [...titles, ...plan.titles.filter((_, index) => use.titles[index]).map(item => make(item.start, item.duration, item.text, item.style))]
   const placed = layout(project.clips).placed
