@@ -453,8 +453,10 @@ function Composer({
 
 /* ── Messages ── */
 
-function EditCard({ edit, cost, imagesOff, canAfford, onGenerate, onDecline, onOpenWallet, onOpenCanvas }: {
+function EditCard({ edit, project, cost, imagesOff, canAfford, onGenerate, onDecline, onOpenWallet, onOpenCanvas }: {
   edit: ChatEdit
+  /** Its download is paid for once. */
+  project: string
   /** What generating costs with the model picked now. */
   cost: number
   /** "Groq only" is picked: Groq has no image model. */
@@ -495,7 +497,7 @@ function EditCard({ edit, cost, imagesOff, canAfford, onGenerate, onDecline, onO
         <div className="mt-2.5 flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => { void saveFile({ name: 'spyda-version.jpg', kind: 'image', title: 'Download this design', produce: () => fetchBlob(edit.resultImage!), unlocks: [edit.resultImage] }) }}
+            onClick={() => { void saveFile({ name: 'spyda-version.jpg', kind: 'image', project, title: 'Download this design', produce: () => fetchBlob(edit.resultImage!), unlocks: [edit.resultImage] }) }}
             className="spyda-glass inline-flex h-9 items-center gap-1.5 rounded-full bg-surface-raised px-3.5 text-xs font-semibold transition-colors"
           >
             <Download className="h-3.5 w-3.5" /> Download
@@ -1230,6 +1232,7 @@ export default function ChatView({ modelProvider, headerSlot, seed, onOpenWallet
                   {message.motion ? (
                     <MotionCard
                       motion={message.motion}
+                      project={`chat:${message.id}`}
                       onRetry={() => {
                         updateMessage(message.id, current => ({ ...current, motion: { ...current.motion!, status: 'generating', error: undefined } }))
                         runMotion(message.id, { ...message.motion!, status: 'generating' })
@@ -1251,6 +1254,7 @@ export default function ChatView({ modelProvider, headerSlot, seed, onOpenWallet
                   {message.edit ? (
                     <EditCard
                       edit={message.edit}
+                      project={`chat:${message.id}`}
                       cost={cost}
                       imagesOff={modelProvider === 'groq-only'}
                       canAfford={canAfford}

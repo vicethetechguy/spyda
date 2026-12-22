@@ -3,10 +3,13 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
 import { setupInstallPromptCapture } from './lib/pwa-install'
+import { captureReferral } from './lib/referral'
 
 // Capture Chrome's one-shot beforeinstallprompt event before the splash screen
 // delays React mounting — otherwise the in-app Install buttons miss it.
 setupInstallPromptCapture()
+// An invite link can open on any page; keep its code until the person signs up.
+captureReferral()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

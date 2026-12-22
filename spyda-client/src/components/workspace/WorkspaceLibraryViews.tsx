@@ -423,7 +423,7 @@ export function TemplatesView({ onUseTemplate }: { onUseTemplate: (source: strin
         const listing = item.template
         const ext = (item.template.file_path?.split('.').pop() || 'mp4').toLowerCase()
         const name = `${item.name.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'spyda-motion'}.${ext}`
-        await saveFile({ name, kind: /^(mp4|webm|mov)$/.test(ext) ? 'video' : 'file', title: 'Download this motion design', produce: () => fetchDesignPackage(listing) })
+        await saveFile({ name, kind: /^(mp4|webm|mov)$/.test(ext) ? 'video' : 'file', project: `template:${listing.id}`, title: 'Download this motion design', produce: () => fetchDesignPackage(listing) })
         return
       }
       await onUseTemplate(item.template ? await fetchTemplateFlyer(item.template) : item.source, `${item.name}.jpeg`)

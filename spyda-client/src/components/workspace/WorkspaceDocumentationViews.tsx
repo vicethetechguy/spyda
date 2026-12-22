@@ -50,6 +50,7 @@ const productPillars = [
 const creditPrices = [
   ['Using every editor and tool', 'Free'],
   ['Downloading a flyer, animation or video', '100 credits'],
+  ['Downloading the same project again, on any device', 'Free'],
   ['Compressor on a download (only when it saves space)', '+50 credits'],
   ['AI generation: Qwen 3.8 27B + GPT-Image 2.6', '20 credits'],
   ['AI generation: GPT-6.2 Sol + GPT-Image 2.6', '30 credits'],

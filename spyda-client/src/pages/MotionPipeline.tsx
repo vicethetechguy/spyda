@@ -1185,7 +1185,7 @@ function DeliveryStage({ p, update }: StageProps) {
             {progress ? <Loader2 className="h-4 w-4 animate-spin" /> : <Clapperboard className="h-4 w-4" />} Export {p.delivery.formats.length} version{p.delivery.formats.length === 1 ? '' : 's'}
           </button>
           {progress ? <button type="button" onClick={() => stop.current?.abort()} className="h-11 rounded-full px-4 text-[13px] font-semibold text-muted-foreground hover:text-foreground">Stop</button> : null}
-          <button type="button" onClick={() => { if (assets) void saveFileAs({ name: `${name}.html`, kind: 'file', title: 'Download the motion file', unlocks: [p.production.code ? motionMarkKey(p.production.code) : null], produce: async () => new Blob([motionDocument(playerFor(p, assets), { standalone: true })], { type: 'text/html' }) }) }}
+          <button type="button" onClick={() => { if (assets) void saveFileAs({ name: `${name}.html`, kind: 'file', project: `motion:${p.id}`, title: 'Download the motion file', unlocks: [p.production.code ? motionMarkKey(p.production.code) : null], produce: async () => new Blob([motionDocument(playerFor(p, assets), { standalone: true })], { type: 'text/html' }) }) }}
             className="spyda-glass inline-flex h-11 items-center gap-1.5 rounded-full px-4 text-[13px] font-semibold"><FileCode2 className="h-4 w-4" /> HTML</button>
         </div>
         {progress ? (
@@ -1208,7 +1208,7 @@ function DeliveryStage({ p, update }: StageProps) {
                   <p className="text-[11.5px] text-muted-foreground">{result.checks.join('  ')}</p>
                 </div>
                 {files[result.format] ? (
-                  <button type="button" onClick={() => void saveFileAs({ name: `${name}-${PIPELINE_FORMATS[result.format].label.replace(':', 'x')}.${result.extension}`, kind: 'video', title: 'Download your motion video', unlocks: [p.production.code ? motionMarkKey(p.production.code) : null], produce: async () => files[result.format]! })}
+                  <button type="button" onClick={() => void saveFileAs({ name: `${name}-${PIPELINE_FORMATS[result.format].label.replace(':', 'x')}.${result.extension}`, kind: 'video', project: `motion:${p.id}`, title: 'Download your motion video', unlocks: [p.production.code ? motionMarkKey(p.production.code) : null], produce: async () => files[result.format]! })}
                     className="inline-flex h-9 items-center gap-1.5 rounded-full bg-primary px-3.5 text-[12px] font-semibold text-primary-foreground"><Download className="h-3.5 w-3.5" /> Download</button>
                 ) : <span className="text-[11px] text-muted-foreground">Export again to download</span>}
               </li>

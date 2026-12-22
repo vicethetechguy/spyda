@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { Check, Coins, Download, Gauge, Loader2, X } from './ui/icons'
 import { useAuth } from '../lib/AuthContext'
 import { supabase } from '../lib/supabase'
+import { COMPRESS_PRICE, DOWNLOAD_PRICE, chargeForDownload, isProjectPaid, type DownloadKind } from '../lib/download-charge'
 import { canCompressVideo, compressImage, compressVideo, formatBytes } from '../lib/compress'
 import { devPreviewEnabled } from '../lib/dev-preview'
 import { IMAGE_FORMATS, canWriteWebp, convertImage, formatOfName, withExtension, type ImageFormat } from '../lib/image-format'
@@ -14,13 +15,12 @@ import { IMAGE_FORMATS, canWriteWebp, convertImage, formatOfName, withExtension,
  * (and compressed, when the switch is on), then charged, and only saved once
  * the charge succeeds — so nothing is debited for a download that never
  * finished, and nothing is saved without paying. Pictures and videos can
- * also be saved free, with the Spyda watermark baked in.
+ * also be saved free, with the Spyda watermark baked in. A project is paid for
+ * once: after that it downloads free on every device of the account.
  */
 
-export const DOWNLOAD_PRICE = 100
-export const COMPRESS_PRICE = 50
-
-export type DownloadKind = 'image' | 'video' | 'file'
+export { DOWNLOAD_PRICE, COMPRESS_PRICE }
+export type { DownloadKind }
 
 export type DownloadRequest = {
   /** File name, with extension. */
@@ -32,6 +32,8 @@ export type DownloadRequest = {
   produce: (report: (progress: number, label?: string) => void) => Promise<Blob>
   /** Offer the compressor (images and video). Defaults to true for those kinds. */
   compressible?: boolean
+  /** The project this belongs to, the same on every device (`flyer:<id>`). Once paid for, it downloads free. */
+  project?: string
   /** Previews this download unlocks once paid (their watermark clears): sources or motion keys. */
   unlocks?: Array<string | null | undefined>
   /** Pictures: the format to start on. Otherwise the user's last pick. The user can change it on the card. */
@@ -47,7 +49,7 @@ const savedFormat = (): ImageFormat | null => {
 type Phase =
   | { step: 'confirm' }
   | { step: 'working'; label: string; progress: number }
-  | { step: 'done'; before: number; after: number; compressed: boolean; charged: number; balance: number | null; name: string; free?: boolean }
+  | { step: 'done'; before: number; after: number; compressed: boolean; charged: number; balance: number | null; name: string; free?: boolean; repeat?: boolean }
   | { step: 'error'; message: string }
 
 type Pending = { request: DownloadRequest; resolve: (ok: boolean) => void }
@@ -81,20 +83,11 @@ export async function fetchBlob(url: string) {
 
 const previewWithoutAccount = () => devPreviewEnabled()
 
-/** Debits the download on the server, which sets the price. Returns the new balance. */
-async function chargeDownload(kind: DownloadKind, compressed: boolean, name: string, signedIn: boolean): Promise<{ balance: number | null; charged: number }> {
-  const price = DOWNLOAD_PRICE + (compressed ? COMPRESS_PRICE : 0)
+async function chargeDownload(request: DownloadRequest, compressed: boolean, name: string, signedIn: boolean) {
   if (!signedIn && previewWithoutAccount()) return { balance: null, charged: 0 }
-  const { data, error } = await supabase.rpc('charge_download', { p_kind: kind, p_compressed: compressed, p_file_name: name })
-  if (error) {
-    if (/not enough/i.test(error.message)) throw new Error(`You need ${price} Spyda credits for this download. Top up your wallet and try again.`)
-    if (/sign in/i.test(error.message)) throw new Error('Sign in to download.')
-    throw new Error(error.message || 'The download could not be charged.')
-  }
-  const row = (Array.isArray(data) ? data[0] : data) as { wallet_balance?: number; credits_charged?: number } | null
-  const balance = row?.wallet_balance ?? null
-  if (balance != null) window.dispatchEvent(new CustomEvent('spyda:wallet', { detail: { balance } }))
-  return { balance, charged: row?.credits_charged ?? price }
+  const charge = await chargeForDownload(request.kind, compressed, name, request.project)
+  if (charge.balance != null) window.dispatchEvent(new CustomEvent('spyda:wallet', { detail: { balance: charge.balance } }))
+  return charge
 }
 
 export function DownloadProvider({ children }: { children: ReactNode }) {
@@ -106,6 +99,8 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
     try { return window.localStorage.getItem('spyda.compressDownloads') === 'true' } catch { return false }
   })
   const [balance, setBalance] = useState<number | null>(null)
+  // null while the server is asked whether this project is already paid for.
+  const [paid, setPaid] = useState<boolean | null>(false)
   const [format, setFormat] = useState<ImageFormat>('png')
   const [rounded, setRounded] = useState(() => {
     try { return window.localStorage.getItem('spyda.downloadRounded') !== 'false' } catch { return true }
@@ -119,6 +114,7 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
   const download = useCallback((request: DownloadRequest) => new Promise<boolean>(resolve => {
     window.clearTimeout(closeTimer.current)
     setPhase({ step: 'confirm' })
+    setPaid(request.project && user ? null : false)
     const start = request.format ?? savedFormat() ?? 'png'
     setFormat(start === 'webp' && !canWriteWebp() ? 'png' : start)
     if (request.rounded !== undefined) setRounded(request.rounded)
@@ -126,7 +122,7 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
       try { setRounded(window.localStorage.getItem('spyda.downloadRounded') !== 'false') } catch { /* storage off */ }
     }
     setPending({ request, resolve })
-  }), [])
+  }), [user])
 
   // The balance, for the card.
   useEffect(() => {
@@ -136,6 +132,17 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
       if (active) setBalance(data ? Number(data.wallet_balance ?? 0) : null)
     })
     return () => { active = false }
+  }, [pending, user])
+
+  useEffect(() => {
+    const project = pending?.request.project
+    if (!pending || !project || !user) { setPaid(false); return }
+    let active = true
+    const settle = (value: boolean) => { if (active) { active = false; setPaid(value) } }
+    // A slow answer never holds the download up; the charge itself is still free when it should be.
+    const timer = window.setTimeout(() => settle(false), 5000)
+    void isProjectPaid(project, pending.request.name).then(settle)
+    return () => { active = false; window.clearTimeout(timer) }
   }, [pending, user])
 
   useEffect(() => {
@@ -157,11 +164,11 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
   // PNG is already lossless and PDF wraps the picture, so the compressor is for JPG and WebP.
   const canCompress = Boolean(request && (request.compressible ?? request.kind !== 'file') && (request.kind !== 'video' || canCompressVideo()) && (!isImage || format === 'jpg' || format === 'webp'))
   const useCompressor = canCompress && compress
-  const price = DOWNLOAD_PRICE + (useCompressor ? COMPRESS_PRICE : 0)
+  const price = paid ? 0 : DOWNLOAD_PRICE + (useCompressor ? COMPRESS_PRICE : 0)
   const short = balance != null && balance < price
 
   // Pictures and videos can be saved without credits, watermarked.
-  const canGoFree = request?.kind === 'image' || request?.kind === 'video'
+  const canGoFree = !paid && (request?.kind === 'image' || request?.kind === 'video')
 
   const startFree = async () => {
     if (!request) return
@@ -215,10 +222,10 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
       }
       setPhase({ step: 'working', label: 'Finishing your download…', progress: 0.98 })
       // Charged only now that the file is ready; the compressor is only billed when it saved space.
-      const charge = await chargeDownload(request.kind, compressed, name, Boolean(user))
+      const charge = await chargeDownload(request, compressed, name, Boolean(user))
       saveBlob(blob, name)
       if (request.unlocks?.length) unlock(request.unlocks)
-      setPhase({ step: 'done', before, after: blob.size, compressed, charged: charge.charged, balance: charge.balance, name })
+      setPhase({ step: 'done', before, after: blob.size, compressed, charged: charge.charged, balance: charge.balance, name, repeat: Boolean(user) && charge.charged === 0 })
       pending?.resolve(true)
       closeTimer.current = window.setTimeout(() => setPending(null), compressed ? 4200 : 2600)
     } catch (error) {
@@ -274,24 +281,31 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
                   <button type="button" role="switch" aria-checked={compress} onClick={() => setCompress(value => !value)} className={`spyda-glass mt-4 flex w-full items-start gap-3 rounded-xl p-3 text-left transition-colors ${compress ?'bg-primary/[0.08]':''}`}>
                     <Gauge className={`mt-0.5 h-4 w-4 shrink-0 ${compress ? 'text-primary' : 'text-muted-foreground'}`} />
                     <span className="min-w-0 flex-1">
-                      <span className="flex items-center justify-between text-[12px] font-semibold">{request.kind === 'video' ? 'Video compressor' : 'Graphics compressor'}<span className="text-[11px] font-medium text-primary">+{COMPRESS_PRICE} credits</span></span>
+                      <span className="flex items-center justify-between text-[12px] font-semibold">{request.kind === 'video' ? 'Video compressor' : 'Graphics compressor'}<span className="text-[11px] font-medium text-primary">{paid ? 'Free' : `+${COMPRESS_PRICE} credits`}</span></span>
                       <span className="mt-0.5 block text-[10px] leading-4 text-muted-foreground">{request.kind === 'video' ? 'Makes the file smaller, then checks it frame by frame against the original. If any detail would be lost, it keeps your original instead. Charged only if it saves space.' : 'Cuts the file size by up to 90% while keeping it visually identical. Charged only if it saves space.'}</span>
                     </span>
                     <span className={`relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors ${compress ? 'bg-primary' : 'bg-white/15'}`}><span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-[left] ${compress ? 'left-[18px]' : 'left-0.5'}`} /></span>
                   </button>
                 ) : null}
-                <dl className="mt-4 space-y-1.5 rounded-xl bg-white/[0.03] p-3 text-[12px]">
+                {paid ? (
+                  <p className="mt-4 flex items-start gap-2.5 rounded-xl border border-primary/30 bg-primary/[0.07] p-3 text-[12px] leading-5">
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                    <span><b className="block font-semibold text-primary">Already paid for</b>You have downloaded this project before, so it is free now, on every device you sign in to.</span>
+                  </p>
+                ) : <dl className="mt-4 space-y-1.5 rounded-xl bg-white/[0.03] p-3 text-[12px]">
                   <div className="flex justify-between"><dt className="text-muted-foreground">Download</dt><dd>{DOWNLOAD_PRICE} credits</dd></div>
                   {useCompressor ? <div className="flex justify-between"><dt className="text-muted-foreground">Compressor</dt><dd>{COMPRESS_PRICE} credits</dd></div> : null}
                   <div className="flex justify-between border-t border-white/[0.06] pt-1.5 font-semibold"><dt>Total</dt><dd className="flex items-center gap-1 text-primary"><Coins className="h-3.5 w-3.5" /> {price} credits</dd></div>
                   {balance != null ? <div className="flex justify-between text-[11px]"><dt className="text-muted-foreground">Your balance</dt><dd className={short ? 'text-red-300' : 'text-muted-foreground'}>{balance.toLocaleString()} credits</dd></div> : null}
-                </dl>
-                <p className="mt-2 text-[10px] leading-4 text-muted-foreground">Credits are taken only once your file has finished downloading.</p>
-                {short ? (
+                </dl>}
+                {paid ? null : <p className="mt-2 text-[10px] leading-4 text-muted-foreground">Credits are taken only once your file is ready.{request.project ? ' You pay once per project: after that it downloads free on all your devices.' : ''}</p>}
+                {paid === null ? (
+                  <button type="button" disabled className="mt-4 inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-primary/50 text-[13px] font-semibold text-primary-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Checking your downloads…</button>
+                ) : short ? (
                   <button type="button" onClick={() => { finish(false); navigate('/workspace') }} className="spyda-glass mt-4 h-10 w-full rounded-xl text-[13px] font-semibold hover:bg-white/[0.06]">Not enough credits · Top up</button>
                 ) : (
                   <button type="button" onClick={() => { void start() }} className="mt-4 inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-primary text-[13px] font-semibold text-primary-foreground transition-transform active:scale-[0.98]">
-                    <Download className="h-4 w-4" /> Download · {price} credits
+                    <Download className="h-4 w-4" /> {paid ? 'Download free' : `Download · ${price} credits`}
                   </button>
                 )}
                 {canGoFree ? (
@@ -319,7 +333,7 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
                 ) : useCompressor ? (
                   <p className="rounded-xl bg-white/[0.03] p-3 text-[11px] text-muted-foreground">This file was already as small as it can be without losing quality, so it was kept as it is and the compressor was not charged.</p>
                 ) : null}
-                <p className="flex items-center gap-2 text-[12px]"><Check className="h-4 w-4 text-primary" /> {phase.free ? 'Saved with the Spyda watermark · no credits used' : phase.charged ? `${phase.charged} credits used` : 'Saved (preview: no credits charged)'}{phase.balance != null ? ` · ${phase.balance.toLocaleString()} left` : ''}</p>
+                <p className="flex items-center gap-2 text-[12px]"><Check className="h-4 w-4 text-primary" /> {phase.free ? 'Saved with the Spyda watermark · no credits used' : phase.repeat ? 'Free: you already paid for this project' : phase.charged ? `${phase.charged} credits used` : 'Saved (preview: no credits charged)'}{phase.balance != null ? ` · ${phase.balance.toLocaleString()} left` : ''}</p>
               </div>
             ) : (
               <div className="mt-4 space-y-3">

@@ -839,6 +839,7 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
     void download({
       name: `${slug}.${info.ext}`,
       kind: 'file',
+      project: `studio:${docRef.current.id}`,
       compressible: false,
       title: `Download as ${info.name}`,
       produce: report => exportDoc(docRef.current, format, progress => report(progress, 'Building your file…')),

@@ -210,7 +210,7 @@ export default function Drive() {
   const doDownload = useCallback((item: DriveItem) => {
     const plan = downloadPlan(item)
     if (!plan) return
-    void download({ name: plan.name, kind: 'file', compressible: false, title: `Download ${item.name}`, produce: async report => { report(0.2, 'Getting your file ready…'); const blob = await plan.produce(); report(1); return blob } })
+    void download({ name: plan.name, kind: 'file', project: `drive:${item.id}`, compressible: false, title: `Download ${item.name}`, produce: async report => { report(0.2, 'Getting your file ready…'); const blob = await plan.produce(); report(1); return blob } })
   }, [download])
 
   const rename = useCallback((item: DriveItem) => {

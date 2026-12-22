@@ -13,6 +13,8 @@ import { useDownload } from '../DownloadProvider'
  */
 
 type MotionCardProps = {
+  /** Its download is paid for once. */
+  project: string
   motion: ChatMotion
   onRetry: () => void
   onFix: (error: string) => void
@@ -32,7 +34,7 @@ function Elapsed() {
   return <span className="tabular-nums">{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</span>
 }
 
-function Player({ motion, onFix }: { motion: ChatMotion & { code: string }; onFix: (error: string) => void }) {
+function Player({ motion, project, onFix }: { motion: ChatMotion & { code: string }; project: string; onFix: (error: string) => void }) {
   const frameRef = useRef<HTMLIFrameElement | null>(null)
   const saveFile = useDownload()
   const [state, setState] = useState<'loading' | 'playing' | 'recording' | 'error'>('loading')
@@ -57,7 +59,7 @@ function Player({ motion, onFix }: { motion: ChatMotion & { code: string }; onFi
       if (message.type === 'recording') setState('recording')
       if (message.type === 'recorded') {
         setState('playing')
-        void saveFile({ name: `${name}.${message.mimeType.includes('mp4') ? 'mp4' : 'webm'}`, kind: 'video', title: 'Download your motion design', produce: async () => message.blob, unlocks: [motionMarkKey(motion.code)] })
+        void saveFile({ name: `${name}.${message.mimeType.includes('mp4') ? 'mp4' : 'webm'}`, kind: 'video', project, title: 'Download your motion design', produce: async () => message.blob, unlocks: [motionMarkKey(motion.code)] })
       }
       if (message.type === 'error') {
         setState('error')
@@ -66,7 +68,7 @@ function Player({ motion, onFix }: { motion: ChatMotion & { code: string }; onFi
     }
     window.addEventListener('message', onMessage)
     return () => window.removeEventListener('message', onMessage)
-  }, [config, name, saveFile])
+  }, [config, name, project, saveFile])
 
   const send = (type: 'restart' | 'record') => frameRef.current?.contentWindow?.postMessage({ type }, '*')
 
@@ -117,7 +119,7 @@ function Player({ motion, onFix }: { motion: ChatMotion & { code: string }; onFi
           </button>
           <button
             type="button"
-            onClick={() => { void saveFile({ name: `${name}.html`, kind: 'file', title: 'Download the motion file', unlocks: [motionMarkKey(motion.code)], produce: async () => new Blob([motionDocument(config, { standalone: true })], { type: 'text/html' }) }) }}
+            onClick={() => { void saveFile({ name: `${name}.html`, kind: 'file', project, title: 'Download the motion file', unlocks: [motionMarkKey(motion.code)], produce: async () => new Blob([motionDocument(config, { standalone: true })], { type: 'text/html' }) }) }}
             className="spyda-glass inline-flex h-9 items-center gap-1.5 rounded-full bg-surface-raised px-3.5 text-xs font-semibold transition-colors"
           >
             <FileCode2 className="h-3.5 w-3.5" /> HTML
@@ -138,7 +140,7 @@ function Player({ motion, onFix }: { motion: ChatMotion & { code: string }; onFi
   )
 }
 
-export default function MotionCard({ motion, onRetry, onFix }: MotionCardProps) {
+export default function MotionCard({ motion, project, onRetry, onFix }: MotionCardProps) {
   const size = MOTION_FORMATS[motion.format]
 
   if (motion.status === 'generating') {
@@ -174,7 +176,7 @@ export default function MotionCard({ motion, onRetry, onFix }: MotionCardProps) 
         <span className="font-semibold">{motion.title || 'Motion design'}</span>
         <span className="text-xs text-muted-foreground">{size.label} · {motion.duration}s · Claude Opus 5.5</span>
       </p>
-      <Player motion={{ ...motion, code: motion.code }} onFix={onFix} />
+      <Player motion={{ ...motion, code: motion.code }} project={project} onFix={onFix} />
       <p className="mt-2 inline-flex items-center gap-1 text-[11px] text-muted-foreground">
         <Coins className="h-3 w-3 text-primary" /> {motion.cost} credits used
         {motion.tokensAwarded ? <span className="font-semibold text-primary"> · +{motion.tokensAwarded} SPYDA</span> : null}

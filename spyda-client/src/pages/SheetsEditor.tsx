@@ -803,6 +803,7 @@ function SheetsWorkspace({ item, initial }: { item: DriveItem; initial: Workbook
     void download({
       name: kind === 'xlsx' ? `${fileName}.xlsx` : `${fileName}${book.sheets.length > 1 ? ` - ${sheet.name}` : ''}.${kind}`,
       kind: 'file',
+      project: `drive:${item.id}`,
       compressible: false,
       title: kind === 'xlsx' ? 'Download as Excel' : `Download ${sheet.name} as ${kind.toUpperCase()}`,
       produce: async report => {

@@ -1701,6 +1701,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
     void download({
       name: `spyda-frame-${formatTime(time).replace(/[:.]/g, '-')}.png`,
       kind: 'image',
+      project: `video:${project.id}`,
       title: 'Download this frame',
       produce: async () => {
         stop()
@@ -1922,6 +1923,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
     const saved = await download({
       name: fileName,
       kind: 'video',
+      project: `video:${project.id}`,
       title: 'Download your video',
       produce: async report => {
         stop()
@@ -2503,8 +2505,9 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
       <div className="mac-workspace flex min-h-0 flex-1">
         {onStage ? <StudioDock items={dock} label="Tools" /> : null}
         {page === 'mixer' && showLeft ? (
-          <aside className="studio-panel mac-sidebar flex w-[250px] shrink-0 flex-col overflow-y-auto p-3">
-            <PanelHead title="Layers at the playhead" onClose={closeLeft} inset />
+          <aside className="studio-panel mac-sidebar flex w-[250px] shrink-0 flex-col">
+            <PanelHead title="Layers at the playhead" onClose={closeLeft} />
+            <div className="studio-panel-body flex flex-col px-3">
             <p className="mb-3 text-[10px] leading-4 text-muted-foreground">Top of the list is in front. Pick a layer on V2 or V3 to key out a green screen, mask it or blend it with what is under it.</p>
             <ul className="space-y-1">
               {project.titles.filter(title => time >= title.start && time < title.start + title.duration).map(title => (
@@ -2544,14 +2547,16 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
               ))}
             </div>
             {!media.some(item => !item.sfx && item.kind !== 'audio') ? <button type="button" onClick={() => fileRef.current?.click()} className="mt-1 w-full rounded-lg border border-dashed border-white/[0.14] px-3 py-4 text-[10px] text-muted-foreground hover:border-primary/50">Import a green-screen clip or a graphic</button> : null}
+            </div>
           </aside>
         ) : null}
         {page === 'color' && showLeft ? (() => {
           const clip = selectedClip && selection?.kind === 'clip' ? selectedClip : null
           const info = clip ? mediaFor(clip) : null
           return (
-            <aside className="studio-panel mac-sidebar flex w-[250px] shrink-0 flex-col overflow-y-auto">
+            <aside className="studio-panel mac-sidebar flex w-[250px] shrink-0 flex-col">
               <PanelHead title="Looks" onClose={closeLeft} />
+              <div className="studio-panel-body flex flex-col">
               {clip ? (
                 <>
                   <div className="flex items-center gap-2 border-b border-white/[0.06] px-3 py-3">
@@ -2585,12 +2590,14 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
               ) : (
                 <p className="p-4 text-[12px] leading-5 text-muted-foreground">Add a clip on the Cut or Edit page, then grade it here.</p>
               )}
+              </div>
             </aside>
           )
         })() : null}
         {page === 'cut' && showLeft ? (
-          <aside className="studio-panel mac-sidebar flex w-[250px] shrink-0 flex-col overflow-y-auto p-3">
-            <PanelHead title="Shots" onClose={closeLeft} inset />
+          <aside className="studio-panel mac-sidebar flex w-[250px] shrink-0 flex-col">
+            <PanelHead title="Shots" onClose={closeLeft} />
+            <div className="studio-panel-body flex flex-col px-3">
             <div className="mb-2 flex items-center justify-between">
               <p className="text-[11px] text-muted-foreground">Your videos</p>
               <button type="button" onClick={() => fileRef.current?.click()} className="inline-flex h-7 items-center gap-1 rounded-md bg-white/[0.06] px-2 text-[10px] font-semibold hover:bg-white/[0.1]"><Upload className="h-3 w-3" /> Import</button>
@@ -2626,12 +2633,13 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
               <p><b className="text-foreground">[</b> / <b className="text-foreground">]</b> trim the clip to start / end at the playhead</p>
               <p><b className="text-foreground">↑</b> / <b className="text-foreground">↓</b> previous / next cut · <b className="text-foreground">S</b> split · <b className="text-foreground">M</b> marker</p>
             </div>
+            </div>
           </aside>
         ) : null}
         {/* Left: media, effects, transitions, titles */}
         <aside className={`studio-panel mac-sidebar w-[250px] shrink-0 flex-col ${page === 'edit' && showLeft ? 'flex' : 'hidden'}`}>
           <PanelHead title={tabs.find(item => item.id === tab)?.label ?? 'Media'} onClose={closeLeft} />
-          <div className="min-h-0 flex-1 overflow-y-auto p-3">
+          <div className="studio-panel-body px-3">
             {tab === 'media' ? (
               <div className="space-y-3">
                 <button type="button" onClick={() => fileRef.current?.click()} className="flex w-full flex-col items-center gap-1.5 rounded-xl border border-dashed border-white/[0.15] bg-white/[0.02] px-3 py-5 text-center hover:border-primary/50">
@@ -2896,8 +2904,9 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
           const move = { ...IDENTITY_TRANSFORM, ...clip?.transform }
           const shown = clip ? { ...move, opacity: clip.opacity ?? 1, ...(keyframeValues(clip, localTime(clip)) ?? {}) } : null
           return (
-            <aside className="studio-panel mac-sidebar flex w-[272px] shrink-0 flex-col overflow-y-auto">
+            <aside className="studio-panel mac-sidebar flex w-[272px] shrink-0 flex-col">
               <PanelHead title="Mix" onClose={closeRight} />
+              <div className="studio-panel-body flex flex-col">
               {!clip ? <p className="p-4 text-[12px] leading-5 text-muted-foreground">Pick a layer in the Layers panel or on the timeline.</p> : !isOverlay ? (
                 <div className="space-y-3 p-4">
                   <p className="text-[12px] font-semibold">{mediaFor(clip)?.name ?? 'Clip'} is on the main track</p>
@@ -2994,12 +3003,14 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
                   ) : null}
                 </>
               )}
+              </div>
             </aside>
           )
         })() : null}
         {page === 'color' && showRight ? (
-          <aside className="studio-panel mac-sidebar flex w-[272px] shrink-0 flex-col gap-4 overflow-y-auto p-3">
-            <PanelHead title="Compare" onClose={closeRight} inset />
+          <aside className="studio-panel mac-sidebar flex w-[272px] shrink-0 flex-col">
+            <PanelHead title="Compare" onClose={closeRight} />
+            <div className="studio-panel-body flex flex-col gap-4 px-3">
             <div>
               <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Before and after</p>
               <div role="radiogroup" aria-label="Compare" className="grid grid-cols-3 gap-1">
@@ -3013,6 +3024,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
             <div>
               <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Scopes</p>
               <Scopes sample={scopeSample} />
+            </div>
             </div>
           </aside>
         ) : null}
@@ -3057,8 +3069,9 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
             />
           </aside>
         ) : null}
-        <aside className={`studio-panel mac-sidebar w-[272px] shrink-0 overflow-y-auto ${page === 'edit' && showRight ? '' : 'hidden'}`}>
+        <aside className={`studio-panel mac-sidebar w-[272px] shrink-0 flex-col ${page === 'edit' && showRight ? 'flex' : 'hidden'}`}>
           <PanelHead title="Adjust" onClose={closeRight} />
+          <div className="studio-panel-body">
           {selectedClip && selection?.kind === 'clip' ? (() => {
             const clip = selectedClip
             const info = mediaFor(clip)
@@ -3348,6 +3361,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
               </ul>
             </div>
           )}
+          </div>
         </aside>
       </div>
 

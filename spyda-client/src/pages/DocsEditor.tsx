@@ -554,6 +554,7 @@ function DocsWorkspace({ item }: { item: DriveItem }) {
     void download({
       name: `${slug}.${kind}`,
       kind: 'file',
+      project: `drive:${item.id}`,
       compressible: false,
       title: `Download as ${labels[kind]}`,
       produce: async report => {

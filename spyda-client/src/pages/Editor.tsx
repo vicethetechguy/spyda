@@ -867,6 +867,7 @@ export default function Editor() {
         kind: 'image',
         format: options.format === 'jpeg' ? 'jpg' : 'png',
         title: 'Download your design',
+        project: projectId ? `flyer:${projectId}` : undefined,
         unlocks: projectId ? [`project:${projectId}`] : undefined,
         produce: async () => {
           setSelectedId(null)
@@ -1721,6 +1722,7 @@ export default function Editor() {
       name: `${base}.${type.includes('mp4') ? 'mp4' : 'webm'}`,
       kind: 'video',
       title: 'Download your animation',
+      project: projectId ? `flyer:${projectId}` : undefined,
       unlocks: projectId ? [`project:${projectId}`] : undefined,
       produce: async report => {
         setSelectedId(null)

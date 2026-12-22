@@ -394,6 +394,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
           'A download costs 100 Spyda credits; with the compressor on, 150.',
           'Spyda prepares the file first. Credits are taken only once it is ready, and the file is saved right after.',
           'If anything fails on the way, nothing is charged.',
+          'You pay once per project. Downloading it again is free, on every device you sign in to.',
         ],
       },
       {

@@ -185,6 +185,10 @@ export default function NftMaker({ userId, provider }: { userId?: string; provid
     finally { setBusy(''); setPaused(false); setMaking(null) }
   }
 
+  // A collection's id starts with the moment it was made; that part never changes.
+  const madeAt = collection.id.startsWith(prefix) ? collection.id.slice(prefix.length).split('.')[0] : ''
+  const projectKey = madeAt ? `nft:${madeAt}` : undefined
+
   async function downloadPiece(index: number) {
     const item = art[index]
     if (!item) return
@@ -194,6 +198,7 @@ export default function NftMaker({ userId, provider }: { userId?: string; provid
         name: slug(name) + '-' + serial(index + 1) + '.png',
         title: title(index),
         kind: 'image',
+        project: projectKey && `${projectKey}:${index + 1}`,
         format: 'png',
         // Marketplaces show NFTs square, so the corners stay square.
         rounded: false,
@@ -211,6 +216,7 @@ export default function NftMaker({ userId, provider }: { userId?: string; provid
         name: slug(name) + '.zip',
         title: name + ' · Full collection',
         kind: 'file',
+        project: projectKey,
         unlocks: art.map(item => item.image),
         produce: report => collectionZip(collection, report),
       })

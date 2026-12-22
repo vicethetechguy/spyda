@@ -25,6 +25,7 @@ import { SecurityPanel, SubscriptionView } from '../components/workspace/Workspa
 import { WhitepaperView } from '../components/workspace/WorkspaceDocumentationViews'
 import { GuidesView } from '../components/workspace/WorkspaceGuidesView'
 import { TasksView } from '../components/workspace/WorkspaceTasksView'
+import InviteCard from '../components/workspace/InviteCard'
 import { WalletNotificationCenter } from '../components/workspace/WalletNotificationCenter'
 import {
   PanelLeftClose,
@@ -489,7 +490,7 @@ function GalleryView({ onNewDesign }: { onNewDesign: () => void }) {
                   <div className="absolute right-2 top-2 flex items-center gap-2 sm:right-3 sm:top-3">
                     {typeof project.qa?.score === 'number' && <div className="hidden rounded-md border border-primary/20 bg-black/65 px-2 py-1 text-[10px] font-semibold text-primary backdrop-blur-sm sm:block">{project.qa.score}% match</div>}
                     {project.breakdown && <Link to={`/editor/${encodeURIComponent(project.id)}`} aria-label={`Edit layers of ${project.name}`} title="Edit layers" className="spyda-glass inline-flex h-8 w-8 items-center justify-center rounded-md bg-black/65 text-white transition-colors hover:bg-black/85"><Layers className="h-4 w-4" /></Link>}
-                    {preview && <button type="button" onClick={() => { void saveFile({ name: downloadName(project), kind: 'image', title: 'Download your design', produce: () => fetchBlob(preview), unlocks: [preview, `project:${project.id}`] }) }} aria-label={`Download ${project.name}`} title="Download design" className="spyda-glass inline-flex h-8 w-8 items-center justify-center rounded-md bg-black/65 text-white transition-colors hover:bg-black/85"><Download className="h-4 w-4" /></button>}
+                    {preview && <button type="button" onClick={() => { void saveFile({ name: downloadName(project), kind: 'image', project: `flyer:${project.id}`, title: 'Download your design', produce: () => fetchBlob(preview), unlocks: [preview, `project:${project.id}`] }) }} aria-label={`Download ${project.name}`} title="Download design" className="spyda-glass inline-flex h-8 w-8 items-center justify-center rounded-md bg-black/65 text-white transition-colors hover:bg-black/85"><Download className="h-4 w-4" /></button>}
                   </div>
                 </div>
                 <div className="p-3 sm:p-4">
@@ -819,6 +820,8 @@ function WalletView({ onFund, onSend }: { onFund: () => void; onSend: () => void
               ))}
             </div>
           </div>
+
+          <InviteCard userId={user?.id} />
 
           {/* SPYDA rewards: the early-adopter schedule */}
           <div className="mt-6 overflow-hidden rounded-xl border border-primary/20 bg-[linear-gradient(150deg,rgba(157,250,176,0.07),rgba(136,168,255,0.04)_55%,transparent)] p-5">

@@ -208,8 +208,9 @@ export default function MediaPage(props: MediaPageProps) {
         />
       ) : null}
       {/* Bins */}
-      {showLeft ? <aside className="studio-panel mac-sidebar flex w-[230px] shrink-0 flex-col overflow-y-auto p-3">
-        <PanelHead title="Library" onClose={() => shell.set('left', false)} inset />
+      {showLeft ? <aside className="studio-panel mac-sidebar flex w-[230px] shrink-0 flex-col">
+        <PanelHead title="Library" onClose={() => shell.set('left', false)} />
+        <div className="studio-panel-body flex flex-col px-3">
         <button type="button" onClick={onImport} className="mb-3 inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-lg bg-primary text-[12px] font-semibold text-primary-foreground">
           {importing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />} Import media
         </button>
@@ -247,6 +248,7 @@ export default function MediaPage(props: MediaPageProps) {
               {item.id !== projectId ? <button type="button" onClick={() => { void spydaConfirm({ title: `Delete “${item.name}”?`, message: 'Its edit and the files only it uses are removed from this device.', danger: true }).then(ok => { if (ok) onDeleteProject(item.id) }) }} title="Delete project" aria-label={`Delete ${item.name}`} className="hidden rounded p-1 text-muted-foreground hover:text-red-300 group-hover:block [@media(hover:none)]:block"><Trash2 className="h-3 w-3" /></button> : null}
             </div>
           ))}
+        </div>
         </div>
       </aside> : null}
 
@@ -336,8 +338,9 @@ export default function MediaPage(props: MediaPageProps) {
       </section>
 
       {/* Details */}
-      {showRight ? <aside className="studio-panel mac-sidebar flex w-[280px] shrink-0 flex-col overflow-y-auto">
+      {showRight ? <aside className="studio-panel mac-sidebar flex w-[280px] shrink-0 flex-col">
         <PanelHead title="Details" onClose={() => shell.set('right', false)} />
+        <div className="studio-panel-body flex flex-col">
         {many ? (
           <SelectionPanel items={chosen} usage={usage} folders={folders} deleteArmed={deleteArmed} onAddMany={onAddMany} onDelete={removeChosen} onUpdate={onUpdate} onClear={() => { setPicked(NOTHING); setSelectMode(false) }} />
         ) : onScreen ? <Inspector key={onScreen.id} item={onScreen} used={usage.get(onScreen.id) ?? 0} folders={folders} onAdd={onAdd} onLocate={onLocate} onRemove={onRemove} onUpdate={onUpdate} /> : (
@@ -351,6 +354,7 @@ export default function MediaPage(props: MediaPageProps) {
             </ul>
           </div>
         )}
+        </div>
       </aside> : null}
     </div>
     </div>

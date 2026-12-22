@@ -63,7 +63,7 @@ export function StudioDock({ items, label }: { items: DockItem[]; label: string 
 }
 
 /** A panel's title and close button. On phones it is also the sheet's handle: drag it down to close. */
-export function PanelHead({ title, onClose, inset }: { title: string; onClose: () => void; /** The panel has its own padding. */ inset?: boolean }) {
+export function PanelHead({ title, onClose }: { title: string; onClose: () => void }) {
   const drag = (event: ReactPointerEvent<HTMLElement>) => {
     if ((event.target as HTMLElement).closest('button') || !window.matchMedia('(max-width: 1023px)').matches) return
     const head = event.currentTarget
@@ -92,7 +92,7 @@ export function PanelHead({ title, onClose, inset }: { title: string; onClose: (
     head.addEventListener('pointercancel', up)
   }
   return (
-    <header onPointerDown={drag} className={`studio-panel-head ${inset ? '-mx-3 -mt-3 mb-2 !-top-3' : ''}`}>
+    <header onPointerDown={drag} className="studio-panel-head">
       <span aria-hidden="true" className="studio-grip" />
       <h2 className="min-w-0 flex-1 truncate text-[12px] font-semibold">{title}</h2>
       <button type="button" onClick={onClose} aria-label={`Hide ${title}`} title="Hide this panel: more room for the picture" className="flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-white/[0.08] hover:text-foreground">

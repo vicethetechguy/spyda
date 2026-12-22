@@ -18,6 +18,7 @@ import HeroField from '../components/HeroField'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/AuthContext'
 import { passwordStrength } from '../lib/password-strength'
+import { clearReferral, pendingReferral } from '../lib/referral'
 
 const STRENGTH_COLORS = ['bg-white/10', 'bg-red-400', 'bg-amber-300', 'bg-[#8bd3ff]', 'bg-primary']
 
@@ -98,7 +99,9 @@ const inputClass = 'h-12 w-full rounded-2xl border border-white/[0.09] bg-white/
 export default function Auth() {
   const { session, signIn, loading: sessionLoading } = useAuth()
   const location = useLocation()
-  const [isSignUp, setIsSignUp] = useState(location.state?.mode === 'signup')
+  const [invite, setInvite] = useState(pendingReferral)
+  // An invite link opens on Create account.
+  const [isSignUp, setIsSignUp] = useState(location.state?.mode === 'signup' || new URLSearchParams(location.search).has('ref'))
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -161,8 +164,14 @@ export default function Auth() {
 
     try {
       if (isSignUp) {
-        const { error: signUpError } = await supabase.auth.signUp({ email, password })
+        const { error: signUpError } = await supabase.auth.signUp({
+          email,
+          password,
+          ...(invite ? { options: { data: { referral_code: invite } } } : {}),
+        })
         if (signUpError) throw signUpError
+        clearReferral()
+        setInvite(null)
         setMessage('Your account is ready. Check your inbox if email verification is enabled, then sign in.')
         setIsSignUp(false)
         setPassword('')
@@ -208,7 +217,9 @@ export default function Auth() {
     : isMfa
       ? 'Enter the current code from the authenticator app connected to your Spyda account.'
       : isSignUp
-        ? 'Save your chats and versions, and earn SPYDA as you create: the earlier you join, the more you earn.'
+        ? invite
+          ? 'A friend invited you. Sign up today and claim 1,000 Spyda Credits.'
+          : 'Sign up for Spyda today and claim 1,000 Spyda Credits. No card needed.'
         : 'Your chats, flyers and SPYDA rewards are waiting.'
 
   return (
