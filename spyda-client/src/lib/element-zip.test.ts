@@ -19,7 +19,9 @@ describe('Elements from a zip', () => {
     expect(pictures.map(file => [file.name, file.type])).toEqual([
       ['mark.svg', 'image/svg+xml'], ['star 2.PNG', 'image/png'], ['star 10.png', 'image/png'],
     ])
-    expect(new Uint8Array(await pictures[2].arrayBuffer())).toEqual(big)
+    // Every byte, compared in one go: toEqual on half a million numbers takes seconds.
+    const unpacked = new Uint8Array(await pictures[2].arrayBuffer())
+    expect(unpacked.length === big.length && unpacked.every((byte, index) => byte === big[index])).toBe(true)
     expect(other).toBe(2)
   })
 

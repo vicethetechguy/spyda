@@ -2,6 +2,7 @@ import { SecureImage } from '../secure/SecureMedia'
 import { Trash2, Plus } from '../ui/icons'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Circle, Ellipse, Group, Image as KonvaImage, Layer, Line, Rect, Shape, Stage, Text, TextPath, Transformer } from 'react-konva'
+import { sharedRange, snapDrag, unionRect } from '../../lib/smart-guides'
 import Konva from 'konva'
 import { compositeOf, gradientProps, motionAt, needsFilters, playLength, shadowProps } from '../../lib/canvas-fx'
 import type { DesignDocument, DesignObject, PercentBox } from '../../core/design-document'
@@ -692,55 +693,50 @@ export default function LayerCanvas({
   }, [display.height, display.width])
 
   /**
-   * Smart guides: while a layer is dragged, its edges and centre snap to the
-   * canvas's edges and centre and to every other layer's, with a guide line
-   * drawn where they meet.
+   * One layer or a whole selection, dragged with smart guides. Konva drags every
+   * selected layer on its own, so the pressed one leads and the rest are placed
+   * from it: the block keeps its shape and snaps as one.
    */
-  const snapOnDrag = useCallback((object: DesignObject, node: Konva.Group, event: MouseEvent | TouchEvent) => {
-    const threshold = 5
-    const bounds = object.transform.bounds
-    if (!bounds) return
-    const startingX = (bounds.x / 100) * display.width
-    const startingY = (bounds.y / 100) * display.height
-    const dx = node.x() - startingX
-    const dy = node.y() - startingY
-    const lockX = event.shiftKey && Math.abs(dx) < Math.abs(dy)
-    const lockY = event.shiftKey && !lockX
-    if (lockX) node.x(startingX)
-    if (lockY) node.y(startingY)
-    if (event.altKey) {
-      setGuides({ v: [], h: [] })
-      return
-    }
-    const rect = frameRect(node)
-    const xs = [0, display.width / 2, display.width]
-    const ys = [0, display.height / 2, display.height]
-    for (const other of document.objects) {
-      if (other.id === object.id || !isVisible(other) || other.kind === 'background') continue
-      const targetNode = nodeRefs.current.get(other.id)
-      if (!targetNode || !other.transform.bounds) continue
-      const target = frameRect(targetNode)
-      xs.push(target.x, target.x + target.width / 2, target.x + target.width)
-      ys.push(target.y, target.y + target.height / 2, target.y + target.height)
-    }
-    const best = (edges: number[], targets: number[]) => {
-      let found: { delta: number; at: number } | null = null
-      for (const edge of edges) for (const target of targets) {
-        const delta = target - edge
-        if (Math.abs(delta) <= threshold && (!found || Math.abs(delta) < Math.abs(found.delta))) found = { delta, at: target }
-      }
-      return found
-    }
-    const snapX = lockX ? null : best([rect.x, rect.x + rect.width / 2, rect.x + rect.width], xs)
-    const snapY = lockY ? null : best([rect.y, rect.y + rect.height / 2, rect.y + rect.height], ys)
-    const x = node.x(), y = node.y()
-    const position = clampWithinCanvas(object)({ x: x + (snapX?.delta ?? 0), y: y + (snapY?.delta ?? 0) })
-    node.position(position)
-    setGuides({
-      v: snapX && position.x === x + snapX.delta ? [snapX.at] : [],
-      h: snapY && position.y === y + snapY.delta ? [snapY.at] : [],
+  const dragLeader = useRef<{ id: string; delta: { x: number; y: number } } | null>(null)
+  const dragWithGuides = useCallback((object: DesignObject, event: MouseEvent | TouchEvent) => {
+    const together = selectedIds.length > 1 && selectedIds.includes(object.id)
+    const members = document.objects.flatMap(item => {
+      const node = nodeRefs.current.get(item.id)
+      const bounds = item.transform.bounds
+      const moves = together ? selectedIds.includes(item.id) && isVisible(item) && !isPinned(item) && item.kind !== 'background' : item.id === object.id
+      return node && bounds && moves ? [{ item, node, bounds, from: { x: (bounds.x / 100) * display.width, y: (bounds.y / 100) * display.height } }] : []
     })
-  }, [clampWithinCanvas, display.height, display.width, document.objects])
+    const own = members.find(member => member.item.id === object.id)
+    if (!own) return
+    dragLeader.current ??= { id: object.id, delta: { x: 0, y: 0 } }
+    const leader = dragLeader.current
+    if (leader.id === object.id) {
+      const moving = new Set(members.map(member => member.item.id))
+      const others = document.objects.flatMap(item => {
+        const node = nodeRefs.current.get(item.id)
+        return node && item.transform.bounds && isVisible(item) && item.kind !== 'background' && !moving.has(item.id) ? [frameRect(node)] : []
+      })
+      const { delta, guides: found } = snapDrag({
+        start: unionRect(members.map(({ node, from }) => {
+          const rect = frameRect(node)
+          return { ...rect, x: rect.x - node.x() + from.x, y: rect.y - node.y() + from.y }
+        })),
+        raw: { x: own.node.x() - own.from.x, y: own.node.y() - own.from.y },
+        others,
+        artboard: display,
+        range: sharedRange(members.map(({ item, from }) => {
+          // The clamp's own limits, read by asking for a position far past each edge.
+          const clamp = clampWithinCanvas(item), low = clamp({ x: -1e6, y: -1e6 }), high = clamp({ x: 1e6, y: 1e6 })
+          return { minX: low.x - from.x, maxX: high.x - from.x, minY: low.y - from.y, maxY: high.y - from.y }
+        })),
+        axisOnly: event.shiftKey,
+        free: event.altKey,
+      })
+      leader.delta = delta
+      setGuides(found)
+    }
+    for (const { node, from } of members) node.position({ x: from.x + leader.delta.x, y: from.y + leader.delta.y })
+  }, [clampWithinCanvas, display, document.objects, selectedIds])
 
   // Playback: every layer's motion group follows its entrance and loop.
   useEffect(() => {
@@ -968,7 +964,8 @@ export default function LayerCanvas({
                 rotation={object.transform.rotation}
                 opacity={object.transform.opacity}
                 draggable={movable}
-                dragBoundFunc={clampWithinCanvas(object)}
+                // A selection is kept on the artboard as one block instead.
+                dragBoundFunc={many && selectedIds.includes(object.id) ? undefined : clampWithinCanvas(object)}
                 listening={!isBackground && !penActive}
                 ref={node => {
                   if (node) nodeRefs.current.set(object.id, node)
@@ -1000,12 +997,9 @@ export default function LayerCanvas({
                   if (usesTextMetrics(object) && !locked) { editStartRef.current = { caret: 'all' }; setEditingId(object.id) }
                   onEditText?.(object.id)
                 }}
-                onDragMove={event => {
-                  // Snapping follows one layer; a group moves as it is.
-                  const node = nodeRefs.current.get(object.id)
-                  if (node && !many) snapOnDrag(object, node, event.evt)
-                }}
+                onDragMove={event => dragWithGuides(object, event.evt)}
                 onDragEnd={() => {
+                  dragLeader.current = null
                   setGuides({ v: [], h: [] })
                   if (many && selectedIds.includes(object.id)) { commitMany(); return }
                   const node = nodeRefs.current.get(object.id)
