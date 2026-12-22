@@ -101,6 +101,9 @@ export async function reserveGenerationCredits(userId: string, modelMode: string
     if (error.code === 'P0001' || /not enough/i.test(message)) {
       throw new HttpError(402, 'Not enough Spyda credits for this generation. Top up your wallet and try again.');
     }
+    if (error.code === '22023' && modelMode.startsWith('magic-')) {
+      throw new HttpError(503, 'Magic Layers prices are not set up yet (migration 20261229000000_magic_layers_prices.sql). Standard still works.');
+    }
     if (error.code === '22023') throw new HttpError(400, 'Unknown generation model.');
     if (error.code === 'P0002') throw new HttpError(402, 'No Spyda wallet was found for this account.');
     throw new HttpError(500, 'Spyda could not charge credits for this generation.');

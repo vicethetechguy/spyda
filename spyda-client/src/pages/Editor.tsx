@@ -25,10 +25,10 @@ import { ARTBOARD_MAX, ARTBOARD_MIN, type DesignEditIntent } from '../core/const
 import { putAsset } from '../lib/asset-store'
 import { canCombine, makeLayer, pathFromPoints, shapeLayer, type NewLayerKind } from '../lib/editor-objects'
 import { describeCanvas, translateOperations } from '../lib/canvas-assist'
-import { prepareImage, requestCanvasAssist } from '../lib/chat'
+import MagicLayersStudio from '../components/editor/MagicLayersStudio'
+import { requestCanvasAssist } from '../lib/chat'
 import { TOOLS_MODEL_MODE, spydaRequestHeaders } from '../lib/spyda-api'
 import { loadSourceImage } from '../lib/cutout'
-import { runMagicLayers } from '../lib/magic-layers'
 import { canvasKeyPan } from '../lib/canvas-navigation'
 import { encodeCanvas, hasTransparency, loadDrawable, pictureAt4K, renderAt4K, UHD_LONG_EDGE } from '../lib/image-4k'
 import { ENHANCE_PRESETS, enhanceCanvas, type EnhanceStrength } from '../lib/image-enhance'
@@ -37,7 +37,7 @@ import { vectorizeCanvas } from '../lib/vectorize-run'
 import { prepareForEditing } from '../lib/editor-document'
 import { collectFontRequests, preloadFonts, resolveFamily, type FontReport } from '../lib/fonts'
 import {
-  adoptDocument,
+  replaceLayers,
   canRedo,
   canUndo,
   commitIntent,
@@ -241,7 +241,6 @@ export default function Editor() {
   const setSelectedId = useCallback((id: string | null) => setSelection(id ? [id] : []), [])
   const [alignTo, setAlignTo] = useState<'selection' | 'frame'>('selection')
   const [notice, setNotice] = useState<Notice | null>(null)
-  const [extracting, setExtracting] = useState<{ done: number; total: number } | null>(null)
   const [fontReport, setFontReport] = useState<FontReport | null>(null)
   const [saved, setSaved] = useState(false)
   const [flatFlyer, setFlatFlyer] = useState<HTMLImageElement | null>(null)
@@ -260,7 +259,7 @@ export default function Editor() {
   const canvasViewport = useRef<HTMLDivElement | null>(null)
   const [penPoints, setPenPoints] = useState<[number, number][] | null>(null)
   const [pictureBusy, setPictureBusy] = useState<'background' | 'magic' | 'enhance' | 'vectorize' | null>(null)
-  const [magic, setMagic] = useState<{ frame: PercentBox; label: string; progress: number } | null>(null)
+  const [layerTarget,setLayerTarget] = useState<DesignObject | 'flyer' | null>(null)
   const autoMagic = useRef(false)
   const imageInputRef = useRef<HTMLInputElement | null>(null)
   // View: zoom is a multiple of "fit"; displayScale is screen pixels per design pixel.
@@ -549,58 +548,13 @@ export default function Editor() {
     applyStep([{ objectId: 'canvas', property: 'canvasSize', value: { width, height, left, top } }], 'Resize artboard', coalesce)
   }, [applyStep])
 
-  /**
-   * Magic Layers over the whole flyer: live text in matched fonts, the subject
-   * and marks as cut-outs, and a filled-in background, all at 4K. Replaces the
-   * analyser's rough boxes so the canvas looks exactly like the flyer.
-   */
-  const handleExtract = useCallback(async () => {
-    if (!design || !flatFlyer || magic) return
-    const frame = { x: 0, y: 0, width: 100, height: 100 }
-    setSelectedId(null)
-    setExtracting({ done: 0, total: 0 })
-    setMagic({ frame, label: 'Reading the flyer', progress: 0.02 })
-    setNotice({ tone: 'info', text: 'Magic Layers is splitting this flyer. The first run downloads the cut-out model once.' })
-    try {
-      const result = await runMagicLayers({
-        source: flatFlyer,
-        document: design,
-        analysed: design.objects.filter(object => !object.status.removed),
-        frame,
-        wholeFlyer: true,
-        saveAsset: blob => putAsset(blob),
-        onProgress: (label, progress) => setMagic({ frame, label, progress }),
-      })
-      const ids = result.objects.map(object => object.id)
-      const sectionId = design.sections[0]?.id
-      const next: DesignDocument = {
-        ...design,
-        objects: result.objects.map(object => ({ ...object, sectionId: sectionId ?? object.sectionId })),
-        sections: design.sections.map((section, index) => ({ ...section, objectIds: index === 0 ? ids : [] })),
-      }
-      setHistory(current => (current ? adoptDocument(current, next) : createHistory(next)))
-      persist(next)
-      if (projectId) patchProject(projectId, { magicLayers: 'done' })
-      const texts = result.objects.filter(object => object.kind === 'text').length
-      const pictures = result.objects.length - texts
-      setNotice(result.warnings.length
-        ? { tone: 'warn', text: `Split into ${texts} text and ${pictures} picture layers. ${result.warnings.join(' ')}` }
-        : { tone: 'info', text: `Split into ${texts} text and ${pictures} picture layers. Click any of them to edit it.` })
-    } catch (error) {
-      if (projectId) patchProject(projectId, { magicLayers: 'failed' })
-      setNotice({ tone: 'error', text: error instanceof Error ? error.message : 'Magic Layers could not split this flyer.' })
-    } finally {
-      setMagic(null)
-      setExtracting(null)
-    }
-  }, [design, flatFlyer, magic, persist, projectId, setSelectedId])
-
-  // A flyer sent here from Spyda AI is split as soon as it opens, like Canva's Magic Layers.
+  // Ask before sending a new flyer to any analysis service.
   useEffect(() => {
     if (autoMagic.current || !project || project.magicLayers !== 'pending' || !design || !flatFlyer) return
     autoMagic.current = true
-    void handleExtract()
-  }, [design, flatFlyer, handleExtract, project])
+    setLayerTarget('flyer')
+    if (projectId) patchProject(projectId,{magicLayers:'offered'})
+  }, [design, flatFlyer, project, projectId])
 
   const handleReplaceImage = useCallback(async (objectId: string, file: File) => {
     try {
@@ -1138,78 +1092,39 @@ export default function Editor() {
     }
   }, [applyStep, design, setSelectedId])
 
-  /** What the analyser reads in a picture (its text and marks), in percent of that picture. */
-  const analysePicture = useCallback(async (blob: Blob, name: string): Promise<DesignObject[]> => {
-    const prepared = await prepareImage(new File([blob], `${name}.png`, { type: blob.type || 'image/png' }), 2048)
-    const response = await fetch('/api/analyze', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...(await spydaRequestHeaders({ openai: '', groq: '' }, TOOLS_MODEL_MODE)) },
-      body: JSON.stringify({
-        base64Image: prepared.dataUrl,
-        aiProvider: TOOLS_MODEL_MODE,
-        sourceMetadata: { designId: `magic-${Date.now().toString(36)}`, width: prepared.width, height: prepared.height, fileName: prepared.name, mimeType: 'image/jpeg' },
-      }),
-    })
-    const data = await response.json().catch(() => null)
-    if (!response.ok || !data?.ok || !data.breakdown) throw new Error(data?.error || 'The text in this picture could not be read.')
-    return adaptBreakdownToDesignDocument(data.breakdown, {
-      id: 'magic-analysis',
-      provider: 'spyda-editor',
-      sourceAsset: { fileName: name, mimeType: null },
-    }).objects
-  }, [])
+  /** Manual splits stay in a review dialog until the user applies the new layers. */
+  const handleMagicLayers = (object: DesignObject) => {
+    if (!layerTarget && design) setLayerTarget(object.kind === 'background' ? 'flyer' : object)
+  }
+  const openLayerStudio = () => { if (!layerTarget && design) setLayerTarget('flyer') }
 
-  /**
-   * Magic Layers on one picture, in place: the picture is replaced by its own
-   * layers (filled background, subject, marks, live text) exactly where it was.
-   * One undo puts the picture back.
-   */
-  const handleMagicLayers = useCallback(async (object: DesignObject) => {
-    if (object.kind === 'background') { void handleExtract(); return }
-    const frame = object.transform.bounds
-    if (!design || !frame || magic) return
-    setPictureBusy('magic')
-    setSelectedId(null)
-    setMagic({ frame, label: 'Reading the picture', progress: 0.02 })
-    const warnings: string[] = []
-    try {
-      const blob = await pictureBlob(object)
-      let analysed: DesignObject[] = []
-      try {
-        setMagic({ frame, label: 'Finding text and logos', progress: 0.06 })
-        analysed = await analysePicture(blob, object.name)
-      } catch {
-        warnings.push('The text could not be read, so it stays part of the picture.')
-      }
-      const drawable = await loadDrawable(blob)
-      const result = await runMagicLayers({
-        source: drawable,
-        document: design,
-        analysed,
-        frame,
-        wholeFlyer: false,
-        saveAsset: putBlob => putAsset(putBlob),
-        onProgress: (label, progress) => setMagic({ frame, label, progress: 0.1 + progress * 0.9 }),
-      })
-      if ('close' in drawable) drawable.close()
-      applyStep([
-        { objectId: object.id, property: 'removed', value: true },
-        ...result.objects.map(layer => ({ objectId: layer.id, property: 'create' as const, value: layer })),
-      ], 'Magic layers')
-      const texts = result.objects.filter(layer => layer.kind === 'text').length
-      const all = [...warnings, ...result.warnings]
-      // After the step lands: committing an edit clears the notice line.
-      window.setTimeout(() => setNotice({
-        tone: all.length ? 'warn' : 'info',
-        text: `Split into ${result.objects.length} layers${texts ? `, ${texts} of them live text` : ''}. Undo puts the picture back.${all.length ? ` ${all.join(' ')}` : ''}`,
-      }), 0)
-    } catch (error) {
-      setNotice({ tone: 'error', text: error instanceof Error ? error.message : 'Magic layers could not split this picture.' })
-    } finally {
-      setMagic(null)
-      setPictureBusy(null)
+  const applyLayers = (layers: DesignObject[], selected?: string) => {
+    if (!design || !layerTarget || !history) return
+    if (layerTarget === 'flyer') {
+      const ids = layers.map(layer => layer.id)
+      const next = { ...design, objects:layers,
+        sections:design.sections.map((section,i) => ({ ...section,objectIds:i ? [] : ids })) }
+      edited.current = true
+      setHistory(replaceLayers(history,next))
+      if (projectId) patchProject(projectId,{ magicLayers:'done' })
+    } else {
+      const result = commitStep(history,[
+        { objectId:layerTarget.id, property:'removed', value:true },
+        ...layers.map(layer => ({ objectId:layer.id, property:'create' as const, value:{...layer,sectionId:layerTarget.sectionId} })),
+      ],'Magic Layers')
+      if (!result.recorded || result.violations.length) throw new Error(result.violations[0]?.message || 'Unlock the picture before splitting it.')
+      edited.current = true
+      // Keep existing overlays above the picture instead of covering them with its new backdrop.
+      const order = [...design.objects].sort((a,b)=>a.zIndex-b.zIndex)
+        .flatMap(o=>o.id===layerTarget.id ? [o.id,...layers.map(l=>l.id)] : [o.id])
+      const objects = result.document.objects.map(o=>({...o,zIndex:order.indexOf(o.id)}))
+      setHistory(replaceLayers(history,{...result.document,objects}))
     }
-  }, [analysePicture, applyStep, design, handleExtract, magic, pictureBlob, setSelectedId])
+    setLayerTarget(null)
+    setSelectedId(selected ?? null)
+    setLayerTab('layers')
+    setNotice({tone:'info',text:'Created '+layers.length+' layers. Undo restores the previous design.'})
+  }
 
   /** Spyda AI: the canvas as layers out, validated operations back in, one undo step. */
   const runAssist = useCallback(async (instruction: string, attached: Reference[] = []) => {
@@ -1238,6 +1153,7 @@ export default function Editor() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (document.querySelector('dialog[open]')) return
       const target = event.target as HTMLElement | null
       const typing = Boolean(target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
 
@@ -2113,12 +2029,12 @@ export default function Editor() {
             <p className="text-[10px] leading-4 text-muted-foreground">Split the flyer into live text, its subject, its logos and a filled-in background, so each part moves and edits on its own.</p>
             <button
               type="button"
-              onClick={handleExtract}
-              disabled={Boolean(extracting) || !design}
+              onClick={openLayerStudio}
+              disabled={Boolean(layerTarget) || !design}
               className="mt-2 inline-flex h-7 items-center gap-1.5 rounded-md bg-primary px-2.5 text-[11px] font-semibold text-primary-foreground disabled:opacity-50"
             >
-              {extracting ? <Loader2 className="h-3 w-3 animate-spin" /> : <Wand2 className="h-3 w-3" />}
-              {extracting ? 'Splitting…' : extracted ? 'Run Magic Layers again' : 'Magic Layers'}
+              <Wand2 className="h-3 w-3" />
+              {extracted ? 'Run Magic Layers again' : 'Magic Layers'}
             </button>
             {!cutoutTargets.length ? <p className="mt-1.5 text-[10px] text-muted-foreground">No pictures to cut out on this flyer.</p> : null}
           </div>
@@ -2354,7 +2270,7 @@ export default function Editor() {
         { label: 'Enhance picture', onSelect: () => selectedObject && handleEnhance(selectedObject), disabled: !selectedPicture || Boolean(pictureBusy) },
         { label: 'Vectorize', onSelect: () => selectedObject && handleVectorize(selectedObject, { colors: 6, detail: 0.6, smooth: true, dropBackground: selectedObject.kind !== 'shape' }, 'layers'), disabled: !selectedObject || selectedObject.kind === 'background' || Boolean(pictureBusy) },
         { label: 'Magic layers', onSelect: () => selectedObject && handleMagicLayers(selectedObject), disabled: !selectedPicture || Boolean(pictureBusy) },
-        { label: 'Magic Layers for the whole flyer', onSelect: handleExtract, disabled: !project.referencePreview || Boolean(extracting) || !design },
+        { label: 'Magic Layers for the whole flyer', onSelect: openLayerStudio, disabled: !project.referencePreview || Boolean(layerTarget) || !design },
       ],
     },
     {
@@ -2728,7 +2644,6 @@ export default function Editor() {
                 onAddArtboard={projectId ? addPage : undefined}
                 onDeleteArtboard={projectId && designTabs.length > 1 ? () => setPageToDelete({ id: projectId, label: pageLabel(projectId) }) : undefined}
                 recenterKey={fitKey}
-                scanning={magic}
                 className="absolute inset-x-0 bottom-14 top-0 lg:bottom-0"
               />
             ) : project.referencePreview ? (
@@ -2738,11 +2653,6 @@ export default function Editor() {
                   This flyer is still a flat picture. Open it from Spyda AI again so its parts become layers.
                 </p>
               </div>
-            ) : null}
-            {extracting && !magic ? (
-              <p className="absolute bottom-16 left-3 rounded-full bg-black/75 px-2.5 py-1 text-[10px] text-white backdrop-blur lg:bottom-3" role="status">
-                {extracting.total ? `Cutting out layer ${extracting.done} of ${extracting.total}…` : 'Reading the flyer once to build its mask…'}
-              </p>
             ) : null}
             {penPoints ? (
               <p className="absolute inset-x-0 bottom-14 z-10 mx-auto w-fit rounded-full bg-black/75 px-3 py-1 text-[10px] text-white backdrop-blur lg:hidden" role="status">
@@ -2781,8 +2691,8 @@ export default function Editor() {
           {/* Quick tools: templates, resizing and the brand kit, one tap each. (Hidden while chatting on a phone, so the chat has the room.) */}
           <div className={`shrink-0 grid-cols-3 gap-1.5 border-b border-white/[0.06] p-2 lg:grid ${aiPhone ? 'hidden' : 'grid'}`}>
             {([
-              { label: 'Templates', title: 'Templates and My Layouts', icon: LayoutTemplate, onClick: () => setLayoutsOpen(true), disabled: !design || !!magic, active: layoutsOpen },
-              { label: 'Resize', title: 'Smart Resize: this design in a new size', icon: Maximize2, onClick: () => setSmartResize(true), disabled: !design?.canvas.width || !design.canvas.height || !!magic, active: smartResize },
+              { label: 'Templates', title: 'Templates and My Layouts', icon: LayoutTemplate, onClick: () => setLayoutsOpen(true), disabled: !design || !!layerTarget, active: layoutsOpen },
+              { label: 'Resize', title: 'Smart Resize: this design in a new size', icon: Maximize2, onClick: () => setSmartResize(true), disabled: !design?.canvas.width || !design.canvas.height || !!layerTarget, active: smartResize },
               { label: 'Brand Kit', title: 'Brand Kit: logos, colours, fonts and contacts', icon: Palette, onClick: () => setPage(page === 'brand' ? 'design' : 'brand'), disabled: false, active: page === 'brand' },
             ]).map(tool => (
               <button
@@ -3022,6 +2932,8 @@ export default function Editor() {
           if(!readProject(id)) throw new Error('The resized copy could not be saved. Check the available browser storage.')
           navigate('/editor/'+encodeURIComponent(id))
         }}/>}
+      {layerTarget && design && <MagicLayersStudio target={layerTarget} design={design} flyer={flatFlyer}
+        pictureBlob={pictureBlob} apply={applyLayers} close={() => setLayerTarget(null)} />}
       {refining && selectedObject && canRefine(selectedObject) && (
         <RefineCutout key={selectedObject.id} name={selectedObject.name} image={images[selectedObject.content.assetRef!]}
           sourceRef={typeof selectedObject.legacy.refineSource === 'string' ? selectedObject.legacy.refineSource : undefined}

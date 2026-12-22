@@ -771,6 +771,8 @@ const CLAUDE_FEATURE_PRICE: Record<string, { label: string; credits: number | nu
   'video-export': { label: 'Video AI: export', credits: 250 },
   'video-media': { label: 'Video AI: media', credits: 250 },
   'video-mixer': { label: 'Video AI: mixer', credits: 250 },
+  'magic-layers': { label: 'Magic Layers Pro (Claude)', credits: 150 },
+  'magic-ultra': { label: 'Magic Layers Ultra (Claude part only)', credits: 700 },
 }
 
 const usd = (n: number) => `$${Number(n).toFixed(Number(n) < 1 ? 3 : 2)}`

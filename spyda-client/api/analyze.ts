@@ -1,4 +1,6 @@
 import { analyzeDesign } from './_utils.js';
+import { magicAnalysis } from './_magic.js';
+export const config = { maxDuration: 300, api: { bodyParser: { sizeLimit: '4mb' } } };
 import { runOcr } from './_ocr_service.js';
 import { requireUser, sendError } from './_billing.js';
 
@@ -8,7 +10,10 @@ export default async function handler(req: any, res: any) {
   }
 
   try {
-    await requireUser(req);
+    const user = await requireUser(req);
+    if (req.body?.action === 'magic-plan' || req.body?.action === 'magic-repair') {
+      return res.status(200).json(await magicAnalysis(req.body, user.id));
+    }
     const { base64Image, aiProvider, sourceMetadata } = req.body || {};
 
     if (!base64Image) {

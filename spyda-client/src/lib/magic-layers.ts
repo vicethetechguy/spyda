@@ -32,6 +32,7 @@ type Rgb = [number, number, number]
 export type MagicProgress = (stage: string, fraction: number) => void
 
 export type MagicLayersOptions = {
+  retryOutlines?: boolean
   /** The picture's pixels. */
   source: HTMLImageElement | HTMLCanvasElement | ImageBitmap
   /** The document the layers will live in (canvas size, sections, z-order). */
@@ -861,6 +862,8 @@ function bestSpelling(ocr: string, analysed: DesignObject[]) {
   let best = { text: ocr, score: 0 }
   for (const object of analysed) {
     for (const candidate of (object.content.text || '').split(/\n+/)) {
+      // A close spelling match must never silently replace a price or phone number.
+      if (ocr.replace(/\D/g,'') !== candidate.replace(/\D/g,'')) continue
       const score = similarity(target, letters(candidate))
       if (score > best.score) best = { text: candidate.trim(), score }
     }
@@ -1476,10 +1479,10 @@ export async function runMagicLayers(options: MagicLayersOptions): Promise<Magic
   const minSubjectArea = (rect: Rect) => Math.max(16, Math.min(W * H * 0.015, rect.w * rect.h * 0.08))
   const photoOrder = photoCandidates.map((entry, index) => ({ ...entry, outline: photoOutlines[index], prompt: photoAims[index][0] }))
     .sort((a, b) => a.rect.w * a.rect.h - b.rect.w * b.rect.h)
-  for (const { object, rect, outline, prompt } of photoOrder) {
+  const isolate = async ({ object, rect, outline, prompt }: typeof photoOrder[number]) => {
     // A subject may be cut by the picture's own edges, but not by all four sides of its box.
     const chosen = bestCandidate(outline, rect, candidate => acceptOutline(candidate, rect, 0.7, 0.25, prompt, 2))
-    if (!chosen) continue
+    if (!chosen) return
     const sam = chosen.accepted
     const shape = chosen.outline
     const edges = shape.alpha
@@ -1497,6 +1500,20 @@ export async function runMagicLayers(options: MagicLayersOptions): Promise<Magic
     if (await addSubject(alpha, label, 'sam-subject', Math.round(shape.score * 100) / 100, minSubjectArea(rect))) resolved.add(object.id)
   }
 
+  for (const entry of photoOrder) await isolate(entry)
+  const retry = photoOrder.filter(entry => !resolved.has(entry.object.id)).slice(0, 10)
+  if (options.retryOutlines && outlines && retry.length) {
+    progress('Retrying missed subjects without lettering or logos', 0.76)
+    // Retry on the cleaned artwork with a tighter box and off-axis points.
+    const prompts = retry.flatMap(({ rect }) => [[0.32,0.35],[0.68,0.65]].map(([x,y]) => ({
+      ...grow(rect,0.08), px:rect.x+x*rect.w, py:rect.y+y*rect.h,
+    })))
+    const attempts = await outlineBoxes(modelInput,W,H,prompts).catch(() => [])
+    for (const [i,entry] of retry.entries()) {
+      const outline = attempts.slice(2*i,2*i+2).flatMap(set => set ?? [])
+      await isolate({ ...entry, outline, prompt:prompts[2*i] })
+    }
+  }
   const pending = photoCandidates.filter(({ object }) => !resolved.has(object.id))
   if (matteData && (pending.length || !photoCandidates.length)) {
     const regions = pending.map(({ rect }) => grow(rect, 0.16))

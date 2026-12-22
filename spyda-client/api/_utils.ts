@@ -577,7 +577,7 @@ export async function analyzeDesignWithGroq(base64Image: string, prompt: string,
   );
 }
 
-export async function analyzeDesignWithOpenAI(base64Image: string, prompt: string, providedKey = "", model = analysisModel) {
+export async function analyzeDesignWithOpenAI(base64Image: string, prompt: string, providedKey = "", model = analysisModel, limits: { maxTokens?: number; timeoutMs?: number } = {}) {
   const openaiKey = providedKey || process.env.OPENAI_API_KEY || "";
   if (!openaiKey) throw new Error("OPENAI_API_KEY is not configured.");
 
@@ -587,9 +587,11 @@ export async function analyzeDesignWithOpenAI(base64Image: string, prompt: strin
     body: JSON.stringify({
       model,
       ...samplingFor(model, 0.1, "low"),
+      ...(limits.maxTokens ? { max_completion_tokens: limits.maxTokens } : {}),
       response_format: { type: "json_object" },
       messages: [{ role: "user", content: [{ type: "text", text: prompt }, { type: "image_url", image_url: { url: base64Image } }] }]
-    })
+    }),
+    ...(limits.timeoutMs ? { signal: AbortSignal.timeout(limits.timeoutMs) } : {}),
   });
 
   if (!response.ok) {

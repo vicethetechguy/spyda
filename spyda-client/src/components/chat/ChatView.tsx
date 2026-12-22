@@ -1,3 +1,4 @@
+import { blankBreakdown } from '../../lib/editor-objects'
 import { SecureImage } from '../secure/SecureMedia'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
@@ -1006,7 +1007,7 @@ export default function ChatView({ modelProvider, headerSlot, seed, onOpenWallet
     }
   }, [cost, keys, modelProvider, refreshStanding, updateMessage])
 
-  /** Canvas mode needs layers, so the first visit analyses the flyer into a project. */
+  /** Open a flat flyer first. The user chooses the analysis mode in the editor. */
   const openCanvas = useCallback(async (image: string | null = flyer) => {
     if (!image || canvasBusy) return
     const existing = conversation.projectId && conversation.projectSource === image ? readProject(conversation.projectId) : null
@@ -1020,23 +1021,12 @@ export default function ChatView({ modelProvider, headerSlot, seed, onOpenWallet
     try {
       const size = await imageDimensions(image)
       const projectId = newId('spyda')
-      const response = await fetch('/api/analyze', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...(await spydaRequestHeaders(keys, modelProvider)) },
-        body: JSON.stringify({
-          base64Image: image,
-          aiProvider: modelProvider,
-          sourceMetadata: {
-            designId: projectId,
-            width: size?.width,
-            height: size?.height,
-            fileName: `${conversation.title}.jpg`,
-            mimeType: 'image/jpeg',
-          },
-        }),
+      if (!size?.width || !size.height) throw new Error('Could not read the flyer dimensions.')
+      const breakdown = blankBreakdown({id:projectId,name:'Flyer',detail:'',width:size.width,height:size.height})
+      breakdown.design.editableComponents.push({
+        ...breakdown.design.editableComponents[0], id:'flat-flyer', type:'image', name:'Original flyer',
+        content:'Original flyer', style:'Original picture', layerIndex:1,
       })
-      const data = await response.json().catch(() => null)
-      if (!response.ok || !data?.ok || !data.breakdown) throw new Error(data?.error || 'Spyda could not separate this flyer into layers.')
 
       const now = new Date().toISOString()
       saveProject({
@@ -1046,8 +1036,7 @@ export default function ChatView({ modelProvider, headerSlot, seed, onOpenWallet
         updatedAt: now,
         referencePreview: image,
         generatedImage: null,
-        breakdown: data.breakdown,
-        // The editor runs Magic Layers on arrival: live text, subject, logos, filled background.
+        breakdown,
         magicLayers: 'pending',
       })
       setConversation(current => ({ ...current, projectId, projectSource: image }))
@@ -1058,7 +1047,7 @@ export default function ChatView({ modelProvider, headerSlot, seed, onOpenWallet
     } finally {
       setCanvasBusy(false)
     }
-  }, [canvasBusy, conversation, flyer, keys, modelProvider, navigate])
+  }, [canvasBusy, conversation, flyer, navigate])
 
   const startNewChat = () => {
     setConversation(createConversation())

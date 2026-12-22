@@ -9,6 +9,7 @@ import {
   currentDocument,
   documentAt,
   redo,
+  replaceLayers,
   undo,
 } from './intent-history'
 
@@ -53,6 +54,16 @@ function objectById(document: DesignDocument, id: string) {
 }
 
 describe('Intent history', () => {
+  it('can undo a whole-flyer split without losing earlier edits and replay it exactly', () => {
+    const before = commitIntent(createHistory(flyerDocument()),{objectId:'headline',property:'text',value:'Keep me'}).history
+    const replacement = flyerDocument()
+    replacement.objects = []
+    replacement.sections.forEach(s => { s.objectIds = [] })
+    const after = replaceLayers(before,replacement)
+    expect(undo(after).tip).toEqual(before.tip)
+    expect(redo(undo(after)).tip).toEqual(replacement)
+    expect(undo(undo(after)).tip).toEqual(before.base)
+  })
   it('replays the log into the same document every time', () => {
     const base = flyerDocument()
     let history = createHistory(base)

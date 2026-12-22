@@ -24,6 +24,7 @@ import {
  */
 
 export type EditStep = {
+  replacement?: DesignDocument
   /** Short description for the undo tooltip. */
   label: string
   intents: DesignEditIntent[]
@@ -85,6 +86,7 @@ export function createHistory(document: DesignDocument, maxDepth = DEFAULT_HISTO
 }
 
 function applyStep(document: DesignDocument, step: EditStep) {
+  if (step.replacement) return structuredClone(step.replacement)
   return step.intents.reduce(
     (current, intent) => applyEditIntent(current, intent).document,
     document,
@@ -104,6 +106,15 @@ export function documentAt(history: IntentHistory, cursor = history.cursor): Des
 /** Rebuilds `history` from the given document, dropping any previous log. */
 export function adoptDocument(history: IntentHistory, document: DesignDocument): IntentHistory {
   return createHistory(document, history.maxDepth)
+}
+
+/** Replacing an entire flattened design also changes its section membership. */
+export function replaceLayers(history: IntentHistory, document: DesignDocument): IntentHistory {
+  const step: EditStep = { label:'Magic Layers', intents:[], replacement:structuredClone(document) }
+  const steps = [...history.steps.slice(0,history.cursor),step]
+  let base = history.base
+  if (steps.length > history.maxDepth) base = applyStep(structuredClone(base),steps.shift()!)
+  return { ...history, steps, base, cursor:steps.length, tip:document, lastCommit:null }
 }
 
 export function currentDocument(history: IntentHistory) {

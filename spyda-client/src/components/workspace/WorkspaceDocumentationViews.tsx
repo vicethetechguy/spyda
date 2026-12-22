@@ -55,6 +55,10 @@ const creditPrices = [
   ['AI generation: GPT-6.2 Sol + GPT-Image 2.6', '30 credits'],
   ['AI generation: GPT-6.3 Astra + GPT-Image 2.6', '60 credits'],
   ['Motion design by Claude Opus 5.5', '1,500 credits'],
+  ['Magic Layers Standard (runs on your device)', 'Free'],
+  ['Magic Layers Pro: Claude / GPT', '150 / 300 credits'],
+  ['Magic Layers Ultra: Claude and GPT together', '700 credits'],
+  ['Magic Layers AI background repair', '100 credits'],
   ['AI generation with your own API key', '5 credits'],
   ['Listing a design on the marketplace', '5 credits'],
 ]
