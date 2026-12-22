@@ -1,3 +1,4 @@
+import SyncStatus from '../components/SyncStatus'
 import { SecureImage, SecureVideo } from '../components/secure/SecureMedia'
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -234,7 +235,7 @@ export default function Drive() {
     const names = ids.length === 1 ? `“${items.find(item => item.id === ids[0])?.name ?? 'this item'}”` : `${ids.length} items`
     setDialog(
       <Dialog title="Delete forever?" onClose={() => setDialog(null)} footer={<><button type="button" className={buttonClass.ghost} onClick={() => setDialog(null)}>Cancel</button><button type="button" className={buttonClass.danger} onClick={() => { setDialog(null); void deleteForever(ids).then(() => { setSelected(new Set()); say('Deleted forever') }) }}>Delete forever</button></>}>
-        <p className="text-[13px] leading-6 text-muted-foreground">{names} will be deleted from this device for good, with everything inside. This cannot be undone.</p>
+        <p className="text-[13px] leading-6 text-muted-foreground">{names} will be deleted for good, on every device you use, with everything inside. This cannot be undone.</p>
       </Dialog>,
     )
   }, [items, say])
@@ -524,6 +525,7 @@ export default function Drive() {
           <input ref={searchInput} value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => { if (event.key === 'Escape') { setQuery(''); event.currentTarget.blur() } }} placeholder="Search in Drive" aria-label="Search in Drive" className="h-full min-w-0 flex-1 bg-transparent text-[14px] outline-none placeholder:text-muted-foreground" />
           {query ? <button type="button" onClick={() => setQuery('')} aria-label="Clear search" className="flex h-6 w-6 items-center justify-center rounded-full text-muted-foreground hover:bg-white/[0.1]"><X className="h-3.5 w-3.5" /></button> : null}
         </label>
+        <SyncStatus />
         <div className="flex shrink-0 items-center rounded-full border border-white/[0.08] bg-white/[0.04] p-0.5" role="tablist" aria-label="Layout">
           <button type="button" role="tab" aria-selected={view === 'list'} onClick={() => setView('list')} aria-label="List layout" title="List layout" className={`flex h-8 w-8 items-center justify-center rounded-full transition-colors ${view === 'list' ? 'bg-white/[0.14] text-foreground' : 'text-muted-foreground hover:text-foreground'}`}><SortVertical className="h-4 w-4 rotate-90" /></button>
           <button type="button" role="tab" aria-selected={view === 'grid'} onClick={() => setView('grid')} aria-label="Grid layout" title="Grid layout" className={`flex h-8 w-8 items-center justify-center rounded-full transition-colors ${view === 'grid' ? 'bg-white/[0.14] text-foreground' : 'text-muted-foreground hover:text-foreground'}`}><Grid2X2 className="h-4 w-4" /></button>
@@ -777,7 +779,7 @@ function DetailsDialog({ item, items, onClose }: { item: DriveItem; items: Drive
     ['Modified', new Date(item.updatedAt).toLocaleString()],
     ['Opened', item.openedAt ? new Date(item.openedAt).toLocaleString() : 'Not yet'],
     ['Created', new Date(item.createdAt).toLocaleString()],
-    ['Kept', 'In this browser, on this device'],
+    ['Kept', 'On this device, and in your account while signed in'],
   ]
   return (
     <Dialog title={item.name} onClose={onClose}>

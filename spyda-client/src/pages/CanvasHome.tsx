@@ -8,6 +8,7 @@ import { useEnter } from '../lib/use-enter'
 import CreateDesignDialog from '../components/CreateDesignDialog'
 import { useAuth } from '../lib/AuthContext'
 import { createBlankCanvasProject } from '../lib/canvas-launch'
+import SyncStatus from '../components/SyncStatus'
 import { PROJECTS_UPDATED_EVENT, deleteProject, readProjects, saveProject, type StoredProject } from '../lib/project-store'
 import { ArrowLeft, BookOpen, FolderOpen, Layers3, LayoutTemplate, MoreHorizontal, Plus, Search, Shapes, Sparkles, Star, Trash2, Type, WandSparkles, X, Clapperboard, ImagePlus } from '../components/ui/icons'
 
@@ -291,6 +292,7 @@ export default function CanvasHome() {
           <p className="text-[17px] font-semibold leading-6">Welcome</p>
           <p className="truncate text-[12px] text-muted-foreground">{name}</p>
         </div>
+        <SyncStatus className="max-sm:hidden" />
         <div className="flex items-center gap-2.5">
           <button type="button" onClick={() => setTab('home')} aria-label="Home" title="Home" aria-pressed={tab === 'home'} className="grid h-12 w-12 place-items-center rounded-xl text-foreground/85 transition-colors hover:bg-white/[0.06] aria-pressed:text-foreground">
             <HomeGlyph className="h-7 w-7" />
@@ -416,7 +418,7 @@ export default function CanvasHome() {
         <m.div key="delete" exit={{ opacity: 0 }} transition={LEAVE} role="alertdialog" aria-modal="true" aria-label="Delete design" className="sheet-fade fixed inset-0 z-50 grid place-items-center bg-black/60 p-4 backdrop-blur-sm">
           <div className="sheet-in w-full max-w-sm rounded-2xl bg-[#17181b] p-5 ring-1 ring-white/10">
             <h2 className="text-[15px] font-semibold">Delete “{toDelete.name}”?</h2>
-            <p className="mt-1.5 text-[12.5px] leading-5 text-muted-foreground">The design and all its pages are removed from this device. This can't be undone.</p>
+            <p className="mt-1.5 text-[12.5px] leading-5 text-muted-foreground">The design and all its pages are removed, on every device you use. This can't be undone.</p>
             <div className="mt-5 flex justify-end gap-2">
               <button type="button" onClick={() => setToDelete(null)} className="h-8 rounded-full px-4 text-[12px] text-muted-foreground hover:text-foreground">Cancel</button>
               <button type="button" onClick={confirmDelete} className="h-8 rounded-full bg-red-500 px-4 text-[12px] font-semibold text-white">Delete</button>

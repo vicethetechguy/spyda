@@ -1,7 +1,9 @@
 import { SecureImage } from '../components/secure/SecureMedia'
 import { spydaAlert } from '../components/SpydaDialog'
 import { useState, useRef, useCallback, useEffect, useMemo, type FormEvent } from 'react'
+import SyncStatus from '../components/SyncStatus'
 import { useAuth } from '../lib/AuthContext'
+import { PROJECTS_UPDATED_EVENT, readProjects } from '../lib/project-store'
 import { useAiModel } from '../lib/ai-models'
 import { useEnter } from '../lib/use-enter'
 import { supabase } from '../lib/supabase'
@@ -138,18 +140,6 @@ type AtomEdit = {
   assetDataUrl?: string
   /** User-adjusted placement box (percent of the source image); overrides the detected atom box. */
   box?: AtomBox
-}
-
-const SAVED_PROJECTS_KEY = 'spyda.savedProjects.v1'
-
-function loadSavedProjects(): SavedSpydaProject[] {
-  if (typeof window === 'undefined') return []
-  try {
-    const saved = window.localStorage.getItem(SAVED_PROJECTS_KEY)
-    return saved ? JSON.parse(saved) : []
-  } catch {
-    return []
-  }
 }
 
 export default function Workspace() {
@@ -349,6 +339,7 @@ export default function Workspace() {
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
             {/* The chat draws its history, new-chat and canvas-mode buttons here. */}
             {activeId === 'canvas' && <div ref={setTopbarSlot} className="contents" />}
+            <SyncStatus />
             <WalletNotificationCenter userId={user?.id} onOpenWallet={() => setActiveId('wallet')} />
             <button 
               onClick={() => setActiveId('settings')}
@@ -406,7 +397,10 @@ function GalleryView({ onNewDesign }: { onNewDesign: () => void }) {
   const [filter, setFilter] = useState<GalleryFilter>('all')
 
   useEffect(() => {
-    const savedProjects = loadSavedProjects()
+    const refresh = () => setProjects(readProjects() as SavedSpydaProject[])
+    window.addEventListener(PROJECTS_UPDATED_EVENT, refresh)
+    const stop = () => window.removeEventListener(PROJECTS_UPDATED_EVENT, refresh)
+    const savedProjects = readProjects() as SavedSpydaProject[]
     if (!savedProjects.length && devPreviewEnabled()) {
       const now = new Date().toISOString()
       setProjects([
@@ -415,9 +409,10 @@ function GalleryView({ onNewDesign }: { onNewDesign: () => void }) {
         { id: 'preview-3', name: 'Subscription offer', createdAt: now, updatedAt: now, referencePreview: '/assets/spyda-sample-08.jpeg' },
         { id: 'preview-4', name: 'App campaign', createdAt: now, updatedAt: now, generatedImage: '/assets/spyda-sample-06.jpeg', qa: { score: 88 } },
       ])
-      return
+      return stop
     }
     setProjects(savedProjects)
+    return stop
   }, [])
 
   const filteredProjects = useMemo(() => {

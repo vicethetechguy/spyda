@@ -13,11 +13,12 @@ vi.stubGlobal('window', {
 vi.stubGlobal('CustomEvent', class { type: string; constructor(type: string) { this.type = type } })
 
 const { addDesignPage, deleteDesignPage, designFileName, designPages, renameDesign } = await import('./canvas-launch')
-const { saveProject } = await import('./project-store')
+const { deleteProject, readProjects, saveProject } = await import('./project-store')
 
 describe('Deleting an artboard', () => {
   beforeEach(() => {
     store.clear()
+    readProjects().forEach(project => deleteProject(project.id))
     saveProject({ id: 'first', name: 'Flyer', createdAt: '', updatedAt: '', breakdown: {} })
   })
 
@@ -47,6 +48,7 @@ describe('Deleting an artboard', () => {
 describe('Naming a design', () => {
   beforeEach(() => {
     store.clear()
+    readProjects().forEach(project => deleteProject(project.id))
     saveProject({ id: 'first', name: 'Untitled instagram post', createdAt: '', updatedAt: '', breakdown: {} })
   })
 

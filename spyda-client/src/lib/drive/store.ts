@@ -7,6 +7,8 @@
  * Slides and ebooks are Studio documents; the Drive item only points at one.
  */
 import { createStore, del, get, set } from 'idb-keyval'
+import { noteDeleted } from '../sync/deletions'
+import { fetchFromAccount } from '../sync/source'
 import { deleteDoc as deleteStudioDoc, readDoc as readStudioDoc, readDocs as readStudioDocs, saveDoc as saveStudioDoc, newStudioId, studioLoaded, studioReadable } from '../studio/model'
 
 export type DriveKind = 'folder' | 'doc' | 'sheet' | 'slides' | 'ebook' | 'file'
@@ -156,6 +158,7 @@ export async function deleteForever(ids: string[]) {
     for (const child of descendants(items, id)) doomed.add(child.id)
   }
   writeDrive(items.filter(item => !doomed.has(item.id)))
+  for (const item of items) if (doomed.has(item.id)) noteDeleted('drive', driveItemKey(item))
   for (const item of items) if (doomed.has(item.id)) await dropContents(item).catch(() => undefined)
 }
 
@@ -195,7 +198,49 @@ export async function writeSheetData<T>(id: string, data: T) {
 }
 
 export async function readFileBlob(id: string) {
+  const here = await readLocalFile(id)
+  if (here) return here
+  const sent = await fetchFromAccount(`drive-${id}`)
+  if (sent) await writeFileBlob(id, sent).catch(error => console.warn('Spyda could not keep a file on this device.', error))
+  return sent
+}
+
+/** The file as this device has it. */
+export async function readLocalFile(id: string) {
   return (await get<Blob>(`file:${id}`, contents)) ?? null
+}
+export const dropDriveFile = (id: string) => del(`file:${id}`, contents)
+
+/* ── the person's account (lib/sync) ───────────────────────────────── */
+
+/** One name on every device: the entry for an ebook or deck is made separately on each. */
+export const driveItemKey = (item: DriveItem) => (item.studioId ? `studio:${item.studioId}` : item.id)
+
+/** A Doc's HTML or a Sheet's workbook; other files travel on their own. */
+export type DriveContent = unknown
+export async function readDriveContent(item: DriveItem): Promise<DriveContent> {
+  return item.kind === 'doc' ? readDocHtml(item.id) : item.kind === 'sheet' ? readSheetData(item.id) : null
+}
+
+/** Puts an item from the account in the list, exactly as it is there. False when its ebook or deck has not arrived. */
+export async function putSyncedItem(item: DriveItem, content: DriveContent) {
+  if (item.studioId && !readStudioDoc(item.studioId)) return false
+  if (item.kind === 'doc') await writeDocHtml(item.id, String(content ?? ''))
+  if (item.kind === 'sheet') await writeSheetData(item.id, content)
+  const items = readDrive()
+  const current = items.find(entry => driveItemKey(entry) === driveItemKey(item))
+  const next = current ? { ...item, id: current.id, openedAt: current.openedAt } : item
+  writeDrive(current ? items.map(entry => (entry === current ? next : entry)) : [next, ...items])
+  return true
+}
+
+/** Deleted on another device. */
+export async function removeSyncedItem(key: string) {
+  const item = readDrive().find(entry => driveItemKey(entry) === key)
+  if (!item) return
+  writeDrive(readDrive().filter(entry => entry.id !== item.id))
+  // Its ebook or deck is a project of its own.
+  if (!item.studioId) await dropContents(item)
 }
 
 export async function writeFileBlob(id: string, blob: Blob) {
@@ -255,7 +300,7 @@ export function syncStudio() {
   for (const doc of docs) {
     if (linked.has(doc.id)) continue
     changed = true
-    next.push({ id: newDriveId(doc.kind === 'ebook' ? 'ebook' : 'slides'), kind: doc.kind === 'ebook' ? 'ebook' : 'slides', name: doc.title, parentId: null, starred: false, trashedAt: null, createdAt: doc.createdAt, updatedAt: doc.updatedAt, openedAt: null, studioId: doc.id })
+    next.push({ id: `studio-${doc.id}`, kind: doc.kind === 'ebook' ? 'ebook' : 'slides', name: doc.title, parentId: null, starred: false, trashedAt: null, createdAt: doc.createdAt, updatedAt: doc.updatedAt, openedAt: null, studioId: doc.id })
   }
   if (!changed && !unwritten) return
   try { writeDrive(next) } catch (error) {

@@ -1,18 +1,23 @@
+import { projectsReady } from './project-store'
+
 /**
  * Page code, downloaded on demand. One map serves both the router and the
  * navigation, so pointing at a link can start its download early.
  */
+/** These read the saved designs as they open. */
+const withProjects = <T,>(load: () => Promise<T>) => Promise.all([load(), projectsReady()]).then(([page]) => page)
+
 export const pages = {
-  workspace: () => import('../pages/Workspace'),
+  workspace: () => withProjects(() => import('../pages/Workspace')),
   auth: () => import('../pages/Auth'),
   beta: () => import('../pages/Beta'),
   admin: () => import('../pages/Admin'),
   notifications: () => import('../pages/Notifications'),
-  editor: () => import('../pages/Editor'),
-  newCanvas: () => import('../pages/NewCanvas'),
-  canvas: () => import('../pages/CanvasHome'),
+  editor: () => withProjects(() => import('../pages/Editor')),
+  newCanvas: () => withProjects(() => import('../pages/NewCanvas')),
+  canvas: () => withProjects(() => import('../pages/CanvasHome')),
   motion: () => import('../pages/MotionPipeline'),
-  video: () => import('../pages/VideoEditor'),
+  video: () => withProjects(() => import('../pages/VideoEditor')),
   studio: () => import('../pages/Studio'),
   drive: () => import('../pages/Drive'),
   docs: () => import('../pages/DocsEditor'),

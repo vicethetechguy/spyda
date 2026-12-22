@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react'
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import type { Session, User } from '@supabase/supabase-js'
 import { resetLocalSupabaseSession, supabase } from './supabase'
 
@@ -75,6 +75,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [])
 
+  // The person's projects follow them to every device they sign in on.
+  const account = user?.id
+  const syncing = useRef(false)
+  useEffect(() => {
+    // Visitors who never signed in do not load any of it.
+    if (loading || (!account && !syncing.current)) return
+    syncing.current = Boolean(account)
+    void import('./sync').then(({ startSync, stopSync }) => (account ? startSync(account) : stopSync())).catch(error => console.warn('Spyda could not start syncing.', error))
+  }, [account, loading])
+
   const signIn = useCallback(async (email: string, password: string) => {
     // A rejected refresh token must not block a fresh password sign-in.
     await resetLocalSupabaseSession()
@@ -88,6 +98,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   const signOut = useCallback(async () => {
+    // Sends the last changes and takes the account's projects off this device; a bad connection must not hold it up.
+    await Promise.race([
+      import('./sync').then(({ leaveDevice }) => leaveDevice()).catch(() => undefined),
+      new Promise(done => window.setTimeout(done, 12_000)),
+    ])
     const { error } = await supabase.auth.signOut()
     if (error) throw error
     setSession(null)

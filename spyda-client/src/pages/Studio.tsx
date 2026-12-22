@@ -29,6 +29,7 @@ import { asksForWholeDocument } from '../lib/studio/build'
 import { anyBusy, hear, registerEditor, runBuild, runEdit, setBuild, stopBuild, useStudioSession } from '../lib/studio/session'
 import { isStarterDoc } from '../lib/studio/starter'
 import StudioBuildCard from '../components/studio/StudioBuildCard'
+import SyncStatus from '../components/SyncStatus'
 import SpydaSplash from '../components/SpydaSplash'
 
 /**
@@ -371,6 +372,7 @@ function StudioHome() {
       <header className="flex h-14 items-center gap-3 border-b border-white/[0.06] px-4">
         <button type="button" onClick={() => navigate('/workspace')} aria-label="Back to Spyda" className="flex h-9 w-9 items-center justify-center rounded-lg hover:bg-white/[0.08]"><ArrowLeft className="h-4 w-4" /></button>
         <h1 className="font-heading text-[15px] font-semibold">Ebooks &amp; presentations</h1>
+        <span className="ml-auto"><SyncStatus /></span>
       </header>
       <div className="mx-auto max-w-6xl px-5 py-8">
         {docs.length ? (

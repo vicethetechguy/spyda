@@ -1,5 +1,6 @@
 import { createStore, del, entries, get, set, type UseStore } from 'idb-keyval'
 import type { StudioDoc } from './model'
+import { noteDeleted } from '../sync/deletions'
 
 /**
  * Where ebooks and presentations are kept.
@@ -169,6 +170,16 @@ export function saveDoc(doc: StudioDoc): StudioDoc {
   return next
 }
 
+/** A version from the account: kept exactly as it is, dates included. */
+export async function putSyncedDoc(doc: StudioDoc) {
+  await writing.get(doc.id)?.catch(() => undefined)
+  docs.set(doc.id, doc)
+  await set(doc.id, doc, store())
+  states.set(doc.id, 'saved')
+  otherTabs()?.postMessage({ doc })
+  announce(doc.id, true)
+}
+
 /** Resolves when the newest version is on the device; rejects when it could not be written. */
 export async function docSaved(id: string) {
   await writing.get(id)
@@ -183,6 +194,7 @@ export function saveLeaving(doc: StudioDoc) {
 }
 
 export function deleteDoc(id: string) {
+  if (docs.has(id)) { noteDeleted('studio', id); noteDeleted('drive', `studio:${id}`) }
   docs.delete(id)
   states.delete(id)
   waiting.delete(id)

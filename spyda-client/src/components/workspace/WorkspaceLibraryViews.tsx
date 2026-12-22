@@ -1,3 +1,4 @@
+import { PROJECTS_UPDATED_EVENT, deleteProject, patchProject, readProjects } from '../../lib/project-store'
 import { SecureImage } from '../secure/SecureMedia'
 import { TEMPLATE_LIBRARY } from '../../lib/flyer-templates'
 import { profiles, defaultProfile, assetKey, createProfile } from '../../lib/brand-kit'
@@ -101,9 +102,6 @@ export type BrandAsset = {
   createdAt: string
 }
 
-const SAVED_PROJECTS_KEY = 'spyda.savedProjects.v1'
-const PROJECTS_EVENT = 'spyda-projects-updated'
-
 function readJson<T>(key: string, fallback: T): T {
   if (typeof window === 'undefined') return fallback
   try {
@@ -112,11 +110,6 @@ function readJson<T>(key: string, fallback: T): T {
   } catch {
     return fallback
   }
-}
-
-function writeProjects(projects: WorkspaceProject[]) {
-  window.localStorage.setItem(SAVED_PROJECTS_KEY, JSON.stringify(projects))
-  window.dispatchEvent(new CustomEvent(PROJECTS_EVENT))
 }
 
 function formatDate(value: string) {
@@ -129,16 +122,12 @@ function formatDate(value: string) {
 }
 
 function useSavedProjects() {
-  const [projects, setProjects] = useState<WorkspaceProject[]>(() => readJson(SAVED_PROJECTS_KEY, []))
-  const refresh = useCallback(() => setProjects(readJson(SAVED_PROJECTS_KEY, [])), [])
+  const [projects, setProjects] = useState(() => readProjects() as WorkspaceProject[])
+  const refresh = useCallback(() => setProjects(readProjects() as WorkspaceProject[]), [])
 
   useEffect(() => {
-    window.addEventListener('storage', refresh)
-    window.addEventListener(PROJECTS_EVENT, refresh)
-    return () => {
-      window.removeEventListener('storage', refresh)
-      window.removeEventListener(PROJECTS_EVENT, refresh)
-    }
+    window.addEventListener(PROJECTS_UPDATED_EVENT, refresh)
+    return () => window.removeEventListener(PROJECTS_UPDATED_EVENT, refresh)
   }, [refresh])
 
   return { projects, refresh }
@@ -190,7 +179,7 @@ export function HistoryView({ onOpenProject, onNewDesign }: { onOpenProject: (pr
   const sorted = useMemo(() => [...projects].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)), [projects])
 
   const remove = (id: string) => {
-    writeProjects(projects.filter(project => project.id !== id))
+    deleteProject(id)
     setPendingDelete(null)
   }
 
@@ -209,10 +198,10 @@ export function HistoryView({ onOpenProject, onNewDesign }: { onOpenProject: (pr
 
       {pendingDelete && (
         <div className="mt-5 flex flex-col gap-3 rounded-lg border border-red-500/20 bg-red-500/[0.06] p-4 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm text-red-100">{pendingDelete === 'all' ? 'Delete every saved project and preview from this browser?' : 'Delete this project and its saved previews?'}</p>
+          <p className="text-sm text-red-100">{pendingDelete === 'all' ? 'Delete every saved project and preview, on all your devices?' : 'Delete this project and its saved previews?'}</p>
           <div className="flex gap-2">
             <button type="button" onClick={() => setPendingDelete(null)} className="spyda-glass h-9 rounded-lg px-4 text-xs font-semibold">Cancel</button>
-            <button type="button" onClick={() => pendingDelete === 'all' ? (writeProjects([]), setPendingDelete(null)) : remove(pendingDelete)} className="h-9 rounded-lg bg-red-500 px-4 text-xs font-semibold text-white">Delete</button>
+            <button type="button" onClick={() => pendingDelete === 'all' ? (projects.forEach(project => deleteProject(project.id)), setPendingDelete(null)) : remove(pendingDelete)} className="h-9 rounded-lg bg-red-500 px-4 text-xs font-semibold text-white">Delete</button>
           </div>
         </div>
       )}
@@ -257,9 +246,9 @@ export function ProjectsView({ initialFilter, onOpenProject, onNewDesign }: { in
     .filter(project => project.name.toLowerCase().includes(search.trim().toLowerCase()))
     .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)), [filter, projects, search])
 
-  const updateProject = (id: string, updates: Partial<WorkspaceProject>) => writeProjects(projects.map(project => project.id === id ? { ...project, ...updates, updatedAt: new Date().toISOString() } : project))
+  const updateProject = (id: string, updates: Partial<WorkspaceProject>) => { patchProject(id, updates) }
   const removeProject = (id: string) => {
-    writeProjects(projects.filter(project => project.id !== id))
+    deleteProject(id)
     setPendingDelete(null)
   }
 

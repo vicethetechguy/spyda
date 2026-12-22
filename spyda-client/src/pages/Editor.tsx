@@ -450,6 +450,8 @@ export default function Editor() {
     return () => cancelAnimationFrame(frame)
   }, [phonePanel, aiPhone, fitView])
   const openPhonePanel = useCallback(() => { if (!window.matchMedia?.('(min-width: 1024px)').matches) setPhonePanel(true) }, [])
+  /** Shows a page of the side panel. On a phone the panel is closed until something opens it. */
+  const openPage = useCallback((next: EditorPage) => { setPage(next); openPhonePanel() }, [openPhonePanel])
 
   const zoomBy = useCallback((factor: number) => setZoom(current => Math.min(8, Math.max(0.25, current * factor))), [])
   /** 100%: one design pixel per screen pixel. */
@@ -1997,7 +1999,7 @@ export default function Editor() {
         <div className="border-t border-white/[0.06] pt-3">
           <div className="flex items-center justify-between">
             {sectionLabel('Export')}
-            <button type="button" onClick={() => setPage('deliver')} aria-label="Export settings" className="-mt-1.5 flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-white/[0.06] hover:text-foreground"><Plus className="h-3 w-3" /></button>
+            <button type="button" onClick={() => openPage('deliver')} aria-label="Export settings" className="-mt-1.5 flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-white/[0.06] hover:text-foreground"><Plus className="h-3 w-3" /></button>
           </div>
           <p className="text-[10px] leading-4 text-muted-foreground">Select a layer to edit it. Double-click text to change its words.</p>
         </div>
@@ -2304,7 +2306,7 @@ export default function Editor() {
         { separator: true },
         { label: 'Export PNG', onSelect: () => exportAs('png'), disabled: !design || exporting },
         { label: 'Export JPEG', onSelect: () => exportAs('jpeg'), disabled: !design || exporting },
-        { label: 'Export settings…', onSelect: () => setPage('deliver') },
+        { label: 'Export settings…', onSelect: () => openPage('deliver') },
         { label: 'Sell on the marketplace…', onSelect: () => setSellOpen(true), disabled: !design },
         { label: 'Send to video', onSelect: () => { void sendToVideo() }, disabled: !design || sending },
         { separator: true },
@@ -2367,7 +2369,7 @@ export default function Editor() {
       items: [
         { label: 'Add text', shortcut: 'T', onSelect: () => addLayer('text') },
         { label: 'Edit selected text', onSelect: () => selectedObject && editText(selectedObject.id), disabled: !selectedObject || !matchesFilter(selectedObject, 'text') },
-        { label: 'Typography', onSelect: () => setPage('text') },
+        { label: 'Typography', onSelect: () => openPage('text') },
       ],
     },
     {
@@ -2402,7 +2404,7 @@ export default function Editor() {
       label: 'Help',
       items: [
         { label: 'Keyboard shortcuts', shortcut: '?', onSelect: () => setShowShortcuts(true) },
-        { label: 'Ask Spyda AI', onSelect: () => setPage('ai') },
+        { label: 'Ask Spyda AI', onSelect: () => openPage('ai') },
       ],
     },
   ]
@@ -2514,7 +2516,7 @@ export default function Editor() {
               {exporting ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden /> : <Download className="h-3 w-3" aria-hidden />}
               <span className="hidden sm:inline">Export</span> {delivery.format.toUpperCase()}
             </button>
-            <button type="button" onClick={() => setPage('deliver')} aria-label="Export settings" title="Export settings" className="flex w-6 items-center justify-center border-l border-black/15 hover:bg-black/10">
+            <button type="button" onClick={() => openPage('deliver')} aria-label="Export settings" title="Export settings" className="flex w-9 items-center justify-center border-l border-black/15 hover:bg-black/10 lg:w-6">
               <ChevronDown className="h-3 w-3" />
             </button>
           </div>
@@ -2772,7 +2774,7 @@ export default function Editor() {
             {([
               { label: 'Templates', title: 'Templates and My Layouts', icon: LayoutTemplate, onClick: () => setLayoutsOpen(true), disabled: !design || !!layerTarget, active: layoutsOpen },
               { label: 'Resize', title: 'Smart Resize: this design in a new size', icon: Maximize2, onClick: () => setSmartResize(true), disabled: !design?.canvas.width || !design.canvas.height || !!layerTarget, active: smartResize },
-              { label: 'Brand Kit', title: 'Brand Kit: logos, colours, fonts and contacts', icon: Palette, onClick: () => setPage(page === 'brand' ? 'design' : 'brand'), disabled: false, active: page === 'brand' },
+              { label: 'Brand Kit', title: 'Brand Kit: logos, colours, fonts and contacts', icon: Palette, onClick: () => openPage(page === 'brand' ? 'design' : 'brand'), disabled: false, active: page === 'brand' },
             ]).map(tool => (
               <button
                 key={tool.label}
@@ -2940,7 +2942,7 @@ export default function Editor() {
           ['Copy style', 'Ctrl+Shift+C', copyStyle],
           ['Paste style', 'Ctrl+Shift+V', pasteStyle, !styleClipboard.current],
           ['Flip horizontal', '', () => applyIntent({ objectId: target.id, property: 'flipX', value: !target.transform.flipX })],
-          ['Animate…', '', () => setPage('animate')],
+          ['Animate…', '', () => openPage('animate')],
           ...(picture ? [null, ['Remove background', '', () => handleRemoveBackground(target)], ['Magic layers', '', () => handleMagicLayers(target)]] as Array<[string, string, () => void] | null> : []),
         ]
         return (

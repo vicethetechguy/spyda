@@ -1,4 +1,5 @@
 import { createStore, get, set, del, keys } from 'idb-keyval'
+import { fetchFromAccount } from './sync/source'
 
 /**
  * Blob storage for extracted layer cut-outs.
@@ -38,8 +39,18 @@ export async function putAsset(blob: Blob, id = newId()) {
   return id
 }
 
+/** The file as this device has it. */
+export const getLocalAsset = (id: string) => get<Blob>(id, store)
+
+/** The file, brought from the account the first time a project made on another device needs it. */
 export async function getAssetBlob(id: string) {
-  return get<Blob>(id, store)
+  const here = await getLocalAsset(id)
+  if (here) return here
+  const sent = await fetchFromAccount(id)
+  if (!sent) return undefined
+  // Kept for next time; when there is no room it still shows now.
+  await set(id, sent, store).catch(error => console.warn('Spyda could not keep a file on this device.', error))
+  return sent
 }
 
 export async function getAssetUrl(id: string) {

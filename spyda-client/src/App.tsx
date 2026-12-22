@@ -4,6 +4,7 @@ import { DownloadProvider } from './components/DownloadProvider'
 import { FeedbackHost } from './components/feedback/FeedbackHost'
 import InstallCard from './components/InstallCard'
 import UpdateReady from './components/UpdateReady'
+import { NewerElsewhere, OpenLatest } from './components/SyncStatus'
 import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useParams } from 'react-router-dom'
 import { AuthProvider, useAuth } from './lib/AuthContext'
@@ -166,6 +167,7 @@ function App() {
         <FeedbackHost />
         <InstallCard />
         <UpdateReady />
+        <NewerElsewhere />
         {/* The only boundary: with one per page, every move would flash the loading screen
             instead of keeping the current page up (see RouteMotion). */}
         <Suspense fallback={<SpydaSplash message="Loading" />}>
@@ -217,6 +219,7 @@ function App() {
               </ProtectedRoute>
             } />
           ))}
+          <Route path="/latest" element={<ProtectedRoute><OpenLatest /></ProtectedRoute>} />
           <Route path="/video" element={
             <ProtectedRoute>
               <WorkspaceErrorBoundary>
