@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('./drive/store', () => ({ DRIVE_UPDATED_EVENT: 'x', extension: () => '', readDocHtml: vi.fn(), readDrive: () => [], readFileBlob: vi.fn(), readSheetData: vi.fn() }))
-vi.mock('./studio/model', () => ({ readDoc: vi.fn(), readDocs: () => [] }))
+vi.mock('./studio/model', () => ({ readDoc: vi.fn(), readDocs: () => [], studioReady: async () => undefined }))
 
 const { completeMention, findMentions, matchItems, partialMention } = await import('./references')
 

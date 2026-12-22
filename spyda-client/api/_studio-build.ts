@@ -1,4 +1,8 @@
-import { HttpError, billingDb, refundGenerationCredits, type GenerationCharge } from './_billing.js';
+import type Anthropic from '@anthropic-ai/sdk';
+import { claudeClientFor, claudeKeyFrom, explainClaudeKeyError } from './_claude.js';
+import { askClaude, claudeProblem } from './_claude-text.js';
+import { reviewOperations } from './_review.js';
+import { HttpError, billingDb, refundGenerationCredits, reserveGenerationCredits, type GenerationCharge } from './_billing.js';
 import { buildAssistMessages, readAssistReply, userContent, type AssistResult } from './_assist.js';
 import { DEFAULT_OPENAI_TEXT_MODEL, flagshipTextModel, samplingFor } from './_models.js';
 import { readReferences, referencesBlock, type Reference } from './_references.js';
@@ -17,6 +21,8 @@ declare const process: {
  *      charged (pages x the level's price, reserve_studio_build_credits) before
  *      the model runs and refunded if it fails, so a stopped build costs only
  *      the pages written.
+ * The person also picks who builds it: GPT, Claude, or both, where GPT plans,
+ * Claude writes and designs, and GPT checks and corrects every page.
  * The pages come back as ordinary Studio operations (addPage ...), checked and
  * applied by the app like any other Spyda AI change.
  */
@@ -27,6 +33,7 @@ export const STUDIO_LEVELS = {
   expert: { label: 'Expert', model: flagshipTextModel, effort: 'high' as const, credits: 35 },
 };
 export type StudioLevel = keyof typeof STUDIO_LEVELS;
+export type StudioEngine = 'gpt' | 'claude' | 'duo';
 export const MAX_BUILD_PAGES = 50;
 export const MAX_BATCH_PAGES = 6;
 
@@ -34,7 +41,7 @@ export type OutlinePage = { title: string; brief: string };
 /** `source`: facts read from the websites in the request, carried with the outline so every batch has them. */
 export type Outline = { title: string; look: string; pages: OutlinePage[]; source?: string };
 
-type BuildCommon = { level: StudioLevel; topic: string; kind: 'ebook' | 'presentation'; pageSize: { width: number; height: number }; references: Reference[] };
+type BuildCommon = { level: StudioLevel; engine: StudioEngine; topic: string; kind: 'ebook' | 'presentation'; pageSize: { width: number; height: number }; references: Reference[] };
 export type OutlineInput = BuildCommon & { phase: 'outline'; pages: number };
 /** `styleSample`: the template being replaced, when its look is wanted (no reference pictures). */
 export type PagesInput = BuildCommon & { phase: 'pages'; outline: Outline; from: number; to: number; recent: unknown[]; styleSample: unknown[] };
@@ -44,12 +51,13 @@ const text = (value: unknown, max: number) => String(value ?? '').trim().slice(0
 export function readBuildInput(body: any): OutlineInput | PagesInput {
   const level = String(body?.level || '') as StudioLevel;
   if (!(level in STUDIO_LEVELS)) throw new HttpError(400, 'Pick how smart Spyda AI should be.');
+  const engine: StudioEngine = body?.engine === 'claude' || body?.engine === 'duo' ? body.engine : 'gpt';
   const topic = text(body?.topic, 6000);
   if (!topic) throw new HttpError(400, 'Say what the document is about.');
   const kind = body?.kind === 'ebook' ? 'ebook' : 'presentation';
   const width = Math.max(200, Math.min(8000, Number(body?.pageSize?.width) || (kind === 'ebook' ? 1200 : 1920)));
   const height = Math.max(200, Math.min(8000, Number(body?.pageSize?.height) || (kind === 'ebook' ? 1800 : 1080)));
-  const common = { level, topic, kind, pageSize: { width, height }, references: readReferences(body?.references) } as const;
+  const common = { level, engine, topic, kind, pageSize: { width, height }, references: readReferences(body?.references) } as const;
 
   if (body?.phase === 'outline') {
     const pages = Math.round(Number(body?.pages));
@@ -189,13 +197,28 @@ async function openAiJson(level: StudioLevel, messages: unknown[], key: string) 
   return { content, model: name };
 }
 
+/** The same request to Claude, at the level's effort. */
+async function claudeJson(input: BuildCommon, messages: any[], feature: string, client?: Anthropic) {
+  try {
+    const { text: content } = await askClaude({
+      feature, messages, client, maxTokens: 48000,
+      effort: STUDIO_LEVELS[input.level].effort,
+      timeoutMs: input.engine === 'duo' ? 185_000 : undefined,
+    });
+    if (!content) throw new HttpError(502, 'Claude returned nothing.');
+    return { content, model: 'claude' };
+  } catch (error) { throw Number((error as any)?.status) && !(error instanceof HttpError) ? error : claudeProblem(error); }
+}
+
 /**
  * The plan, or a question when the document is about something Spyda has no
  * facts on (a named project with no details and no readable website).
  */
-export async function planOutline(input: OutlineInput, key: string, readSites = readLinkedSites): Promise<{ outline?: Outline; question?: string; model: string }> {
+export async function planOutline(input: OutlineInput, key: string, readSites = readLinkedSites, client?: Anthropic): Promise<{ outline?: Outline; question?: string; model: string }> {
   const source = await readSites(input.topic);
-  const { content, model } = await openAiJson(input.level, buildOutlineMessages(input, source), key);
+  const { content, model } = input.engine === 'claude'
+    ? await claudeJson(input, buildOutlineMessages(input, source), 'studio-plan', client)
+    : await openAiJson(input.level, buildOutlineMessages(input, source), key);
   let parsed: any;
   try { parsed = JSON.parse(content.slice(content.indexOf('{'), content.lastIndexOf('}') + 1)); } catch { throw new HttpError(502, 'Spyda AI could not plan the pages. Nothing was charged; try again.'); }
   const question = text(parsed?.question, 1200);
@@ -207,12 +230,14 @@ export async function planOutline(input: OutlineInput, key: string, readSites = 
   return { outline, model };
 }
 
-export async function reserveStudioCredits(userId: string, level: StudioLevel, pages: number): Promise<GenerationCharge> {
-  const { data, error } = await billingDb().rpc('reserve_studio_build_credits', { p_user_id: userId, p_level: level, p_pages: pages });
+/** `price`: 'standard' for GPT, 'claude-standard' for Claude, 'review-standard' for GPT checking Claude's pages. */
+export async function reserveStudioCredits(userId: string, price: string, pages: number): Promise<GenerationCharge> {
+  const { data, error } = await billingDb().rpc('reserve_studio_build_credits', { p_user_id: userId, p_level: price, p_pages: pages });
   if (error) {
     const message = String(error.message || '');
     if (error.code === 'P0001' || /not enough/i.test(message)) throw new HttpError(402, 'Not enough Spyda credits for these pages. Top up your wallet and continue.');
     if (/reserve_studio_build_credits/.test(message) && /does not exist|could not find/i.test(message)) throw new HttpError(503, 'Paid ebook and slide building is not switched on yet (the studio build price migration has not been applied).');
+    if (error.code === '22023' && price.includes('-')) throw new HttpError(503, 'Building with Claude is not switched on yet (the Claude studio prices migration has not been applied). GPT still works.');
     throw new HttpError(500, 'Spyda could not charge credits for these pages.');
   }
   const row = Array.isArray(data) ? data[0] : data;
@@ -220,10 +245,35 @@ export async function reserveStudioCredits(userId: string, level: StudioLevel, p
   return { chargeId: String(row.charge_id), creditsCharged: Number(row.credits_charged || 0), tokensAwarded: Number(row.tokens_awarded || 0), walletBalance: Number(row.wallet_balance || 0) };
 }
 
-/** One batch of pages: charged first, refunded if the model fails or writes no page. */
-export async function writePages(userId: string, input: PagesInput, key: string): Promise<{ result: AssistResult; charge: GenerationCharge; model: string }> {
+/**
+ * Takes the credits for one batch. Claude on the person's own key costs only
+ * Spyda's 10-credit fee, and still runs when the wallet cannot cover it.
+ */
+async function reserveBatch(userId: string, input: PagesInput, ownKey: boolean) {
   const count = input.to - input.from + 1;
-  const charge = await reserveStudioCredits(userId, input.level, count);
+  if (input.engine === 'gpt') return { writing: await reserveStudioCredits(userId, input.level, count), review: null };
+  const writing = ownKey
+    ? await reserveGenerationCredits(userId, 'claude-key', false).catch(error => { if (error instanceof HttpError && error.status === 402) return null; throw error; })
+    : await reserveStudioCredits(userId, `claude-${input.level}`, count);
+  if (input.engine === 'claude') return { writing, review: null };
+  try {
+    return { writing, review: await reserveStudioCredits(userId, `review-${input.level}`, count) };
+  } catch (error) {
+    if (writing) await refundGenerationCredits(writing.chargeId);
+    throw error;
+  }
+}
+
+/** Both charges of a batch as one, for the app's receipt. */
+function together(writing: GenerationCharge | null, review: GenerationCharge | null): GenerationCharge | null {
+  if (!writing || !review) return writing ?? review;
+  return { chargeId: writing.chargeId, creditsCharged: writing.creditsCharged + review.creditsCharged, tokensAwarded: writing.tokensAwarded + review.tokensAwarded, walletBalance: review.walletBalance };
+}
+
+/** One batch of pages: charged first, refunded if the model fails or writes no page. */
+export async function writePages(userId: string, input: PagesInput, key: string, req?: any): Promise<{ result: AssistResult & { reviewed?: boolean }; charge: GenerationCharge | null; model: string }> {
+  const count = input.to - input.from + 1;
+  const { writing, review } = await reserveBatch(userId, input, Boolean(claudeKeyFrom(req)));
   try {
     const messages = buildAssistMessages({
       surface: 'studio',
@@ -231,15 +281,28 @@ export async function writePages(userId: string, input: PagesInput, key: string)
       document: { kind: input.kind, title: input.outline.title, pageSize: input.pageSize, pagesSoFar: input.from - 1, lastPages: input.recent, ...(input.styleSample.length ? { styleSample: input.styleSample } : {}) },
       references: input.references,
     });
-    const { content, model } = await openAiJson(input.level, messages, key);
-    const result = readAssistReply(content);
-    const added = result.operations.filter((op: any) => op && op.op === 'addPage').length;
-    if (!added) throw new HttpError(502, 'Spyda AI wrote no pages this time. Those credits were refunded; try again.');
+    const { content, model } = input.engine === 'gpt'
+      ? await openAiJson(input.level, messages, key)
+      : await claudeJson(input, messages, 'studio-build', claudeClientFor(req));
+    const result: AssistResult & { reviewed?: boolean } = readAssistReply(content);
     // Only new pages: nothing written earlier can be changed by a batch.
     result.operations = result.operations.filter((op: any) => op && op.op === 'addPage').slice(0, count);
-    return { result, charge, model };
-  } catch (error) {
-    await refundGenerationCredits(charge.chargeId);
+    if (!result.operations.length) throw new HttpError(502, 'Spyda AI wrote no pages this time. Those credits were refunded; try again.');
+    if (!review) return { result, charge: writing, model };
+    try {
+      const { operations } = await reviewOperations({ messages, operations: result.operations, references: input.references }, key, input.level === 'expert' ? flagshipTextModel() : STUDIO_LEVELS.standard.model(), input.level === 'expert' ? 'medium' : 'low');
+      return { result: { ...result, operations, reviewed: true }, charge: together(writing, review), model };
+    } catch (error) {
+      // Claude's pages are good to use as they are; only the check is given back.
+      console.warn('[studio-build] review skipped:', error instanceof Error ? error.message : error);
+      await refundGenerationCredits(review.chargeId);
+      return { result: { ...result, reviewed: false }, charge: writing, model };
+    }
+  } catch (raw) {
+    for (const charge of [writing, review]) if (charge) await refundGenerationCredits(charge.chargeId);
+    const explained = explainClaudeKeyError(req, raw);
+    // A reply that was not valid JSON, or a provider's own error, in plain words.
+    const error = explained instanceof HttpError ? explained : raw instanceof SyntaxError ? new HttpError(502, 'Spyda AI sent back pages it had not finished.') : input.engine === 'gpt' ? raw : claudeProblem(raw);
     if (error instanceof HttpError && !/refunded/i.test(error.message)) throw new HttpError(error.status, `${error.message} Those credits were refunded.`);
     throw error;
   }

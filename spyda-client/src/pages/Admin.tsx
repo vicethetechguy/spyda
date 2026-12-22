@@ -771,6 +771,13 @@ const CLAUDE_FEATURE_PRICE: Record<string, { label: string; credits: number | nu
   'video-export': { label: 'Video AI: export', credits: 250 },
   'video-media': { label: 'Video AI: media', credits: 250 },
   'video-mixer': { label: 'Video AI: mixer', credits: 250 },
+  'studio-build': { label: 'Ebooks and slides: Claude writes a batch', credits: null },
+  'studio-plan': { label: 'Ebooks and slides: Claude plans (free)', credits: null },
+  chat: { label: 'Workspace chat with Claude (free)', credits: null },
+  'assist-studio': { label: 'Spyda AI edits with Claude: ebooks and slides (free)', credits: null },
+  'assist-canvas': { label: 'Spyda AI edits with Claude: design canvas (free)', credits: null },
+  'assist-doc': { label: 'Spyda AI edits with Claude: Docs (free)', credits: null },
+  'assist-sheet': { label: 'Spyda AI edits with Claude: Sheets (free)', credits: null },
   'magic-layers': { label: 'Magic Layers Pro (Claude)', credits: 150 },
   'magic-ultra': { label: 'Magic Layers Ultra (Claude part only)', credits: 700 },
 }
@@ -869,7 +876,7 @@ function ClaudeCostsTab() {
               </tbody>
             </table>
           </div>
-          <p className="mt-3 text-xs text-muted-foreground">Priced at Claude Opus 5.5 rates: $4 per million tokens read, $20 per million written (reasoning counts as written), $5 per million cached, $0.20 per million read from cache. Motion studio stages are charged on the first run only; the two free reruns still cost Claude calls.</p>
+          <p className="mt-3 text-xs text-muted-foreground">Priced at Claude Opus 5.5 and 5.6 rates: $4 per million tokens read, $20 per million written (reasoning counts as written), $5 per million cached, $0.20 per million read from cache. Motion studio stages are charged on the first run only; the two free reruns still cost Claude calls.</p>
         </>
       ) : null}
     </section>

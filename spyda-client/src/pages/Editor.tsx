@@ -28,7 +28,8 @@ import { MAGIC_PRICES } from '../core/layer-plan'
 import { describeCanvas, isBackdrop, translateOperations } from '../lib/canvas-assist'
 import MagicLayersStudio from '../components/editor/MagicLayersStudio'
 import { requestCanvasAssist } from '../lib/chat'
-import { TOOLS_MODEL_MODE, spydaRequestHeaders } from '../lib/spyda-api'
+import { spydaRequestHeaders } from '../lib/spyda-api'
+import { pickedModel } from '../lib/ai-models'
 import { loadSourceImage } from '../lib/cutout'
 import { canvasKeyPan } from '../lib/canvas-navigation'
 import { encodeCanvas, hasTransparency, loadDrawable, pictureAt4K, renderAt4K, UHD_LONG_EDGE } from '../lib/image-4k'
@@ -1179,7 +1180,7 @@ export default function Editor() {
     try {
       const result = await requestCanvasAssist(
         { instruction, ...describeCanvas(design), attached },
-        await spydaRequestHeaders({ openai: '', groq: '' }, TOOLS_MODEL_MODE),
+        await spydaRequestHeaders({ openai: '', groq: '' }, pickedModel('tools')),
       )
       const { intents, skipped, extract } = translateOperations(design, result.operations, instruction)
       if (extract) {
@@ -1193,7 +1194,7 @@ export default function Editor() {
       const note = !intents.length
         ? ' No changes could be applied.'
         : skipped ? ` (${skipped} change${skipped > 1 ? 's' : ''} skipped.)` : ''
-      setAssistEntries(current => [...current, entry('assistant', `${result.reply}${note}`)])
+      setAssistEntries(current => [...current, { ...entry('assistant', `${result.reply}${note}`), by: result.by }])
     } catch (error) {
       setAssistEntries(current => [...current, entry('assistant', error instanceof Error ? error.message : 'Spyda AI could not change the design.', true)])
     } finally {

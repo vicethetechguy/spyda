@@ -73,16 +73,22 @@ export async function requireUser(req: any): Promise<BillingUser> {
   return { id };
 }
 
-/** 'groq' (Qwen 3.8 27B + GPT-Image 2.6), 'openai' (GPT-6.2 Sol), 'openai-astra' (GPT-6.3 Astra) or 'groq-only' (Groq alone, no images), as the app sends it. */
+/** 'groq' (Qwen 3.8 27B + GPT-Image 2.6), 'openai' (GPT-6.2 Sol), 'openai-astra' (GPT-6.3 Astra) 'groq-only' (Groq alone, no images), 'claude' (Claude) or 'duo' (GPT and Claude together), as the app sends it. */
 export function readModelMode(req: any, fallback?: unknown): string {
   const value = String(req?.headers?.['x-spyda-model-mode'] || fallback || '').trim().toLowerCase();
   if (value === 'groq-only') return 'groq-only';
-  if (value === 'openai-astra') return 'openai-astra';
+  if (value === 'openai-astra' || value === 'claude' || value === 'duo') return value;
   return value === 'groq' ? 'groq' : 'openai';
 }
 
+/** The price of a new picture. Claude makes none: GPT-Image draws it, at the flagship's price. */
+export function readPictureMode(req: any, fallback?: unknown): string {
+  const mode = readModelMode(req, fallback);
+  return mode === 'claude' || mode === 'duo' ? 'openai-astra' : mode;
+}
+
 /** Groq has no image model, so "Groq only" cannot make a new image. */
-export const GROQ_ONLY_NO_IMAGES = 'Groq only can chat and edit in Canvas mode, but it cannot make new images. Switch the AI model to GPT-6.3 Astra, GPT-6.2 Sol or Qwen 3.8 27B + GPT-Image 2.6 to generate a version.';
+export const GROQ_ONLY_NO_IMAGES = 'Groq only can chat and edit in Canvas mode, but it cannot make new images. Pick another model beside the message box to generate a version.';
 
 /** The caller pays with their own OpenAI key when they send one. */
 export function isByok(req: any): boolean {

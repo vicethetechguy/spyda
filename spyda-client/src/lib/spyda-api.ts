@@ -10,12 +10,6 @@ export const SPYDA_GROQ_GPT_IMAGE_ROUND_CREDITS = 20
 export const SPYDA_GPT_IMAGE_ONLY_ROUND_CREDITS = 30
 /** GPT-6.3 Astra (OpenAI's flagship) thinks at about 4x GPT-6.2 Sol's token price; the image model is the same. */
 export const SPYDA_GPT_ASTRA_ROUND_CREDITS = 60
-/**
- * The model Spyda AI uses inside the creation tools (ebooks and presentations
- * in Studio, Docs, Sheets and the design editor): GPT-6.3 Astra, OpenAI's
- * flagship. The server falls back to Groq if OpenAI fails (api/_chat.ts).
- */
-export const TOOLS_MODEL_MODE = 'openai-astra'
 export const SPYDA_BYOK_ROUND_CREDITS = 5
 /** One Claude Opus 5.5 motion design. Priced in the database; shown before sending. */
 export const SPYDA_MOTION_CREDITS = 1500
@@ -25,7 +19,8 @@ export const CREDITS_PER_SPYDA = 1000
 export function getManagedGenerationCredits(provider: string): number {
   // Groq only chats and edits layers; it has no image model to charge for.
   if (provider === 'groq-only') return 0
-  if (provider === 'openai-astra') return SPYDA_GPT_ASTRA_ROUND_CREDITS
+  // Claude does the thinking; the picture is made by the same image model as with Astra.
+  if (provider === 'openai-astra' || provider === 'claude' || provider === 'duo') return SPYDA_GPT_ASTRA_ROUND_CREDITS
   return provider === 'openai'
     ? SPYDA_GPT_IMAGE_ONLY_ROUND_CREDITS
     : SPYDA_GROQ_GPT_IMAGE_ROUND_CREDITS
@@ -94,7 +89,10 @@ export function apiKeyRequestHeaders(keys: SpydaApiKeys): Record<string, string>
 export async function spydaRequestHeaders(keys: SpydaApiKeys, modelMode?: string): Promise<Record<string, string>> {
   const { data } = await supabase.auth.getSession()
   const token = data.session?.access_token
+  // The person's own Claude key only travels with requests that use Claude.
+  const claude = modelMode === 'claude' || modelMode === 'duo' ? await claudeKeyHeaders() : {}
   return {
+    ...claude,
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...(modelMode ? { 'x-spyda-model-mode': modelMode } : {}),
     ...apiKeyRequestHeaders(keys),

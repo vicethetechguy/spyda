@@ -7,7 +7,7 @@
  * Slides and ebooks are Studio documents; the Drive item only points at one.
  */
 import { createStore, del, get, set } from 'idb-keyval'
-import { deleteDoc as deleteStudioDoc, readDoc as readStudioDoc, readDocs as readStudioDocs, saveDoc as saveStudioDoc, newStudioId } from '../studio/model'
+import { deleteDoc as deleteStudioDoc, readDoc as readStudioDoc, readDocs as readStudioDocs, saveDoc as saveStudioDoc, newStudioId, studioLoaded, studioReadable } from '../studio/model'
 
 export type DriveKind = 'folder' | 'doc' | 'sheet' | 'slides' | 'ebook' | 'file'
 
@@ -43,8 +43,12 @@ export const newDriveId = (prefix = 'd') => newStudioId(prefix)
 
 const now = () => new Date().toISOString()
 
+/** The list as it should be while localStorage is too full to keep it: ebooks and slides are saved elsewhere, so they must still be listed. */
+let unwritten: DriveItem[] | null = null
+
 export function readDrive(): DriveItem[] {
   if (typeof window === 'undefined') return []
+  if (unwritten) return unwritten
   try {
     const raw = window.localStorage.getItem(DRIVE_KEY)
     const parsed = raw ? JSON.parse(raw) : []
@@ -56,6 +60,7 @@ export function readDrive(): DriveItem[] {
 
 function writeDrive(items: DriveItem[]) {
   window.localStorage.setItem(DRIVE_KEY, JSON.stringify(items))
+  unwritten = null
   window.dispatchEvent(new CustomEvent(DRIVE_UPDATED_EVENT))
 }
 
@@ -233,6 +238,8 @@ export function addStudioItem(studioId: string, parentId: string | null) {
  * Studio titles, and items whose Studio document was deleted there go away.
  */
 export function syncStudio() {
+  // Before the documents are read, every one of them would look deleted.
+  if (!studioLoaded() || !studioReadable()) return
   const items = readDrive()
   const docs = readStudioDocs()
   const byId = new Map(docs.map(doc => [doc.id, doc]))
@@ -250,7 +257,12 @@ export function syncStudio() {
     changed = true
     next.push({ id: newDriveId(doc.kind === 'ebook' ? 'ebook' : 'slides'), kind: doc.kind === 'ebook' ? 'ebook' : 'slides', name: doc.title, parentId: null, starred: false, trashedAt: null, createdAt: doc.createdAt, updatedAt: doc.updatedAt, openedAt: null, studioId: doc.id })
   }
-  if (changed) writeDrive(next)
+  if (!changed && !unwritten) return
+  try { writeDrive(next) } catch (error) {
+    console.warn('This browser is full, so Spyda Drive could not keep its list.', error)
+    unwritten = next
+    if (changed) window.dispatchEvent(new CustomEvent(DRIVE_UPDATED_EVENT))
+  }
 }
 
 /** A copy next to the original, named "Copy of …". */

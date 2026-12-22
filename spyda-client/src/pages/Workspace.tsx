@@ -2,6 +2,7 @@ import { SecureImage } from '../components/secure/SecureMedia'
 import { spydaAlert } from '../components/SpydaDialog'
 import { useState, useRef, useCallback, useEffect, useMemo, type FormEvent } from 'react'
 import { useAuth } from '../lib/AuthContext'
+import { useAiModel } from '../lib/ai-models'
 import { useEnter } from '../lib/use-enter'
 import { supabase } from '../lib/supabase'
 import { type AtomBox } from '../lib/design'
@@ -32,11 +33,9 @@ import {
   Loader2,
   Download,
   RotateCcw,
-  ChevronDown,
   X,
   Check,
   Zap,
-  Bot,
   ShieldCheck,
   ArrowLeft,
   Search,
@@ -71,32 +70,9 @@ import { parseWalletTransaction, type WalletTransaction } from '../lib/wallet'
 import { devPreviewEnabled } from '../lib/dev-preview'
 import {
   SPYDA_BYOK_ROUND_CREDITS,
-  SPYDA_GPT_ASTRA_ROUND_CREDITS,
-  SPYDA_GPT_IMAGE_ONLY_ROUND_CREDITS,
   SPYDA_GROQ_GPT_IMAGE_ROUND_CREDITS,
   forgetClaudeKey,
 } from '../lib/spyda-api'
-
-/* ═══════════════════════════════════════════════
-   AI Model Definitions
-   ═══════════════════════════════════════════════ */
-
-type AiModel = {
-  id: string
-  label: string
-  description: string
-  /** The exact models it runs (the defaults in api/_models.ts, api/_chat.ts and api/_assist.ts). */
-  models: string[]
-  credits: number
-  provider: string
-}
-
-const AI_MODELS: AiModel[] = [
-  { id: 'openai-astra', label: 'GPT-6.3 Astra', description: 'OpenAI’s flagship, best results', models: ['gpt-6.3-astra', 'gpt-image-2.6-sunburst'], credits: SPYDA_GPT_ASTRA_ROUND_CREDITS, provider: 'openai-astra' },
-  { id: 'openai', label: 'GPT-6.2 Sol', description: 'OpenAI, balanced', models: ['gpt-6.2-sol', 'gpt-image-2.6-sunburst'], credits: SPYDA_GPT_IMAGE_ONLY_ROUND_CREDITS, provider: 'openai' },
-  { id: 'groq', label: 'Qwen 3.8 27B + GPT-Image 2.6', description: 'Groq for thinking, OpenAI for images', models: ['qwen/qwen3.8-27b', 'gpt-image-2.6-sunburst'], credits: SPYDA_GROQ_GPT_IMAGE_ROUND_CREDITS, provider: 'groq' },
-  { id: 'groq-only', label: 'Qwen 3.8 27B', description: 'Groq only: chat and Canvas edits, no new images', models: ['qwen/qwen3.8-27b'], credits: 0, provider: 'groq-only' },
-]
 
 type GenerationQaReport = {
   ok?: boolean
@@ -186,29 +162,15 @@ export default function Workspace() {
   })
   const contentRef = useRef<HTMLDivElement>(null)
   useEnter(contentRef, activeId)
-  const [aiModel, setAiModel] = useState<AiModel>(() => AI_MODELS.find(model => model.id === 'groq')!)
+  const [chatModel] = useAiModel('chat')
+  // Collectibles only need a picture model, so Claude and Qwen alone fall back to one that draws.
+  const pictureModel = chatModel === 'claude' || chatModel === 'duo' ? 'openai' : chatModel === 'groq-only' ? 'groq' : chatModel
   const [topbarSlot, setTopbarSlot] = useState<HTMLElement | null>(null)
   const [chatSeed, setChatSeed] = useState<ChatSeed | null>(null)
   const seedChat = useCallback((seed: Omit<ChatSeed, 'key'>) => {
     setChatSeed({ ...seed, key: `${Date.now()}` })
     setActiveId('canvas')
   }, [])
-  const [modelMenuOpen, setModelMenuOpen] = useState(false)
-  // While the model menu is open, 1-4 pick a model and Escape closes it.
-  useEffect(() => {
-    if (!modelMenuOpen) return
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') { setModelMenuOpen(false); return }
-      const picked = AI_MODELS[Number(event.key) - 1]
-      if (picked && !event.ctrlKey && !event.metaKey && !event.altKey) {
-        event.preventDefault()
-        setAiModel(picked)
-        setModelMenuOpen(false)
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [modelMenuOpen])
   const [profilePic, setProfilePic] = useState<string | null>(null)
   const [walletRefreshKey, setWalletRefreshKey] = useState(0)
   const [welcomeClaim, setWelcomeClaim] = useState<WelcomeRewardClaim | null>(null)
@@ -387,52 +349,6 @@ export default function Workspace() {
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
             {/* The chat draws its history, new-chat and canvas-mode buttons here. */}
             {activeId === 'canvas' && <div ref={setTopbarSlot} className="contents" />}
-            {/* AI Model Switcher */}
-            <div className="relative">
-              <button
-                onClick={() => setModelMenuOpen(!modelMenuOpen)}
-                aria-label="AI model"
-                className="spyda-glass inline-flex h-8 items-center gap-1.5 rounded-lg bg-surface-raised px-2 text-xs sm:gap-2 sm:px-3 font-medium text-muted-foreground hover:bg-white/[0.06] transition-colors"
-              >
-                <Bot className="w-3.5 h-3.5 text-primary" />
-                <span className="hidden sm:inline">{aiModel.label}</span>
-                <ChevronDown className={`w-3 h-3 transition-transform ${modelMenuOpen ? 'rotate-180' : ''}`} />
-              </button>
-              {modelMenuOpen && (
-                <>
-                  <div className="fixed inset-0 z-40" onClick={() => setModelMenuOpen(false)} />
-                  <div role="menu" aria-label="AI model" className="glass glass-strong glass-blur absolute right-0 top-10 z-50 w-[19rem] rounded-xl border p-1.5 shadow-2xl animate-fade-in">
-                    {AI_MODELS.map((m, index) => {
-                      const chosen = aiModel.id === m.id
-                      return (
-                        <button
-                          key={m.id}
-                          type="button"
-                          role="menuitemradio"
-                          aria-checked={chosen}
-                          onClick={() => { setAiModel(m); setModelMenuOpen(false) }}
-                          className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors hover:bg-white/[0.06]"
-                        >
-                          <span className="min-w-0 flex-1">
-                            <span className={`flex items-center gap-1.5 text-[13px] font-medium ${chosen ? 'text-foreground' : 'text-foreground/85'}`}>
-                              {m.label}
-                              <span className="ml-auto shrink-0 text-[10px] font-normal tabular-nums text-muted-foreground">{m.credits ? `${m.credits} credits` : 'Free'}</span>
-                            </span>
-                            <span className="mt-0.5 block text-[11px] leading-4 text-muted-foreground">{m.description}</span>
-                            <span className="mt-1 flex flex-wrap gap-1">
-                              {m.models.map(name => <code key={name} className="rounded bg-white/[0.06] px-1.5 py-px font-mono text-[10px] text-foreground/75">{name}</code>)}
-                            </span>
-                          </span>
-                          {chosen
-                            ? <Check className="h-4 w-4 shrink-0 text-primary" aria-label="Selected" />
-                            : <span className="w-4 shrink-0 text-center text-[11px] tabular-nums text-muted-foreground/60" aria-hidden="true">{index + 1}</span>}
-                        </button>
-                      )
-                    })}
-                  </div>
-                </>
-              )}
-            </div>
             <WalletNotificationCenter userId={user?.id} onOpenWallet={() => setActiveId('wallet')} />
             <button 
               onClick={() => setActiveId('settings')}
@@ -451,7 +367,7 @@ export default function Workspace() {
         <div ref={contentRef} className={`min-h-0 flex-1 flex flex-col ${activeId === 'canvas' ? 'overflow-hidden' : 'overflow-y-auto'}`}>
           {activeId === 'canvas' && (
             <ChatView
-              modelProvider={aiModel.provider}
+              modelProvider={chatModel}
               headerSlot={topbarSlot}
               seed={chatSeed}
               onOpenWallet={() => setActiveId('wallet')}
@@ -463,7 +379,7 @@ export default function Workspace() {
           {['projects', 'p-active', 'p-archived'].includes(activeId) && <ProjectsView initialFilter={activeId === 'p-archived' ? 'archived' : 'active'} onOpenProject={handleOpenProject} onNewDesign={() => setActiveId('canvas')} />}
           {activeId === 'templates' && <TemplatesView onUseTemplate={handleUseTemplate} />}
           {activeId === 'brand-assets' && <BrandStudio onUseInChat={text => seedChat({ text })} />}
-          {activeId === 'nft-maker' && <NftMaker key={user?.id} userId={user?.id} provider={aiModel.provider} />}
+          {activeId === 'nft-maker' && <NftMaker key={user?.id} userId={user?.id} provider={pictureModel} />}
           {activeId === 'whitepaper' && <WhitepaperView />}
           {activeId === 'guides' && <GuidesView />}
           {activeId === 'wallet' && <WalletView key={walletRefreshKey} onFund={() => setActiveId('fund')} onSend={() => setActiveId('wallet-send')} />}

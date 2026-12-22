@@ -3,7 +3,8 @@
  * one size; each page has a background, a transition (how it arrives) and
  * elements (text, pictures, video, audio, shapes) placed in percentages of
  * the page, each with an entrance effect. Media files live in IndexedDB
- * (asset store); the document itself is small JSON in localStorage.
+ * (asset store); the document itself is JSON in its own store
+ * (store.ts).
  */
 
 export type StudioKind = 'ebook' | 'presentation'
@@ -196,32 +197,7 @@ export function makeDoc(kind: StudioKind, size: StudioSize = SIZES[kind][0]): St
 
 /* ── storage ───────────────────────────────────────────────────────── */
 
-const KEY = 'spyda.studio.v1'
-
-export function readDocs(): StudioDoc[] {
-  try {
-    const raw = window.localStorage.getItem(KEY)
-    const list = raw ? JSON.parse(raw) : []
-    return Array.isArray(list) ? list.filter(doc => doc && typeof doc.id === 'string' && Array.isArray(doc.pages)) : []
-  } catch {
-    return []
-  }
-}
-
-export function readDoc(id: string) {
-  return readDocs().find(doc => doc.id === id) ?? null
-}
-
-export function saveDoc(doc: StudioDoc) {
-  const next = { ...doc, updatedAt: new Date().toISOString() }
-  const others = readDocs().filter(item => item.id !== doc.id)
-  window.localStorage.setItem(KEY, JSON.stringify([next, ...others]))
-  return next
-}
-
-export function deleteDoc(id: string) {
-  window.localStorage.setItem(KEY, JSON.stringify(readDocs().filter(doc => doc.id !== id)))
-}
+export { deleteDoc, docSaved, readDoc, readDocs, saveDoc, saveLeaving, saveState, studioLoaded, studioReadable, studioReady, STUDIO_UPDATED_EVENT } from './store'
 
 /** Every media reference a document uses (for exports and cleanup). */
 export function mediaRefs(doc: StudioDoc) {

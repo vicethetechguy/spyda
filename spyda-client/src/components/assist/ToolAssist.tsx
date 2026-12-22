@@ -10,8 +10,8 @@ import type { Reference } from '../../lib/references'
 
 const entry = (role: AssistEntry['role'], text: string, error = false): AssistEntry => ({ id: `${Date.now()}-${Math.random()}`, role, text, error })
 
-/** Runs `work` for each request; it returns Spyda's reply as it should be shown. */
-export function useToolAssist(work: (instruction: string, attached: Reference[]) => Promise<string>, fallbackError = 'Spyda AI could not do that. Try again.') {
+/** Runs `work` for each request; it returns Spyda's reply as it should be shown, and who answered. */
+export function useToolAssist(work: (instruction: string, attached: Reference[]) => Promise<string | { text: string; by?: string }>, fallbackError = 'Spyda AI could not do that. Try again.') {
   const [entries, setEntries] = useState<AssistEntry[]>([])
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
@@ -27,7 +27,8 @@ export function useToolAssist(work: (instruction: string, attached: Reference[])
     setBusy(true)
     try {
       const reply = await workRef.current(instruction, attached)
-      setEntries(current => [...current, entry('assistant', reply)])
+      const { text, by } = typeof reply === 'string' ? { text: reply, by: undefined } : reply
+      setEntries(current => [...current, { ...entry('assistant', text), by }])
     } catch (error) {
       setEntries(current => [...current, entry('assistant', error instanceof Error ? error.message : fallbackError, true)])
     } finally {

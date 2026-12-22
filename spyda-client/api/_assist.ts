@@ -1,6 +1,9 @@
+import type Anthropic from '@anthropic-ai/sdk';
 import { HttpError } from './_billing.js';
+import { askClaude, claudeLabel, claudeProblem } from './_claude-text.js';
+import { reviewOperations } from './_review.js';
 import type { ChatKeys, ChatProvider } from './_chat.js';
-import { DEFAULT_OPENAI_TEXT_MODEL, flagshipTextModel, samplingFor } from './_models.js';
+import { DEFAULT_OPENAI_TEXT_MODEL, flagshipTextModel, gptLabel, samplingFor } from './_models.js';
 import { readReferences, referencePictures, referencesBlock, type Reference } from './_references.js';
 import { groqChatModel } from './_chat.js';
 
@@ -148,7 +151,8 @@ export type AssistSurface = 'canvas' | 'studio' | 'doc' | 'sheet';
 export type AssistInput =
   | { surface: 'canvas'; instruction: string; canvas: { width: number; height: number }; layers: AssistLayer[]; references: Reference[]; sites?: string }
   | { surface: 'studio' | 'doc' | 'sheet'; instruction: string; document: Record<string, unknown>; references: Reference[]; sites?: string };
-export type AssistResult = { reply: string; operations: unknown[] };
+/** `by`: the model or models that did it, as people know them. */
+export type AssistResult = { reply: string; operations: unknown[]; by?: string };
 
 export function readAssistInput(body: any): AssistInput {
   const instruction = String(body?.instruction || '').trim().slice(0, 8000);
@@ -245,7 +249,7 @@ async function requestFrom(provider: ChatProvider, key: string, input: AssistInp
     throw new Error(`${ENDPOINTS[provider].label}: ${err.error?.message || 'Spyda AI is unavailable right now.'}`);
   }
   const payload = await response.json();
-  return readAssistReply(String(payload?.choices?.[0]?.message?.content || ''));
+  return { ...readAssistReply(String(payload?.choices?.[0]?.message?.content || '')), by: provider === 'openai' ? gptLabel(model) : 'Qwen' };
 }
 
 /** `flagship`: the person picked GPT-6.3 Astra, so OpenAI requests use it. */
@@ -260,4 +264,29 @@ export async function requestAssist(input: AssistInput, keys: ChatKeys, order: C
     }
   }
   throw new Error(errors.join(' '));
+}
+
+/**
+ * The person picked Claude, or GPT and Claude together: Claude makes the
+ * change and, together, GPT corrects it. When Claude cannot answer, GPT does
+ * the whole job; `by` always says who really did it.
+ */
+export async function assistWithClaude(mode: 'claude' | 'duo', input: AssistInput, keys: ChatKeys, client?: Anthropic): Promise<AssistResult> {
+  const messages = buildAssistMessages(input);
+  let result: AssistResult;
+  try {
+    const { text } = await askClaude({ feature: `assist-${input.surface}`, messages, effort: input.surface === 'canvas' ? 'low' : 'medium', maxTokens: 32000, client, timeoutMs: mode === 'duo' ? 180_000 : undefined });
+    result = { ...readAssistReply(text), by: claudeLabel() };
+  } catch (error) {
+    if (keys.openai) return requestAssist(input, { openai: keys.openai }, ['openai'], true);
+    throw claudeProblem(error);
+  }
+  if (mode === 'duo' && keys.openai && result.operations.length) {
+    const model = flagshipTextModel();
+    try {
+      const { operations } = await reviewOperations({ messages, operations: result.operations, references: input.references }, keys.openai, model);
+      return { ...result, operations, by: `${claudeLabel()} + ${gptLabel(model)}` };
+    } catch (error) { console.warn('[assist] review skipped:', error instanceof Error ? error.message : error); }
+  }
+  return result;
 }

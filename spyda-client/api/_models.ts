@@ -18,8 +18,10 @@ export const DEFAULT_OPENAI_IMAGE_MODEL = "gpt-image-2.6-sunburst";
 /** OpenAI's flagship GPT, picked in Spyda's model menu as "GPT-6.3 Astra" (model mode "openai-astra"). */
 export const FLAGSHIP_OPENAI_TEXT_MODEL = "gpt-6.3-astra";
 export const flagshipTextModel = () => process.env.OPENAI_FLAGSHIP_MODEL || FLAGSHIP_OPENAI_TEXT_MODEL;
-/** True when the person picked the flagship GPT in the model menu. */
-export const wantsFlagship = (mode: unknown) => String(mode || "").toLowerCase().includes("astra");
+/** True when GPT requests should use the flagship: it was picked, or it works with (or stands in for) Claude. */
+export const wantsFlagship = (mode: unknown) => /astra|claude|duo/.test(String(mode || "").toLowerCase());
+/** A GPT's name as people see it in the model picker. */
+export const gptLabel = (model: string) => model.startsWith("gpt-6.3-astra") ? "GPT-6.3 Astra" : model.startsWith("gpt-6.2-sol") ? "GPT-6.2 Sol" : "GPT";
 
 export const imageModel = process.env.OPENAI_IMAGE_MODEL || DEFAULT_OPENAI_IMAGE_MODEL;
 export const analysisModel = process.env.OPENAI_ANALYSIS_MODEL || DEFAULT_OPENAI_TEXT_MODEL;

@@ -64,7 +64,7 @@ describe('Studio build: pages and levels', () => {
     const input = readBuildInput({ ...base, phase: 'pages', outline, from: 1, to: 2 }) as any;
     const { result, charge } = await writePages('user-1', input, 'key');
     expect(db.reserved).toEqual([{ level: 'advanced', pages: 2 }]);
-    expect(charge.creditsCharged).toBe(40);
+    expect(charge?.creditsCharged).toBe(40);
     expect(result.operations.map((op: any) => op.op)).toEqual(['addPage', 'addPage']);
     expect(db.refunded).toEqual([]);
   });

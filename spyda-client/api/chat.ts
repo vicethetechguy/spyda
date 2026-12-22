@@ -1,8 +1,12 @@
-import { buildEditPrompt, chatProviderOrder, readTurns, requestChatReply } from './_chat.js';
-import { readAssistInput, requestAssist } from './_assist.js';
+import Anthropic from '@anthropic-ai/sdk';
+import { claudeProblem } from './_claude-text.js';
+import { buildEditPrompt, chatProviderOrder, readTurns, replyWithClaude, requestChatReply } from './_chat.js';
+import { assistWithClaude, readAssistInput, requestAssist } from './_assist.js';
+import { claudeAvailable, claudeClientFor, explainClaudeKeyError } from './_claude.js';
 import { planOutline, readBuildInput, readLinkedSites, writePages } from './_studio-build.js';
 import { readReferences, referencePictures, referencesBlock } from './_references.js';
-import { billingSummary, isByok, readModelMode, requireUser, sendError, withGenerationCharge } from './_billing.js';
+import { billingSummary, isByok, readModelMode, readPictureMode, requireUser, sendError, withGenerationCharge } from './_billing.js';
+import { wantsFlagship } from './_models.js';
 import { imageModel, mapOutputSize, mapQuality, normalizeGeneratedImageOutput, requestOpenAiImageEdit } from './_utils.js';
 
 declare const process: {
@@ -38,14 +42,15 @@ export default async function handler(req: any, res: any) {
 
     // Studio: a whole ebook or deck, planned first (free), then written in charged batches.
     if (body.action === 'studio-build') {
-      if (!openaiKey) return res.status(500).json({ ok: false, error: 'Building ebooks and slides needs OPENAI_API_KEY.' });
       const input = readBuildInput(body);
+      if (input.engine !== 'claude' && !openaiKey) return res.status(500).json({ ok: false, error: 'Building ebooks and slides needs OPENAI_API_KEY.' });
+      if (input.engine !== 'gpt' && !claudeAvailable(req)) return res.status(503).json({ ok: false, error: 'Claude is not switched on here yet. Pick GPT, or add your own Claude key in Workspace Preferences.' });
       if (input.phase === 'outline') {
-        const { outline, question } = await planOutline(input, openaiKey);
+        const { outline, question } = await planOutline(input, openaiKey, undefined, claudeClientFor(req));
         return res.status(200).json({ ok: true, ...(outline ? { outline } : { question }) });
       }
-      const { result, charge } = await writePages(user.id, input, openaiKey);
-      return res.status(200).json({ ok: true, ...result, billing: billingSummary(charge) });
+      const { result, charge } = await writePages(user.id, input, openaiKey, req);
+      return res.status(200).json({ ok: true, ...result, ...(charge ? { billing: billingSummary(charge) } : {}) });
     }
 
     // Spyda AI in canvas mode: layer operations for the editor to validate and apply.
@@ -55,7 +60,9 @@ export default async function handler(req: any, res: any) {
       const input = readAssistInput(body);
       // Websites named in the request are read here, so Spyda AI works from what they actually show.
       input.sites = await readLinkedSites(input.instruction);
-      const result = await requestAssist(input, keys, chatProviderOrder(mode, keys), mode === 'openai-astra');
+      const result = (mode === 'claude' || mode === 'duo') && claudeAvailable(req)
+        ? await assistWithClaude(mode, input, keys, claudeClientFor(req))
+        : await requestAssist(input, keys, chatProviderOrder(mode, keys), wantsFlagship(mode));
       return res.status(200).json({ ok: true, ...result });
     }
 
@@ -76,7 +83,7 @@ export default async function handler(req: any, res: any) {
       }
       const { result: output, charge } = await withGenerationCharge(
         user.id,
-        readModelMode(req, body.modelMode),
+        readPictureMode(req, body.modelMode),
         isByok(req),
         async () => {
           const payload = await requestOpenAiImageEdit({
@@ -104,9 +111,14 @@ export default async function handler(req: any, res: any) {
       const last = turns[turns.length - 1];
       turns[turns.length - 1] = { ...last, text: `${last.text}${references}`, images: [...(last.images || []), ...referencePictures(mentioned)] };
     }
-    const result = await requestChatReply(turns, { groq: groqKey, openai: openaiKey }, readModelMode(req, body.modelMode));
+    const mode = readModelMode(req, body.modelMode);
+    const keys = { groq: groqKey, openai: openaiKey };
+    const result = (mode === 'claude' || mode === 'duo') && claudeAvailable(req)
+      ? await replyWithClaude(mode, turns, keys, claudeClientFor(req))
+      : await requestChatReply(turns, keys, mode);
     return res.status(200).json({ ok: true, ...result });
   } catch (error: any) {
-    return sendError(res, error, 'Spyda could not answer.');
+    const explained = explainClaudeKeyError(req, error);
+    return sendError(res, explained instanceof Anthropic.APIError ? claudeProblem(explained) : explained, 'Spyda could not answer.');
   }
 }

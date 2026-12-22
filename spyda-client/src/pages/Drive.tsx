@@ -16,7 +16,7 @@ import {
 import { downloadPlan, gridPreview, importFiles } from '../lib/drive/actions'
 import { makeWorkbook, parseCSV, sheetFromRows } from '../lib/drive/sheet-engine'
 import { markdownToHtml, textToHtml } from '../lib/drive/sanitize'
-import { makeDoc, saveDoc as saveStudioDoc, SIZES } from '../lib/studio/model'
+import { makeDoc, saveDoc as saveStudioDoc, SIZES, studioReady } from '../lib/studio/model'
 import { STUDIO_CSS } from '../lib/studio/style'
 
 /**
@@ -62,7 +62,8 @@ function useDriveItems() {
   const [items, setItems] = useState<DriveItem[]>(() => { syncStudio(); return readDrive() })
   useEffect(() => {
     const refresh = () => setItems(readDrive())
-    void purgeOldTrash()
+    // Ebooks and slides load a moment after the list; then names, dates and thumbnails catch up.
+    void studioReady().then(() => { syncStudio(); refresh(); return purgeOldTrash() })
     window.addEventListener(DRIVE_UPDATED_EVENT, refresh)
     window.addEventListener('storage', refresh)
     return () => { window.removeEventListener(DRIVE_UPDATED_EVENT, refresh); window.removeEventListener('storage', refresh) }

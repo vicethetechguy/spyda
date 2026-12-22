@@ -11,11 +11,12 @@ import {
 } from '../components/ui/icons'
 import SpydaSelect from '../components/ui/SpydaSelect'
 import ZoomViewport from '../components/ui/ZoomViewport'
+import type { SaveState } from '../lib/studio/store'
 import { useDownload } from '../components/DownloadProvider'
 import { putAsset, resolveAssetRef, assetIdToRef } from '../lib/asset-store'
 import { loadFontPreviews, previewFamily } from '../lib/fonts'
 import {
-  EFFECTS, FONTS, SIZES, TRANSITIONS, deleteDoc, makeDoc, makeElement, makePage, newStudioId, readDoc, readDocs, saveDoc,
+  EFFECTS, FONTS, SIZES, TRANSITIONS, deleteDoc, makeDoc, makeElement, makePage, newStudioId, readDoc, readDocs, saveDoc, saveLeaving, saveState, studioLoaded, studioReady, STUDIO_UPDATED_EVENT,
   type EffectId, type ElementType, type StudioDoc, type StudioElement, type StudioKind, type StudioPage, type TransitionId,
 } from '../lib/studio/model'
 import { STUDIO_CSS, animationStyle, elementBoxStyle, elementContentStyle, pageBackgroundStyle } from '../lib/studio/style'
@@ -23,12 +24,12 @@ import { EXPORT_FORMATS, exportDoc, type ExportFormat } from '../lib/studio/expo
 import { videoStill } from '../lib/studio/render'
 import { STUDIO_TEMPLATES } from '../lib/studio/templates'
 import SliderValue from '../components/ui/SliderValue'
-import AssistPanel, { sentAttachments, type AssistCopy, type AssistEntry } from '../components/editor/AssistPanel'
-import { applyStudioOperations, picturesUsed, describeStudio } from '../lib/studio/assist'
-import { asksForWholeDocument, batchSizeFor, buildBatches, buildReferences, requestOutline, requestPages, type BuildLevel } from '../lib/studio/build'
-import StudioBuildCard, { type BuildProgress } from '../components/studio/StudioBuildCard'
-import { requestToolAssist } from '../lib/chat'
-import { TOOLS_MODEL_MODE, spydaRequestHeaders } from '../lib/spyda-api'
+import AssistPanel, { type AssistCopy } from '../components/editor/AssistPanel'
+import { asksForWholeDocument } from '../lib/studio/build'
+import { anyBusy, hear, registerEditor, runBuild, runEdit, setBuild, stopBuild, useStudioSession } from '../lib/studio/session'
+import { isStarterDoc } from '../lib/studio/starter'
+import StudioBuildCard from '../components/studio/StudioBuildCard'
+import SpydaSplash from '../components/SpydaSplash'
 
 /**
  * Spyda Studio: an ebook maker and a presentation maker in one. Pages hold
@@ -80,10 +81,12 @@ type PageViewProps = {
   onElementPointerDown?: (event: ReactPointerEvent, element: StudioElement) => void
   onElementDoubleClick?: (element: StudioElement) => void
   onTextCommit?: (element: StudioElement, text: string) => void
+  /** Every keystroke, so a page closed mid-sentence keeps the words. */
+  onTextTyping?: (element: StudioElement, text: string) => void
   children?: ReactNode
 }
 
-function PageView({ doc, page, urls, mode, play, playKey, selectedId, editingId, editStart, onElementPointerDown, onElementDoubleClick, onTextCommit, children }: PageViewProps) {
+function PageView({ doc, page, urls, mode, play, playKey, selectedId, editingId, editStart, onElementPointerDown, onElementDoubleClick, onTextCommit, onTextTyping, children }: PageViewProps) {
   return (
     <div className={`sp-page ${play ? 'sp-play' : ''}`} style={pageBackgroundStyle(page, page.background.image ? urls.get(page.background.image) : null)}>
       {page.elements.map(element => {
@@ -109,6 +112,7 @@ function PageView({ doc, page, urls, mode, play, playKey, selectedId, editingId,
                 selection?.removeAllRanges()
                 selection?.addRange(range)
               }}
+              onInput={event => onTextTyping?.(element, event.currentTarget.innerText.replace(/\n$/, ''))}
               onBlur={event => onTextCommit?.(element, event.currentTarget.innerText.replace(/\n$/, ''))}
               onKeyDown={event => { event.stopPropagation(); if (event.key === 'Escape') (event.currentTarget as HTMLDivElement).blur() }}
               style={{ ...content, outline: 'none', cursor: 'text' }}
@@ -315,9 +319,41 @@ function TemplateGallery({ onUse }: { onUse: (id: string) => void }) {
   )
 }
 
+/** One saved ebook or deck, shown by its real first page. */
+function WorkCard({ doc, onOpen, onDelete }: { doc: StudioDoc; onOpen: () => void; onDelete: () => void }) {
+  const cover = useMemo(() => ({ ...doc, pages: doc.pages.slice(0, 1) }), [doc])
+  const urls = useMediaUrls(cover)
+  const { busy } = useStudioSession(doc.id)
+  const noun = doc.kind === 'ebook' ? 'page' : 'slide'
+  return (
+    <div className="group relative min-w-0">
+      <button type="button" onClick={onOpen} className="block w-full rounded-2xl text-left">
+        <span className="flex h-40 items-center justify-center">
+          {cover.pages[0] ? (
+            <span className="block overflow-hidden rounded-xl shadow-[0_14px_34px_-10px_rgba(0,0,0,0.75)] transition-transform duration-200 group-hover:-translate-y-1" style={{ aspectRatio: `${doc.size.width} / ${doc.size.height}`, ...(doc.size.width / doc.size.height < 1.4 ? { height: '100%' } : { width: '100%' }) }}>
+              <PageView doc={doc} page={cover.pages[0]} urls={urls} mode="thumb" />
+            </span>
+          ) : null}
+        </span>
+        <span className="mt-3 block truncate text-[13px] font-semibold">{doc.title}</span>
+        <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+          {busy ? <><Loader2 className="h-3 w-3 animate-spin text-primary" /> Spyda AI is writing…</> : <>{doc.kind === 'ebook' ? 'Ebook' : 'Presentation'} · {doc.pages.length} {noun}{doc.pages.length === 1 ? '' : 's'} · {new Date(doc.updatedAt).toLocaleDateString()}</>}
+        </span>
+      </button>
+      <button type="button" onClick={onDelete} aria-label={`Delete ${doc.title}`} title="Delete" className="absolute bottom-1 right-0 flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground opacity-100 transition-opacity hover:bg-red-500/15 hover:text-red-300 focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"><Trash2 className="h-3.5 w-3.5" /></button>
+    </div>
+  )
+}
+
 function StudioHome() {
   const navigate = useNavigate()
   const [docs, setDocs] = useState(readDocs)
+  const [showAll, setShowAll] = useState(false)
+  useEffect(() => {
+    const refresh = () => setDocs(readDocs())
+    window.addEventListener(STUDIO_UPDATED_EVENT, refresh)
+    return () => window.removeEventListener(STUDIO_UPDATED_EVENT, refresh)
+  }, [])
   const applyTemplate = (id: string) => {
     const template = STUDIO_TEMPLATES.find(item => item.id === id)
     if (!template) return
@@ -337,6 +373,16 @@ function StudioHome() {
         <h1 className="font-heading text-[15px] font-semibold">Ebooks &amp; presentations</h1>
       </header>
       <div className="mx-auto max-w-6xl px-5 py-8">
+        {docs.length ? (
+          <section className="mb-10">
+            <h2 className="font-heading text-lg font-semibold">Pick up where you left off</h2>
+            <p className="text-[12px] text-muted-foreground">Everything you make is saved here as you work.</p>
+            <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 lg:grid-cols-4">
+              {(showAll ? docs : docs.slice(0, 8)).map(doc => <WorkCard key={doc.id} doc={doc} onOpen={() => navigate(`/studio/${doc.id}`)} onDelete={() => { void spydaConfirm({ title: `Delete “${doc.title}”?`, message: 'This can’t be undone.', danger: true }).then(ok => { if (ok) deleteDoc(doc.id) }) }} />)}
+            </div>
+            {docs.length > 8 ? <button type="button" onClick={() => setShowAll(value => !value)} className="spyda-glass mt-5 h-9 rounded-full px-4 text-[12px] font-semibold">{showAll ? 'Show fewer' : `Show all ${docs.length}`}</button> : null}
+          </section>
+        ) : null}
         <div className="grid gap-4 md:grid-cols-2">
           {([['ebook', BookOpen, 'Make an ebook', 'Pages with text, pictures, video and audio. Export as EPUB 3, an interactive web book, PDF or images.', 'from-[#f7f3ea] to-[#e8dcc4]', '#1b1b1b'], ['presentation', Monitor, 'Make a presentation', 'Slides with entrance effects and transitions, video and sound. Present here, or export to PowerPoint, PDF or HTML.', 'from-[#0b1210] to-[#173a2c]', '#ffffff']] as const).map(([kind, Icon, title, copy, gradient, ink]) => (
             <div key={kind} className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#111214]">
@@ -354,21 +400,6 @@ function StudioHome() {
           ))}
         </div>
         <TemplateGallery onUse={applyTemplate} />
-        <h2 className="mt-10 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">Your work</h2>
-        {docs.length ? (
-          <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {docs.map(doc => (
-              <div key={doc.id} className="group rounded-xl border border-white/[0.08] bg-[#111214] p-3 transition-colors hover:border-primary/40">
-                <button type="button" onClick={() => navigate(`/studio/${doc.id}`)} className="block w-full text-left">
-                  <span className="flex aspect-video items-center justify-center rounded-lg bg-white/[0.04]">{doc.kind === 'ebook' ? <BookOpen className="h-7 w-7 text-primary" /> : <Monitor className="h-7 w-7 text-primary" />}</span>
-                  <span className="mt-2 block truncate text-[13px] font-semibold">{doc.title}</span>
-                  <span className="text-[11px] text-muted-foreground">{doc.kind === 'ebook' ? 'Ebook' : 'Presentation'} · {doc.pages.length} page{doc.pages.length === 1 ? '' : 's'} · {new Date(doc.updatedAt).toLocaleDateString()}</span>
-                </button>
-                <button type="button" onClick={() => { void spydaConfirm({ title: `Delete “${doc.title}”?`, message: 'This can’t be undone.', danger: true }).then(ok => { if (ok) { deleteDoc(doc.id); setDocs(readDocs()) } }) }} className="mt-2 inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-red-300"><Trash2 className="h-3 w-3" /> Delete</button>
-              </div>
-            ))}
-          </div>
-        ) : <p className="mt-3 text-[13px] text-muted-foreground">Nothing yet. Pick an ebook or presentation size above to start.</p>}
       </div>
     </main>
   )
@@ -423,12 +454,17 @@ const ASSIST_COPY: Record<StudioKind, AssistCopy> = {
   },
 }
 
-/** A document still as it came from makeDoc: Spyda should plan the whole thing rather than edit. */
-function isStarterDoc(doc: StudioDoc) {
-  const starter = new Set(['Your book title', 'Your presentation', 'by Your Name', 'A short line about what is inside', 'Chapter 1', 'Your first point', 'Click to write'])
-  const texts = doc.pages.flatMap(page => page.elements.filter(element => element.type === 'text').map(element => element.text.trim()))
-  const media = doc.pages.some(page => page.elements.some(element => element.type !== 'text' && element.type !== 'shape'))
-  return !media && doc.pages.length <= 2 && texts.every(text => !text || starter.has(text) || text.startsWith('Start writing your story') || text.startsWith('Add text, pictures'))
+/** Says the work is kept, and says so plainly when it could not be. */
+function SaveBadge({ state, pending, onRetry }: { state: SaveState; pending: boolean; onRetry: () => void }) {
+  if (state === 'error') {
+    return <button type="button" onClick={onRetry} title="Your browser would not save this. Free some disk space, then try again. Download a copy to be safe." className="inline-flex h-7 shrink-0 items-center rounded-full bg-red-500/15 px-2.5 text-[11px] font-semibold text-red-200 hover:bg-red-500/25">Not saved. Try again</button>
+  }
+  const busy = pending || state === 'saving'
+  return (
+    <span role="status" title="Every change is saved on this device" className="hidden shrink-0 items-center gap-1.5 text-[11px] text-muted-foreground sm:inline-flex">
+      <span className={`h-1.5 w-1.5 rounded-full ${busy ? 'animate-pulse bg-white/40' : 'bg-primary'}`} />{busy ? 'Saving…' : 'Saved'}
+    </span>
+  )
 }
 
 function StudioEditor({ initial }: { initial: StudioDoc }) {
@@ -447,12 +483,9 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
   const [notice, setNotice] = useState<string | null>(null)
   const [guides, setGuides] = useState<{ v: boolean; h: boolean }>({ v: false, h: false })
   const [inspectorTab, setInspectorTab] = useState<'design' | 'ai'>(() => (isStarterDoc(initial) ? 'ai' : 'design'))
-  const [assistEntries, setAssistEntries] = useState<AssistEntry[]>([])
+  // Spyda AI's chat and builds live outside the editor, so they go on after leaving it.
+  const { entries: assistEntries, build, busy: assistBusy } = useStudioSession(initial.id)
   const [assistDraft, setAssistDraft] = useState('')
-  const [assistBusy, setAssistBusy] = useState(false)
-  // A whole ebook or deck: Spyda asks how many pages and how smart before it builds.
-  const [build, setBuild] = useState<{ topic: string; attached: Reference[]; progress: BuildProgress } | null>(null)
-  const stopBuild = useRef(false)
   const assistPanelRef = useRef<HTMLDivElement | null>(null)
   const [revealAssist, setRevealAssist] = useState(0)
   // On phones the inspector sits under the page: bring Spyda AI into view when it is opened.
@@ -470,11 +503,55 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
 
   useEffect(() => { loadFontPreviews() }, [])
 
-  // Autosave.
+  /* Saving: shortly after every change, and at once when the page is left,
+     closed or put in the background, with any text still being typed. */
+  const savedDoc = useRef(initial)
+  const typing = useRef<{ id: string; text: string } | null>(null)
+  const [saving, setSaving] = useState(() => saveState(initial.id))
+  const latest = useCallback(() => {
+    const live = typing.current
+    return live
+      ? { ...docRef.current, pages: docRef.current.pages.map(item => ({ ...item, elements: item.elements.map(element => (element.id === live.id ? { ...element, text: live.text } : element)) })) }
+      : docRef.current
+  }, [])
+  const save = useCallback(() => {
+    if (docRef.current === savedDoc.current) return
+    savedDoc.current = docRef.current
+    saveDoc(docRef.current)
+  }, [])
   useEffect(() => {
-    const timer = window.setTimeout(() => saveDoc(doc), 500)
+    if (doc === savedDoc.current) return
+    const timer = window.setTimeout(save, 400)
     return () => window.clearTimeout(timer)
-  }, [doc])
+  }, [doc, save])
+  useEffect(() => {
+    const unsaved = () => docRef.current !== savedDoc.current || Boolean(typing.current)
+    const leaving = () => { if (unsaved()) { savedDoc.current = docRef.current; saveLeaving(latest()) } }
+    const hidden = () => { if (document.visibilityState === 'hidden') leaving() }
+    // The browser's own "Leave site?" question, only when something would really be lost.
+    const closing = (event: BeforeUnloadEvent) => { if (anyBusy() || saveState(initial.id) === 'error') event.preventDefault() }
+    window.addEventListener('pagehide', leaving)
+    window.addEventListener('beforeunload', closing)
+    document.addEventListener('visibilitychange', hidden)
+    return () => {
+      window.removeEventListener('pagehide', leaving)
+      window.removeEventListener('beforeunload', closing)
+      document.removeEventListener('visibilitychange', hidden)
+      if (readDoc(initial.id)) leaving()
+    }
+  }, [initial.id, latest])
+  // Saved or not, and the same document changed in another tab or renamed in Drive.
+  useEffect(() => {
+    const onUpdate = (event: Event) => {
+      const { id, remote } = (event as CustomEvent<{ id: string; remote: boolean }>).detail
+      if (id !== initial.id) return
+      setSaving(saveState(id))
+      const other = remote ? readDoc(id) : null
+      if (other && docRef.current === savedDoc.current && !typing.current) { savedDoc.current = other; docRef.current = other; setDoc(other) }
+    }
+    window.addEventListener(STUDIO_UPDATED_EVENT, onUpdate)
+    return () => window.removeEventListener(STUDIO_UPDATED_EVENT, onUpdate)
+  }, [initial.id])
 
   const change = useCallback((update: (current: StudioDoc) => StudioDoc, key = '') => {
     const current = docRef.current
@@ -512,142 +589,36 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
     setDoc(following)
   }, [])
 
-  /** The person's pictures that Spyda placed are stored like any upload. */
-  const storePictures = async (operations: unknown[], pictures: string[]) => {
-    const stored: string[] = []
-    for (const number of picturesUsed(operations)) {
-      const source = pictures[number - 1]
-      if (source) stored[number - 1] = assetIdToRef(await putAsset(await (await fetch(source)).blob()))
-    }
-    return stored
-  }
-
-  /** Spyda AI: the document out as JSON, checked operations back in, one undo step. */
-  const runEdit = useCallback(async (instruction: string, attached: Reference[] = [], echo = true) => {
-    if (assistBusy) return
-    const entry = (role: AssistEntry['role'], text: string, error = false): AssistEntry => ({ id: `${Date.now()}-${Math.random()}`, role, text, error })
-    if (echo) setAssistEntries(current => [...current, { ...entry('user', instruction), attachments: sentAttachments(attached) }])
-    setAssistDraft('')
-    setAssistBusy(true)
-    const asked = docRef.current
-    const at = Math.min(selection.page, asked.pages.length - 1)
-    try {
-      const result = await requestToolAssist(
-        'studio',
-        { instruction, document: describeStudio(asked, at), attached },
-        await spydaRequestHeaders({ openai: '', groq: '' }, TOOLS_MODEL_MODE),
-      )
-      // Apply to the document as it is now: edits made while Spyda worked are kept.
-      // The person's pictures that Spyda placed are stored like any upload.
-      const applied = applyStudioOperations(docRef.current, result.operations, await storePictures(result.operations, result.pictures))
-      if (applied.applied) {
-        change(() => applied.doc)
-        const firstNew = applied.addedPageIds[0]
-        const target = firstNew ? applied.doc.pages.findIndex(item => item.id === firstNew) : -1
-        setSelection(current => ({ page: target >= 0 ? target : Math.min(current.page, applied.doc.pages.length - 1), element: null }))
-        setPlayKey(key => key + 1)
-      }
-      const note = !applied.applied
-        ? ' No changes could be applied.'
-        : applied.skipped ? ` (${applied.skipped} change${applied.skipped > 1 ? 's' : ''} skipped.)` : ''
-      setAssistEntries(current => [...current, entry('assistant', `${result.reply}${note}`)])
-    } catch (error) {
-      setAssistEntries(current => [...current, entry('assistant', error instanceof Error ? error.message : 'Spyda AI could not change the document.', true)])
-    } finally {
-      setAssistBusy(false)
-    }
-  }, [assistBusy, change, selection.page])
-
-  /** Plans the outline (free), then writes and charges the pages a few at a time; each batch is one undo step. */
-  const runBuild = useCallback(async (pages: number, level: BuildLevel, replace: boolean, answered?: { topic: string; attached: Reference[] }) => {
-    if (!build || assistBusy) return
-    const { topic, attached } = answered ?? build
-    if (answered) setBuild(current => (current ? { ...current, ...answered } : current))
-    const say = (text: string, error = false) => setAssistEntries(current => [...current, { id: `${Date.now()}-${Math.random()}`, role: 'assistant', text, error }])
-    const progress = (next: BuildProgress) => setBuild(current => (current ? { ...current, progress: next } : current))
-    stopBuild.current = false
-    setAssistBusy(true)
-    progress({ stage: 'outline' })
-    let done = 0
-    let written = 0
-    let spent = 0
-    let total = pages
-    try {
-      const headers = await spydaRequestHeaders({ openai: '', groq: '' }, TOOLS_MODEL_MODE)
-      const references = await buildReferences(topic, attached)
-      const asked = docRef.current
-      const base = { topic, level, kind: asked.kind, pageSize: { width: asked.size.width, height: asked.size.height }, references }
-      const { outline, question } = await requestOutline({ ...base, pages }, headers)
-      if (!outline) {
-        // Nothing to go on (a named project with no details or readable website): ask, charge nothing.
-        progress({ stage: 'question', pages, level, replace })
-        say(question || 'Tell me more about what this is for, and I will plan it.')
-        return
-      }
-      total = outline.pages.length
-      // A blank starter, or the template being replaced, gives way to the new pages once the first batch lands.
-      const starter = isStarterDoc(asked) || replace ? new Set(asked.pages.map(item => item.id)) : null
-      // The template's design guides the first pages only when no reference picture sets the look.
-      const styleSample = replace && !isStarterDoc(asked) && !references.some(item => item.image) ? describeStudio(asked, 0).pages.slice(0, 2) : []
-      for (const [from, to] of buildBatches(total, batchSizeFor(level))) {
-        if (stopBuild.current) break
-        progress({ stage: 'writing', done, to, total, spent })
-        const recent = describeStudio(docRef.current, 0).pages.filter(item => !starter?.has(item.id)).slice(-2)
-        const result = await requestPages({ ...base, outline, from, to, recent, styleSample: written ? [] : styleSample }, headers)
-        spent += result.billing?.creditsCharged ?? 0
-        const applied = applyStudioOperations(docRef.current, result.operations, await storePictures(result.operations, result.pictures))
-        if (applied.applied) {
-          const kept = starter ? applied.doc.pages.filter(item => !starter.has(item.id)) : applied.doc.pages
-          const next = kept.length ? { ...applied.doc, pages: kept } : applied.doc
-          change(() => next)
-          if (!written) {
-            const first = next.pages.findIndex(item => item.id === applied.addedPageIds[0])
-            setSelection({ page: Math.max(0, first), element: null })
-          }
-          written += applied.addedPageIds.length
-          setPlayKey(key => key + 1)
-        }
-        done = to
-      }
-      const stopped = stopBuild.current && done < total ? 'You stopped the build.' : undefined
-      progress({ stage: 'finished', done, total, spent, stopped })
-      say(stopped
-        ? `Stopped after ${written} ${asked.kind === 'ebook' ? 'pages' : 'slides'} of "${outline.title}". Ask me to continue any time.`
-        : `Built "${outline.title}": ${written} ${asked.kind === 'ebook' ? 'pages' : 'slides'}, ${spent.toLocaleString()} credits. Each batch is one step you can undo; ask me to change anything.`)
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Spyda AI could not build the document.'
-      // Nothing written: the message alone says it. Otherwise the card keeps the tally of what was paid.
-      if (written) progress({ stage: 'finished', done, total, spent, stopped: message })
-      else setBuild(null)
-      say(written ? `${message} The ${written} pages already written are kept.` : message, true)
-    } finally {
-      setAssistBusy(false)
-    }
-  }, [assistBusy, build, change])
+  // Spyda AI changes the open document through here, so each change shows at once and can be undone.
+  useEffect(() => registerEditor(initial.id, {
+    read: () => docRef.current,
+    change: update => change(update),
+    show: pageId => {
+      const at = pageId ? docRef.current.pages.findIndex(item => item.id === pageId) : -1
+      setSelection(current => ({ page: at >= 0 ? at : Math.min(current.page, docRef.current.pages.length - 1), element: null }))
+      setPlayKey(key => key + 1)
+    },
+  }), [change, initial.id])
 
   /** A new request: a whole ebook or deck gets the setup card first; anything else is an edit. */
   const runAssist = useCallback((instruction: string, attached: Reference[] = []) => {
     if (assistBusy) return
-    const stage = build?.progress.stage
-    if (stage === 'outline' || stage === 'writing') return
-    const echo = () => setAssistEntries(current => [...current, { id: `${Date.now()}-${Math.random()}`, role: 'user', text: instruction, attachments: sentAttachments(attached) }])
+    const id = initial.id
+    setAssistDraft('')
+    hear(id, instruction, attached)
     // Spyda asked about the subject: this message is the answer, and the build goes on with it.
-    if (build && build.progress.stage === 'question') {
-      const { pages, level, replace } = build.progress
-      echo()
-      setAssistDraft('')
-      void runBuild(pages, level, replace, { topic: `${build.topic}\n\nMore about it, from the person: ${instruction}`, attached: [...build.attached, ...attached] })
+    if (build?.progress.stage === 'question' && build.plan) {
+      setBuild(id, { ...build, topic: `${build.topic}\n\nMore about it, from the person: ${instruction}`, attached: [...build.attached, ...attached] })
+      void runBuild(id, build.plan)
       return
     }
     if (isStarterDoc(docRef.current) || asksForWholeDocument(instruction)) {
-      echo()
-      setAssistDraft('')
-      setBuild({ topic: instruction, attached, progress: { stage: 'setup' } })
+      setBuild(id, { topic: instruction, attached, progress: { stage: 'setup' } })
       return
     }
-    setBuild(null)
-    void runEdit(instruction, attached)
-  }, [assistBusy, build, runBuild, runEdit])
+    setBuild(id, null)
+    void runEdit(id, instruction, attached, selection.page)
+  }, [assistBusy, build, initial.id, selection.page])
 
 
   const pageIndex = clamp(selection.page, 0, doc.pages.length - 1)
@@ -914,13 +885,14 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
 
       {/* Top bar */}
       <header className="flex h-12 shrink-0 items-center gap-1 border-b border-white/[0.06] bg-[#111214] px-2 sm:gap-2">
-        <button type="button" onClick={() => { saveDoc(docRef.current); navigate(fromDrive ? '/drive' : '/studio') }} aria-label={fromDrive ? 'Back to Drive' : 'All ebooks and presentations'} title={fromDrive ? 'Back to Drive' : 'All ebooks and presentations'} className="flex h-8 w-8 items-center justify-center rounded-md hover:bg-white/[0.08]"><img src="/assets/spyda-logo.png" alt="" className="h-5 w-5 object-contain" /></button>
+        <button type="button" onClick={() => navigate(fromDrive ? '/drive' : '/studio')} aria-label={fromDrive ? 'Back to Drive' : 'All ebooks and presentations'} title={fromDrive ? 'Back to Drive' : 'All ebooks and presentations'} className="flex h-8 w-8 items-center justify-center rounded-md hover:bg-white/[0.08]"><img src="/assets/spyda-logo.png" alt="" className="h-5 w-5 object-contain" /></button>
         <span className="hidden h-6 shrink-0 items-center gap-1 rounded-md bg-primary/15 px-2 text-[10px] font-semibold uppercase tracking-wide text-primary sm:inline-flex">{doc.kind === 'ebook' ? <BookOpen className="h-3 w-3" /> : <Monitor className="h-3 w-3" />}{doc.kind === 'ebook' ? 'Ebook' : 'Presentation'}</span>
         <input value={doc.title} onChange={event => change(current => ({ ...current, title: event.target.value }), 'title')} aria-label="Title" className="h-8 min-w-0 flex-1 rounded-md sm:w-56 sm:flex-none bg-transparent px-2 text-[13px] font-semibold outline-none hover:bg-white/[0.05] focus:bg-white/[0.06]" />
         <div className="flex shrink-0 items-center sm:ml-1 sm:gap-0.5">
           <button type="button" onClick={undo} disabled={!canUndo} title="Undo (Ctrl+Z)" aria-label="Undo" className="flex h-8 w-8 items-center justify-center rounded-md hover:bg-white/[0.08] disabled:opacity-30"><Undo2 className="h-4 w-4" /></button>
           <button type="button" onClick={redo} disabled={!canRedo} title="Redo (Ctrl+Shift+Z)" aria-label="Redo" className="flex h-8 w-8 items-center justify-center rounded-md hover:bg-white/[0.08] disabled:opacity-30"><Redo2 className="h-4 w-4" /></button>
         </div>
+        <SaveBadge state={saving} pending={doc !== savedDoc.current} onRetry={() => saveDoc(docRef.current)} />
         <SpydaSelect ariaLabel="Page size" value={doc.size.id} onChange={id => { const size = [...SIZES.ebook, ...SIZES.presentation].find(item => item.id === id); if (size) change(current => ({ ...current, size })) }} options={[...SIZES[doc.kind], ...SIZES[doc.kind === 'ebook' ? 'presentation' : 'ebook']].map(size => ({ value: size.id, label: `${size.name} · ${size.width} × ${size.height}` }))} menuWidth={240} className="hidden h-8 rounded-md bg-white/[0.06] px-2.5 text-[11px] hover:bg-white/[0.1] md:inline-flex" />
         <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
           <button type="button" onClick={() => {
@@ -938,7 +910,7 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
             menuWidth={290}
             className="h-8 rounded-md bg-primary px-2 text-[11px] font-semibold text-primary-foreground hover:bg-primary/90 sm:px-3 [&_span]:text-primary-foreground"
           />
-          <button type="button" onClick={() => { saveDoc(docRef.current); navigate(fromDrive ? '/drive' : '/workspace') }} aria-label="Done" title="Save and go back" className="spyda-glass inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[11px] font-semibold hover:bg-white/[0.08] sm:px-3"><LogOut className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Done</span></button>
+          <button type="button" onClick={() => navigate(fromDrive ? '/drive' : '/workspace')} aria-label="Done" title="Save and go back" className="spyda-glass inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[11px] font-semibold hover:bg-white/[0.08] sm:px-3"><LogOut className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Done</span></button>
         </div>
       </header>
 
@@ -994,7 +966,8 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
                 editStart={editStart}
                 onElementPointerDown={startMove}
                 onElementDoubleClick={element => { if (element.type === 'text') beginEditing(element.id, 'all') }}
-                onTextCommit={(element, text) => { setEditingId(null); if (text !== element.text) updateElement(element.id, { text }) }}
+                onTextTyping={(element, text) => { typing.current = { id: element.id, text } }}
+                onTextCommit={(element, text) => { typing.current = null; setEditingId(null); if (text !== element.text) updateElement(element.id, { text }) }}
               >
                 {guides.v ? <div className="pointer-events-none absolute inset-y-0 left-1/2 w-px bg-[#ff4fd8]" /> : null}
                 {guides.h ? <div className="pointer-events-none absolute inset-x-0 top-1/2 h-px bg-[#ff4fd8]" /> : null}
@@ -1032,8 +1005,9 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
             <div ref={assistPanelRef} className="flex min-h-[420px] flex-1 flex-col p-3">
               <AssistPanel entries={assistEntries} draft={assistDraft} setDraft={setAssistDraft} onSend={runAssist} busy={assistBusy} blank={isStarterDoc(doc)} copy={ASSIST_COPY[doc.kind]}
                 extra={build ? (
-                  <StudioBuildCard topic={build.topic} kind={doc.kind} existing={isStarterDoc(doc) ? 0 : doc.pages.length} progress={build.progress} onStart={runBuild} onStop={() => { stopBuild.current = true }}
-                    onCancel={() => { const { topic, attached, progress } = build; setBuild(null); if (progress.stage === 'setup') void runEdit(topic, attached, false) }} />
+                  <StudioBuildCard build={build} kind={doc.kind} existing={isStarterDoc(doc) ? 0 : doc.pages.length}
+                    onStart={plan => void runBuild(initial.id, plan)} onContinue={() => { if (build.plan) void runBuild(initial.id, build.plan, true) }} onStop={() => stopBuild(initial.id)}
+                    onCancel={() => { const { topic, attached, progress } = build; setBuild(initial.id, null); if (progress.stage === 'setup') void runEdit(initial.id, topic, attached, selection.page) }} />
                 ) : null} />
             </div>
           ) : selected ? (
@@ -1186,8 +1160,11 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
 export default function Studio() {
   const { docId } = useParams<{ docId: string }>()
   const navigate = useNavigate()
-  const doc = useMemo(() => (docId ? readDoc(docId) : null), [docId])
-  useEffect(() => { if (docId && !doc) navigate('/studio', { replace: true }) }, [doc, docId, navigate])
+  const [loaded, setLoaded] = useState(studioLoaded)
+  useEffect(() => { if (!loaded) void studioReady().then(() => setLoaded(true)) }, [loaded])
+  const doc = useMemo(() => (loaded && docId ? readDoc(docId) : null), [docId, loaded])
+  useEffect(() => { if (loaded && docId && !doc) navigate('/studio', { replace: true }) }, [doc, docId, loaded, navigate])
+  if (!loaded) return <SpydaSplash message="Opening your work" />
   return (
     <>
       <style>{STUDIO_CSS}</style>
@@ -1195,4 +1172,3 @@ export default function Studio() {
     </>
   )
 }
-

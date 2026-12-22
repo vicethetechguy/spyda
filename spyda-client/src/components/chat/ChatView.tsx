@@ -65,6 +65,7 @@ import { readProject, saveProject } from '../../lib/project-store'
 import { MOTION_FORMATS, type MotionFormat } from '../../lib/motion-harness'
 import { MOTION_TOTAL_CREDITS, isMotionMention, partialMotionMention, startPipelineFromChat } from '../../lib/motion-pipeline'
 import BrandMentionMenu from '../brand/BrandMentionMenu'
+import ModelPicker from '../assist/ModelPicker'
 import ReferenceMentionMenu, { ReferenceKindMark } from '../assist/ReferenceMentionMenu'
 import { DOCUMENT_ACCEPT, fileKind, readDeviceFile, type Reference } from '../../lib/references'
 import SpydaSelect from '../ui/SpydaSelect'
@@ -399,6 +400,8 @@ function Composer({
             </label>
           ) : null}
           <span className="ml-auto" />
+          {/* Motion designs are always made by Claude, at their own price. */}
+          {mode === 'flyer' ? <ModelPicker scope="chat" disabled={busy} /> : null}
           {speech.supported ? (
             <button
               type="button"
@@ -522,7 +525,7 @@ function EditCard({ edit, cost, imagesOff, canAfford, onGenerate, onDecline, onO
           <p className="mt-1 text-sm font-medium leading-5">{edit.summary}</p>
           <p className="mt-1 text-[11px] text-muted-foreground">
             {imagesOff
-              ? 'Groq only cannot make images. Switch the AI model to GPT-6.3 Astra, GPT-6.2 Sol or Qwen 3.8 27B + GPT-Image 2.6 to generate this.'
+              ? 'Qwen 3.8 on its own cannot make pictures. Pick another model beside the message box to generate this.'
               : `Uses ${cost} credits · counts toward your SPYDA rewards`}
           </p>
         </div>
@@ -602,6 +605,7 @@ function MessageRow({ message, live = false, loading = false, children }: { mess
         ) : (
           <ChatMarkdown text={message.text} />
         )}
+        {message.by && !message.error ? <p className="mt-1.5 text-[11px] text-muted-foreground/80">{message.by}</p> : null}
         {children}
       </div>
     </div>
@@ -959,6 +963,7 @@ export default function ChatView({ modelProvider, headerSlot, seed, onOpenWallet
         id: newId(),
         role: 'assistant',
         text: result.reply,
+        by: result.by,
         createdAt: new Date().toISOString(),
         edit: result.edit && source
           ? { ...result.edit, status: 'proposed', cost, sourceImage: source }

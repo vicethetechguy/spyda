@@ -16,7 +16,8 @@ import { ToolAssistButton, ToolAssistPanel, skippedNote, useToolAssist } from '.
 import type { AssistCopy } from '../components/editor/AssistPanel'
 import { readDocEdits, restorePictures, placeReferencePictures, tokenizePictures } from '../lib/drive/doc-assist'
 import { requestToolAssist } from '../lib/chat'
-import { TOOLS_MODEL_MODE, spydaRequestHeaders } from '../lib/spyda-api'
+import { spydaRequestHeaders } from '../lib/spyda-api'
+import { pickedModel } from '../lib/ai-models'
 
 const ASSIST_COPY: AssistCopy = {
   title: 'Write with Spyda AI',
@@ -599,7 +600,7 @@ function DocsWorkspace({ item }: { item: DriveItem }) {
     const result = await requestToolAssist(
       'doc',
       { instruction, document: { title: name, html: documentHtml, selection: selectionHtml, empty: blank }, attached },
-      await spydaRequestHeaders({ openai: '', groq: '' }, TOOLS_MODEL_MODE),
+      await spydaRequestHeaders({ openai: '', groq: '' }, pickedModel('tools')),
     )
     const { edits, skipped } = readDocEdits(result.operations, Boolean(selectionHtml))
     let applied = 0
@@ -618,7 +619,7 @@ function DocsWorkspace({ item }: { item: DriveItem }) {
       applied++
     }
     if (applied) changed()
-    return `${result.reply}${skippedNote(applied, skipped + edits.length - applied, result.operations.length > 0)}`
+    return { text: `${result.reply}${skippedNote(applied, skipped + edits.length - applied, result.operations.length > 0)}`, by: result.by }
   }, 'Spyda AI could not change the document.')
 
   return (

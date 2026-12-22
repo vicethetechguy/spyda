@@ -6,6 +6,7 @@ import BrandMentionMenu from '../brand/BrandMentionMenu'
 import ReferenceMentionMenu from '../assist/ReferenceMentionMenu'
 import { AttachedDocumentChips, useAttachedDocuments } from '../assist/AttachedDocuments'
 import { DOCUMENT_ACCEPT, type Reference, type ReferenceKind } from '../../lib/references'
+import ModelPicker from '../assist/ModelPicker'
 import { ReferenceKindMark } from '../assist/ReferenceMentionMenu'
 
 /**
@@ -13,8 +14,8 @@ import { ReferenceKindMark } from '../assist/ReferenceMentionMenu'
  * you can keep editing, each request one undo step.
  */
 
-/** `attachments`: what the person sent with the message, shown inside it. */
-export type AssistEntry = { id: string; role: 'user' | 'assistant'; text: string; error?: boolean; attachments?: SentAttachment[]; actions?: AssistAction[] }
+/** `attachments`: what the person sent with the message, shown inside it. `by`: the model that answered. */
+export type AssistEntry = { id: string; role: 'user' | 'assistant'; text: string; error?: boolean; attachments?: SentAttachment[]; actions?: AssistAction[]; by?: string }
 /** A choice offered under a reply; the first is the recommended one. */
 export type AssistAction = { id: string; label: string }
 export type SentAttachment = { name: string; kind: string; image?: string }
@@ -73,6 +74,7 @@ const CANVAS_COPY: AssistCopy = {
 
 export default function AssistPanel({ entries, draft, setDraft, onSend, onAction, busy, blank, copy = CANVAS_COPY, extra }: AssistPanelProps) {
   const listRef = useRef<HTMLDivElement | null>(null)
+  const extraRef = useRef<HTMLDivElement | null>(null)
   const inputRef = useRef<HTMLTextAreaElement | null>(null)
   const spokenBase = useRef('')
   const fileRef = useRef<HTMLInputElement | null>(null)
@@ -87,7 +89,12 @@ export default function AssistPanel({ entries, draft, setDraft, onSend, onAction
   const speech = useSpeechInput(text => setDraft(`${spokenBase.current}${spokenBase.current && text ? ' ' : ''}${text}`))
 
   useEffect(() => {
-    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' })
+    const list = listRef.current
+    if (!list) return
+    // A card is read from its top: it can be taller than the panel.
+    const card = extraRef.current
+    const top = card ? Math.min(list.scrollHeight, list.scrollTop + card.getBoundingClientRect().top - list.getBoundingClientRect().top - 8) : list.scrollHeight
+    list.scrollTo({ top, behavior: 'smooth' })
   }, [entries.length, busy, Boolean(extra)])
 
   const submit = () => {
@@ -145,6 +152,7 @@ export default function AssistPanel({ entries, draft, setDraft, onSend, onAction
             </p>
             {entry.text ? <CopyMessage text={entry.text} /> : null}
             </div>
+            {entry.by && !entry.error ? <p className="-mt-1 px-1 text-[10.5px] text-muted-foreground/80">{entry.by}</p> : null}
             {entry.actions?.length ? (
               <div className="flex flex-wrap gap-1.5">
                 {entry.actions.map((action, index) => (
@@ -157,7 +165,7 @@ export default function AssistPanel({ entries, draft, setDraft, onSend, onAction
             ) : null}
           </div>
         ))}
-        {extra}
+        {extra ? <div ref={extraRef}>{extra}</div> : null}
         {busy && !extra ? (
           <p className="flex items-center gap-2 text-xs text-muted-foreground" role="status">
             <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" /> {copy.busy}
@@ -166,7 +174,8 @@ export default function AssistPanel({ entries, draft, setDraft, onSend, onAction
       </div>
 
       <div className="mt-3 flex flex-wrap gap-1.5">
-        {ideas.map(idea => (
+        {/* A card being answered needs the room more than new ideas do. */}
+        {(extra ? [] : ideas).map(idea => (
           <button
             key={idea}
             type="button"
@@ -202,6 +211,7 @@ export default function AssistPanel({ entries, draft, setDraft, onSend, onAction
         <ReferenceMentionMenu draft={draft} setDraft={setDraft} onPicked={() => inputRef.current?.focus()} />
         <BrandMentionMenu draft={draft} setDraft={setDraft} onPicked={() => inputRef.current?.focus()} />
         <div className="flex items-center justify-end gap-1.5">
+          <span className="mr-auto min-w-0"><ModelPicker scope="tools" compact disabled={busy} /></span>
           <button
             type="button"
             onClick={() => { setDraft(`${draft}${draft && !/\s$/.test(draft) ? ' ' : ''}@`); inputRef.current?.focus() }}
@@ -216,7 +226,7 @@ export default function AssistPanel({ entries, draft, setDraft, onSend, onAction
             onClick={() => fileRef.current?.click()}
             aria-label="Upload a picture or file from your device"
             title="Upload a picture, or a PDF, Word, PowerPoint, Excel or text file"
-            className="spyda-glass mr-auto flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:text-foreground"
+            className="spyda-glass flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:text-foreground"
           >
             <Paperclip className="h-3.5 w-3.5" />
           </button>

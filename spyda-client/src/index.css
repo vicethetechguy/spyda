@@ -1316,3 +1316,8 @@
     .spyda-glass:active:not(:disabled) { transform: none; }
   }
 }
+
+/* The model picker opens from the composer it belongs to. */
+.spyda-model-menu { animation: spyda-model-menu 180ms cubic-bezier(0.22, 1, 0.36, 1); }
+@keyframes spyda-model-menu { from { opacity: 0; transform: translateY(6px) scale(0.97); } }
+@media (prefers-reduced-motion: reduce) { .spyda-model-menu { animation: none; } }

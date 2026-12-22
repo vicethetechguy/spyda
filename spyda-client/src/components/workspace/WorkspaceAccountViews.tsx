@@ -31,6 +31,7 @@ const CREDIT_USES: Array<[string, string]> = [
   ['Compressor on a download (only when it saves space)', '+50 credits'],
   ['AI generation: Qwen 3.8 27B + GPT-Image 2.6 / GPT-6.2 Sol / GPT-6.3 Astra', '20 / 30 / 60 credits'],
   ['Motion design by Claude Opus 5.5', '1,500 credits'],
+  ['Ebooks and slides, per page: GPT / Claude / GPT + Claude', 'From 5 / 40 / 50 credits'],
   ['Magic Layers: Standard / Pro Claude / Pro GPT / Ultra', 'Free / 150 / 300 / 700 credits'],
   ['Magic Layers AI background repair', '100 credits'],
   ['AI generation with your own OpenAI key', '5 credits'],

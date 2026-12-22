@@ -1,6 +1,6 @@
 import { generateDesign } from './_utils.js';
 import { runGenerationQa } from './_qa.js';
-import { HttpError, billingSummary, friendlyProviderError, isByok, readModelMode, requireUser, withGenerationCharge } from './_billing.js';
+import { HttpError, billingSummary, friendlyProviderError, isByok, readPictureMode, requireUser, withGenerationCharge } from './_billing.js';
 import formidable from 'formidable';
 import { readFile } from 'node:fs/promises';
 
@@ -101,7 +101,7 @@ export default async function handler(req: any, res: any) {
     // Credits are taken before the image model runs and refunded if it fails.
     const charged = await withGenerationCharge(
       user.id,
-      readModelMode(req, recipe.aiProvider || recipe.modelMode),
+      readPictureMode(req, recipe.aiProvider || recipe.modelMode),
       isByok(req),
       () => generateDesign({ recipe, openaiKey: providedOpenAiKey }),
       generated => Boolean(generated?.image),

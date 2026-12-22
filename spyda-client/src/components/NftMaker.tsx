@@ -86,7 +86,7 @@ export default function NftMaker({ userId, provider }: { userId?: string; provid
   const complete = valid && remaining === 0
   const cost = generationCreditCost(provider, Boolean(apiKeys?.openai))
   const locked = Boolean(busy) || art.length > 0
-  const canCreate = Boolean(userId && apiKeys && provider !== 'groq-only' && !busy && valid && name.trim() && description.trim() && reference)
+  const canCreate = Boolean(userId && apiKeys && !busy && valid && name.trim() && description.trim() && reference)
   const patch = (changes: Partial<Collection>) => update(current => ({ ...current, ...changes }))
   const title = (index: number) => (name.trim() || 'Untitled') + ' #' + serial(index + 1)
   const missing = !reference ? 'Add a reference image to begin.' : !name.trim() ? 'Name your collection.' : !description.trim() ? 'Describe the character and the world.' : ''
@@ -327,9 +327,7 @@ export default function NftMaker({ userId, provider }: { userId?: string; provid
                 <p className="pb-1 text-right text-xs text-muted-foreground">{supply} pieces × {editions} edition{editions === 1 ? '' : 's'}</p>
               </div>
             ) : <p role="alert" className="text-sm text-amber-300">Use whole numbers within the limits above.</p>}
-            {provider === 'groq-only'
-              ? <p className="mt-3 text-xs text-amber-300">Pick an image model from the top bar to create art.</p>
-              : valid && apiKeys && <p className="mt-3 border-t border-white/[0.06] pt-3 text-xs text-muted-foreground">{cost} credits a piece · {supply * cost} for the set · {DOWNLOAD_PRICE} to download a piece or the ZIP</p>}
+            {valid && apiKeys && <p className="mt-3 border-t border-white/[0.06] pt-3 text-xs text-muted-foreground">{cost} credits a piece · {supply * cost} for the set · {DOWNLOAD_PRICE} to download a piece or the ZIP</p>}
           </div>
 
           {error && <p role="alert" className="mt-4 rounded-2xl border border-amber-300/25 bg-amber-300/[0.07] px-4 py-3 text-sm text-amber-200 [overflow-wrap:anywhere]">{error}</p>}

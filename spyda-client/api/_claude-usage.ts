@@ -9,6 +9,7 @@ import { billingDb } from './_billing.js';
 
 /** US dollars per million tokens. Thinking is billed as output. */
 const PRICES: Record<string, { input: number; output: number; cacheWrite: number; cacheRead: number }> = {
+  'claude-opus-5-6': { input: 4, output: 20, cacheWrite: 5, cacheRead: 0.2 },
   'claude-opus-5-5': { input: 4, output: 20, cacheWrite: 5, cacheRead: 0.2 },
 };
 const FALLBACK = PRICES['claude-opus-5-5'];

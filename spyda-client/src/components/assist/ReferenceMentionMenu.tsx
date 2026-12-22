@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AppMark } from '../drive/DriveUI'
 import { AtSign } from '../ui/icons'
+import { studioReady } from '../../lib/studio/store'
 import { REFERENCES_EVENT, REFERENCE_KIND_LABEL, completeMention, findMentions, listReferenceItems, matchItems, partialMention, type ReferenceItem, type ReferenceKind } from '../../lib/references'
 
 const FILE_COLORS: Partial<Record<ReferenceKind, string>> = { pdf: '#F87171', word: '#60A5FA', powerpoint: '#FB923C', excel: '#4ADE80', text: '#A1A1AA', image: '#C084FC' }
@@ -20,6 +21,7 @@ function useReferenceItems() {
   const [items, setItems] = useState<ReferenceItem[]>(() => listReferenceItems())
   useEffect(() => {
     const refresh = () => setItems(listReferenceItems())
+    void studioReady().then(refresh)
     window.addEventListener(REFERENCES_EVENT, refresh)
     window.addEventListener('storage', refresh)
     window.addEventListener('focus', refresh)

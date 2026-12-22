@@ -19,7 +19,8 @@ import { ToolAssistButton, ToolAssistPanel, skippedNote, useToolAssist } from '.
 import type { AssistCopy } from '../components/editor/AssistPanel'
 import { applySheetOperations, describeWorkbook } from '../lib/drive/sheet-assist'
 import { requestToolAssist } from '../lib/chat'
-import { TOOLS_MODEL_MODE, spydaRequestHeaders } from '../lib/spyda-api'
+import { spydaRequestHeaders } from '../lib/spyda-api'
+import { pickedModel } from '../lib/ai-models'
 
 const ASSIST_COPY: AssistCopy = {
   title: 'Build sheets with Spyda AI',
@@ -247,7 +248,7 @@ function SheetsWorkspace({ item, initial }: { item: DriveItem; initial: Workbook
     const result = await requestToolAssist(
       'sheet',
       { instruction, document: { title: name, ...describeWorkbook(bookRef.current, index, label) }, attached },
-      await spydaRequestHeaders({ openai: '', groq: '' }, TOOLS_MODEL_MODE),
+      await spydaRequestHeaders({ openai: '', groq: '' }, pickedModel('tools')),
     )
     // Apply to the workbook as it is now, so edits made while Spyda worked are kept.
     const now = Math.min(activeRef.current, bookRef.current.sheets.length - 1)
@@ -256,7 +257,7 @@ function SheetsWorkspace({ item, initial }: { item: DriveItem; initial: Workbook
       commit(applied.book)
       if (applied.firstAdded >= 0) setActive(applied.firstAdded)
     }
-    return `${result.reply}${skippedNote(applied.applied, applied.skipped, result.operations.length > 0)}`
+    return { text: `${result.reply}${skippedNote(applied.applied, applied.skipped, result.operations.length > 0)}`, by: result.by }
   }, 'Spyda AI could not change the spreadsheet.')
 
   /* ── geometry ────────────────────────────────────────────────────── */

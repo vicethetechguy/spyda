@@ -1,4 +1,6 @@
-import { DEFAULT_OPENAI_TEXT_MODEL, flagshipTextModel, samplingFor, wantsFlagship } from "./_models.js";
+import type Anthropic from "@anthropic-ai/sdk";
+import { askClaude, claudeLabel, claudeProblem } from "./_claude-text.js";
+import { DEFAULT_OPENAI_TEXT_MODEL, flagshipTextModel, gptLabel, samplingFor, wantsFlagship } from "./_models.js";
 /**
  * The conversational design assistant behind the workspace chat.
  *
@@ -30,6 +32,8 @@ export type EditProposal = {
 export type ChatReply = {
   reply: string;
   edit: EditProposal | null;
+  /** The model or models that answered, as people know them. */
+  by?: string;
 };
 
 export const chatModel = () => process.env.OPENAI_CHAT_MODEL || process.env.OPENAI_ANALYSIS_MODEL || DEFAULT_OPENAI_TEXT_MODEL;
@@ -194,14 +198,14 @@ async function requestFrom(provider: ChatProvider, key: string, turns: ChatTurn[
     const err = await response.json().catch(() => ({}));
     throw new Error(`${target.label}: ${err.error?.message || "the design assistant is unavailable right now."}`);
   }
-  return readChatCompletion(await response.json());
+  return { ...readChatCompletion(await response.json()), by: provider === "openai" ? gptLabel(model) : "Qwen 3.8" };
 }
 
 /** The order to try providers in: the selected one first, the other as a fallback when it has a key. */
 export function chatProviderOrder(preferred: string, keys: ChatKeys): ChatProvider[] {
   // "Groq only" never falls back to OpenAI.
   if (preferred === "groq-only") return keys.groq ? ["groq"] : [];
-  const first: ChatProvider = preferred === "openai" || preferred === "openai-astra" ? "openai" : "groq";
+  const first: ChatProvider = preferred === "openai" || wantsFlagship(preferred) ? "openai" : "groq";
   const second: ChatProvider = first === "groq" ? "openai" : "groq";
   return [first, second].filter(provider => Boolean(keys[provider]));
 }
@@ -223,6 +227,38 @@ export async function requestChatReply(turns: ChatTurn[], keys: ChatKeys, prefer
     }
   }
   throw new Error(errors.join(" "));
+}
+
+/**
+ * Claude's answer. With `draft` (GPT + Claude), GPT answered first and Claude
+ * sends the better version of it.
+ */
+export async function requestClaudeReply(turns: ChatTurn[], client?: Anthropic, draft?: ChatReply): Promise<ChatReply> {
+  const messages = buildChatMessages(turns);
+  if (draft) {
+    messages[0].content += `\n\nA colleague drafted an answer to the person's last message. Send the best version of it as your own reply: correct anything wrong, keep what is good, and make it clearer and shorter where you can. Do not mention the draft or the colleague. Their draft:\n${draft.reply}${draft.edit ? `\nThey would call propose_flyer_edit with: ${JSON.stringify(draft.edit)}` : ""}`;
+  }
+  const { text, calls } = await askClaude({
+    feature: "chat", messages, effort: "low", maxTokens: 8000, client,
+    tools: [{ name: EDIT_TOOL.function.name, description: EDIT_TOOL.function.description, input_schema: EDIT_TOOL.function.parameters as any }],
+  });
+  const call = calls.find(item => item.name === EDIT_TOOL.function.name);
+  // Read the same way as GPT's answer, so both are checked alike.
+  return readChatCompletion({ choices: [{ message: { content: text, tool_calls: call ? [{ function: { name: call.name, arguments: JSON.stringify(call.input) } }] : [] } }] });
+}
+
+/** The person picked Claude, or GPT and Claude together. If one of them fails, the other one's answer is used and named. */
+export async function replyWithClaude(mode: "claude" | "duo", turns: ChatTurn[], keys: ChatKeys, client?: Anthropic): Promise<ChatReply> {
+  let draft: ChatReply | null = null;
+  if (mode === "duo" && keys.openai) draft = await requestChatReply(turns, { openai: keys.openai }, "openai-astra").catch(() => null);
+  try {
+    const reply = await requestClaudeReply(turns, client, draft ?? undefined);
+    return { ...reply, by: draft ? `${draft.by} + ${claudeLabel()}` : claudeLabel() };
+  } catch (error) {
+    if (draft) return draft;
+    if (keys.openai) return requestChatReply(turns, { openai: keys.openai }, "openai-astra");
+    throw claudeProblem(error);
+  }
 }
 
 /** The prompt the image model gets for a confirmed edit. */

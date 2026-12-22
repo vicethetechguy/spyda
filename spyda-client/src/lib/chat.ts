@@ -52,6 +52,8 @@ export type ChatMessage = {
   motion?: ChatMotion
   createdAt: string
   error?: boolean
+  /** The model or models that answered. */
+  by?: string
 }
 
 export type Conversation = {
@@ -251,7 +253,7 @@ export async function requestReply(messages: ChatMessage[], headers: Record<stri
       references: await referencesIn([...messages].reverse().find(message => message.role === 'user')?.text || '', attachedDocuments(messages)),
     }),
   })
-  return readJson<{ ok: true; reply: string; edit: { instruction: string; summary: string } | null }>(response)
+  return readJson<{ ok: true; reply: string; by?: string; edit: { instruction: string; summary: string } | null }>(response)
 }
 
 export async function requestEdit(
@@ -315,7 +317,7 @@ export async function requestToolAssist(
     headers: { 'Content-Type': 'application/json', ...headers },
     body: JSON.stringify({ action: 'assist', surface, ...input, attached: undefined, instruction: withBrandContext(input.instruction, 7600), references }),
   })
-  const result = await readJson<{ ok: true; reply: string; operations: unknown[] }>(response)
+  const result = await readJson<{ ok: true; reply: string; by?: string; operations: unknown[] }>(response)
   // Spyda AI numbers the pictures it was shown 1, 2, ...: `pictures[N - 1]` is picture N.
   return { ...result, pictures: references.flatMap(reference => (reference.image ? [reference.image] : [])).slice(0, 4) }
 }
@@ -330,5 +332,5 @@ export async function requestCanvasAssist(
     headers: { 'Content-Type': 'application/json', ...headers },
     body: JSON.stringify({ action: 'assist', ...input, attached: undefined, instruction: withBrandContext(input.instruction, 7600), references: await referencesIn(input.instruction, input.attached) }),
   })
-  return readJson<{ ok: true; reply: string; operations: unknown[] }>(response)
+  return readJson<{ ok: true; reply: string; by?: string; operations: unknown[] }>(response)
 }

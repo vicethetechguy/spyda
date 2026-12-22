@@ -9,7 +9,7 @@
  */
 
 import { DRIVE_UPDATED_EVENT, extension, readDocHtml, readDrive, readFileBlob, readSheetData, type DriveItem } from './drive/store'
-import { readDoc as readStudioDoc, readDocs as readStudioDocs, type StudioDoc } from './studio/model'
+import { readDoc as readStudioDoc, readDocs as readStudioDocs, studioReady, type StudioDoc } from './studio/model'
 
 export type ReferenceKind = 'doc' | 'sheet' | 'slides' | 'ebook' | 'pdf' | 'word' | 'powerpoint' | 'excel' | 'text' | 'image'
 export type ReferenceItem = { key: string; name: string; kind: ReferenceKind; updatedAt: string; driveId?: string; studioId?: string; fileName?: string }
@@ -219,6 +219,7 @@ export async function readReference(item: ReferenceItem): Promise<Reference> {
       const book = await readSheetData<import('./drive/sheet-engine').Workbook>(item.driveId!)
       text = book?.sheets?.length ? await workbookText(book) : ''
     } else if (item.kind === 'slides' || item.kind === 'ebook') {
+      await studioReady()
       const doc = item.studioId ? readStudioDoc(item.studioId) : null
       if (!doc) throw new Error('The ebook or slides could not be found.')
       text = studioText(doc)
@@ -237,6 +238,7 @@ export async function readReference(item: ReferenceItem): Promise<Reference> {
 
 /** Reads everything the text mentions, keeping the total within what one request can carry. */
 export async function referencesIn(text: string, attached: Reference[] = []): Promise<Reference[]> {
+  if (text.includes('@')) await studioReady()
   const mentioned = text.includes('@') ? findMentions(text, listReferenceItems()) : []
   const read = [...(await Promise.all(mentioned.map(readReference))), ...attached]
   if (!read.length) return []

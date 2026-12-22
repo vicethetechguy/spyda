@@ -13,7 +13,7 @@ import {
 import { docxToHtml, htmlToDocx, pptxToStudio, workbookToXlsx, xlsxToWorkbook } from './office'
 import { markdownToHtml, sanitizeHtml, textToHtml } from './sanitize'
 import { Evaluator, displayRows, parseCSV, sheetFromRows, type Workbook } from './sheet-engine'
-import { readDoc as readStudioDoc, saveDoc as saveStudioDoc } from '../studio/model'
+import { readDoc as readStudioDoc, saveDoc as saveStudioDoc, studioReady } from '../studio/model'
 import { exportDoc } from '../studio/export'
 
 const baseName = (name: string) => name.replace(/\.[^.]+$/, '') || name
@@ -114,7 +114,7 @@ export function downloadPlan(item: DriveItem): DownloadPlan | null {
     case 'sheet': return { name: `${name}.xlsx`, produce: async () => { const data = await readSheetData<Workbook>(item.id); if (!data) throw new Error('This spreadsheet is empty.'); return workbookToXlsx(data) } }
     case 'slides': case 'ebook': {
       const format = item.kind === 'slides' ? 'pptx' : 'epub'
-      return { name: `${name}.${format}`, produce: async () => { const doc = item.studioId ? readStudioDoc(item.studioId) : null; if (!doc) throw new Error('This file is missing.'); return exportDoc(doc, format) } }
+      return { name: `${name}.${format}`, produce: async () => { await studioReady(); const doc = item.studioId ? readStudioDoc(item.studioId) : null; if (!doc) throw new Error('This file is missing.'); return exportDoc(doc, format) } }
     }
     case 'file': return { name: item.name, produce: async () => { const blob = await readFileBlob(item.id); if (!blob) throw new Error('This file is missing from this device.'); return blob } }
     case 'folder': return {
