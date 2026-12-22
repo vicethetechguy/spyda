@@ -1,0 +1,106 @@
+/* What each theme adds on top of its colours (those are worked out in
+   palette.js). The variables sit on any [data-theme] element, so the pictures in
+   the theme shop use exactly what the app uses. */
+[data-theme] { --theme-art: none; --theme-heading: "Space Grotesk"; --theme-metal: none; --theme-edge: rgb(255 255 255 / 0.1); }
+
+[data-theme="spyda"] {
+  --theme-art:
+    radial-gradient(90% 80% at 0% 0%, rgb(34 197 94 / 0.16), transparent 70%),
+    radial-gradient(80% 80% at 100% 10%, rgb(139 211 255 / 0.1), transparent 70%);
+}
+
+/* Midnight: one cold moon, high on the right. */
+[data-theme="midnight"] {
+  --theme-art:
+    radial-gradient(46% 52% at 86% -6%, rgb(196 226 255 / 0.2), rgb(120 170 255 / 0.09) 42%, transparent 74%),
+    radial-gradient(90% 70% at 10% 112%, rgb(52 84 190 / 0.24), transparent 70%);
+}
+
+/* Velvet Rose: broad folds, as light falls on silk. */
+[data-theme="rose"] {
+  --theme-art:
+    linear-gradient(112deg, transparent 6%, rgb(255 150 170 / 0.07) 18%, transparent 31%, transparent 46%, rgb(255 130 160 / 0.055) 57%, transparent 70%, rgb(255 160 170 / 0.05) 86%, transparent),
+    radial-gradient(75% 70% at 6% -4%, rgb(214 56 96 / 0.25), transparent 72%),
+    radial-gradient(70% 70% at 104% 108%, rgb(255 158 120 / 0.13), transparent 72%);
+}
+
+/* Ember: the last light along a horizon. */
+[data-theme="ember"] {
+  --theme-heading: "Sora";
+  --theme-art:
+    radial-gradient(85% 42% at 50% 106%, rgb(255 150 70 / 0.3), rgb(226 88 34 / 0.14) 45%, transparent 76%),
+    radial-gradient(70% 50% at 100% 0%, rgb(255 184 120 / 0.08), transparent 72%);
+}
+
+/* Amethyst: two nebulae and three depths of stars. */
+[data-theme="amethyst"] {
+  --theme-heading: "Outfit";
+  --theme-art:
+    radial-gradient(1.4px 1.4px at 18% 24%, rgb(255 255 255 / 0.85), transparent),
+    radial-gradient(1.2px 1.2px at 64% 12%, rgb(236 214 255 / 0.8), transparent),
+    radial-gradient(1px 1px at 82% 46%, rgb(255 255 255 / 0.6), transparent),
+    radial-gradient(1px 1px at 38% 66%, rgb(236 214 255 / 0.55), transparent),
+    radial-gradient(1.3px 1.3px at 92% 82%, rgb(255 255 255 / 0.7), transparent),
+    radial-gradient(1px 1px at 8% 86%, rgb(255 255 255 / 0.5), transparent),
+    radial-gradient(1px 1px at 51% 38%, rgb(255 255 255 / 0.45), transparent),
+    radial-gradient(1.2px 1.2px at 73% 71%, rgb(236 214 255 / 0.5), transparent),
+    radial-gradient(70% 75% at 88% -6%, rgb(168 85 247 / 0.28), transparent 72%),
+    radial-gradient(75% 65% at -4% 104%, rgb(219 70 160 / 0.17), transparent 72%);
+}
+
+/* Obsidian Gold: a pinstripe suit under one warm spotlight. */
+[data-theme="gold"] {
+  --theme-heading: "Playfair Display";
+  --theme-edge: rgb(232 204 140 / 0.24);
+  --theme-metal: linear-gradient(105deg, #c9a35a 0%, #f3dfa8 28%, #fff4d2 46%, #e6c67f 64%, #bd9448 100%);
+  --theme-art:
+    repeating-linear-gradient(90deg, rgb(232 204 140 / 0.045) 0 1px, transparent 1px 28px),
+    radial-gradient(70% 60% at 50% -14%, rgb(240 212 150 / 0.2), transparent 74%),
+    radial-gradient(60% 50% at 100% 110%, rgb(176 130 52 / 0.13), transparent 74%);
+}
+
+/* Aurora: curtains of light. */
+[data-theme="aurora"] {
+  --theme-heading: "Syne";
+  --theme-edge: rgb(150 240 240 / 0.2);
+  --theme-metal: linear-gradient(105deg, #7df3e1 0%, #8fd8ff 42%, #c9b6ff 72%, #ffb3dc 100%);
+  --theme-art:
+    radial-gradient(60% 46% at 16% -4%, rgb(45 226 200 / 0.27), transparent 74%),
+    radial-gradient(52% 50% at 58% -10%, rgb(110 130 255 / 0.26), transparent 74%),
+    radial-gradient(52% 58% at 104% 12%, rgb(255 96 190 / 0.19), transparent 74%),
+    radial-gradient(70% 40% at 30% 112%, rgb(60 200 220 / 0.13), transparent 74%);
+}
+
+[data-theme] .font-heading { font-family: var(--theme-heading), "Space Grotesk", "Montserrat", sans-serif; font-variant-numeric: lining-nums; }
+[data-theme] .theme-art { background-image: var(--theme-art); }
+
+/* The app itself. */
+html[data-theme], html[data-theme] body, html[data-theme] #root { background-color: hsl(var(--background)); }
+html[data-theme] .themed-page { background-image: var(--theme-art); }
+html[data-theme] .mac-ui { background: var(--theme-art), linear-gradient(180deg, hsl(var(--secondary)), hsl(var(--background))) !important; }
+html[data-theme] .spyda-ambient { background-image: var(--theme-art); }
+html[data-theme] .spyda-ambient > * { display: none; }
+
+/* Metal and light on the main buttons (Obsidian Gold, Aurora). */
+[data-theme="gold"] .bg-primary, [data-theme="aurora"] .bg-primary { background-image: var(--theme-metal); }
+[data-theme="gold"] button.bg-primary, [data-theme="aurora"] button.bg-primary,
+[data-theme="gold"] .theme-button, [data-theme="aurora"] .theme-button { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5), 0 8px 24px -12px hsl(var(--primary) / 0.7); }
+[data-theme="amethyst"] button.bg-primary, [data-theme="amethyst"] .theme-button { box-shadow: 0 6px 26px -8px hsl(var(--primary) / 0.65); }
+
+/* Fine edges on cards and bars (Obsidian Gold, Aurora). */
+[data-theme="gold"] .glass, [data-theme="gold"] .bg-surface, [data-theme="gold"] .bg-card,
+[data-theme="aurora"] .glass, [data-theme="aurora"] .bg-surface, [data-theme="aurora"] .bg-card { border-color: var(--theme-edge); }
+html[data-theme="gold"] .mac-ui, html[data-theme="aurora"] .mac-ui { --mac-edge: var(--theme-edge); }
+
+/* Aurora drifts, slowly, behind the workspace. Only position moves, so it costs
+   next to nothing, and it holds still for people who ask for less motion. */
+html[data-theme="aurora"] .spyda-ambient::before {
+  content: ""; position: absolute; inset: -18% -25% 30%;
+  background:
+    radial-gradient(34% 60% at 24% 22%, rgb(56 240 206 / 0.2), transparent 72%),
+    radial-gradient(30% 66% at 52% 12%, rgb(126 120 255 / 0.22), transparent 72%),
+    radial-gradient(28% 58% at 78% 26%, rgb(255 104 196 / 0.16), transparent 72%);
+  animation: aurora-drift 26s ease-in-out infinite alternate;
+}
+@keyframes aurora-drift { from { transform: translate3d(-9%, -3%, 0) skewX(-6deg); } to { transform: translate3d(10%, 5%, 0) skewX(9deg); } }
+@media (prefers-reduced-motion: reduce) { html[data-theme="aurora"] .spyda-ambient::before { animation: none; } }

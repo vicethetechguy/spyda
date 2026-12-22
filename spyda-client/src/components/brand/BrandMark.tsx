@@ -1,4 +1,5 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react'
+import { useThemeColor } from '../../lib/themes/themes'
 import { canRenderShader, usePrefersReducedMotion, useSeen } from '../../lib/shader-support'
 
 /**
@@ -23,7 +24,7 @@ const MIN_SHADER_SIZE = 72
 type BrandMarkProps = {
   /** Square edge in px. Omit to let the parent size the mark. */
   size?: number
-  /** Chrome tint. Defaults to the Spyda primary green. */
+  /** Chrome tint. Defaults to the theme's main colour (Spyda green). */
   tint?: string
   /** Accessible name. Omit for decorative marks (splash, footer). */
   label?: string
@@ -45,8 +46,9 @@ type BrandMarkProps = {
  * when the tab is hidden or the mark leaves the viewport, so a mounted mark is
  * cheap; the cost worth deferring is the initial mask solve.
  */
-export default function BrandMark({ size, tint = '#9dfab0', label, className = '', animated = false, fallback = 'image' }: BrandMarkProps) {
+export default function BrandMark({ size, tint, label, className = '', animated = false, fallback = 'image' }: BrandMarkProps) {
   const hostRef = useRef<HTMLDivElement>(null)
+  const themeTint = useThemeColor('#9dfab0')
   const reducedMotion = usePrefersReducedMotion()
   const [eligible, setEligible] = useState(false)
 
@@ -84,7 +86,7 @@ export default function BrandMark({ size, tint = '#9dfab0', label, className = '
             // A transparent background is what keeps the mark from turning into
             // a dark tile on top of the splash gradient.
             colorBack="#00000000"
-            colorTint={tint}
+            colorTint={tint ?? themeTint}
             // Small marks get fewer, wider bands so the chrome still reads.
             repetition={small ? 1.5 : 2.4}
             softness={small ? 0.3 : 0.16}

@@ -282,7 +282,7 @@ export default function CanvasHome() {
   )
 
   return (
-    <main className="flex h-screen flex-col overflow-hidden bg-[#0b0c0d] text-foreground">
+    <main className="themed-page flex h-screen flex-col overflow-hidden bg-[#0b0c0d] text-foreground">
       {/* Welcome bar */}
       <header className="flex shrink-0 items-center gap-4 border-b border-white/[0.06] bg-[#1c1d20] px-6 py-4 sm:px-7">
         <button type="button" onClick={() => navigate('/workspace')} aria-label="Back to Spyda AI" title="Back to Spyda AI" className="grid h-11 w-11 shrink-0 place-items-center rounded-xl transition-colors hover:bg-white/[0.06]">

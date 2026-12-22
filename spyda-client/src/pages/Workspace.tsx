@@ -13,6 +13,7 @@ import type { LegacyBreakdown as BreakdownResult } from '../core/design-document
 import SidebarNav from '../components/ui/dashboard-sidebar'
 import ChatView, { type ChatSeed } from '../components/chat/ChatView'
 import AmbientField from '../components/AmbientField'
+import ThemesView from '../components/workspace/ThemesView'
 import BrandStudio from '../components/brand/BrandStudio'
 import NftMaker from '../components/NftMaker'
 import {
@@ -57,7 +58,7 @@ import {
   ArrowRight,
   Layers
 } from '../components/ui/icons'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { fetchBlob, useDownload } from '../components/DownloadProvider'
 import {
   isAdminEmail,
@@ -151,6 +152,12 @@ export default function Workspace() {
   const [activeId, setActiveId] = useState(() => {
     try { return new URLSearchParams(window.location.search).get('view') || 'canvas' } catch { return 'canvas' }
   })
+  // A link to `?view=` also works while the workspace is already open.
+  const location = useLocation()
+  useEffect(() => {
+    const view = new URLSearchParams(location.search).get('view')
+    if (view) setActiveId(view)
+  }, [location.key, location.search])
   const contentRef = useRef<HTMLDivElement>(null)
   useEnter(contentRef, activeId)
   const [chatModel] = useAiModel('chat')
@@ -250,6 +257,7 @@ export default function Workspace() {
     fund: 'Fund',
     subscription: 'Pricing & credits',
     settings: 'Settings',
+    themes: 'Themes',
   }
 
   const activeTitle = pageTitles[activeId] || 'Spyda AI'
@@ -378,6 +386,7 @@ export default function Workspace() {
           {activeId === 'wallet-send' && <AdminWalletSendView onBack={() => { setWalletRefreshKey(k => k + 1); setActiveId('wallet') }} />}
           {activeId === 'fund' && <FundView onBack={() => { setWalletRefreshKey(k => k + 1); setActiveId('wallet') }} />}
           {activeId === 'subscription' && <SubscriptionView onBack={() => setActiveId('settings')} onOpenWallet={() => setActiveId('wallet')} onOpenSettings={() => setActiveId('settings')} />}
+          {activeId === 'themes' && <ThemesView onOpenWallet={() => setActiveId('wallet')} />}
           {activeId === 'settings' && <SettingsView profilePic={profilePic} setProfilePic={setProfilePic} onManageSubscription={() => setActiveId('subscription')} />}
         </div>
       </div>

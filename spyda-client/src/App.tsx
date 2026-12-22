@@ -15,6 +15,7 @@ import { supabase } from './lib/supabase'
 import { devPreviewEnabled } from './lib/dev-preview'
 import { pages, trackPage } from './lib/route-preload'
 import { MotionRoot } from './components/ui/MotionKit'
+import ThemeHost from './components/ThemeHost'
 import RouteMotion from './components/RouteMotion'
 
 // Only the landing page is on the critical path. The workspace, admin and auth
@@ -161,6 +162,7 @@ function App() {
     <AuthProvider>
       <BrowserRouter>
         <RouteMotion />
+        <ThemeHost />
         <DownloadProvider>
         <TooltipLayer />
         <SpydaDialogHost />

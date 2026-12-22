@@ -368,7 +368,7 @@ function StudioHome() {
     navigate(`/studio/${doc.id}`)
   }
   return (
-    <main className="min-h-[100dvh] bg-[#0b0c0e] text-foreground">
+    <main className="themed-page min-h-[100dvh] bg-[#0b0c0e] text-foreground">
       <header className="flex h-14 items-center gap-3 border-b border-white/[0.06] px-4">
         <button type="button" onClick={() => navigate('/workspace')} aria-label="Back to Spyda" className="flex h-9 w-9 items-center justify-center rounded-lg hover:bg-white/[0.08]"><ArrowLeft className="h-4 w-4" /></button>
         <h1 className="font-heading text-[15px] font-semibold">Ebooks &amp; presentations</h1>
@@ -883,7 +883,7 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
 
   return (
     <ColorSourcesProvider value={colorSources}>
-    <main className="spyda-editor flex h-[100dvh] flex-col overflow-hidden bg-[#0b0c0e] text-foreground">
+    <main className="spyda-editor themed-page flex h-[100dvh] flex-col overflow-hidden bg-[#0b0c0e] text-foreground">
       <input ref={fileRef} type="file" className="hidden" onChange={event => { const file = event.target.files?.[0]; if (file) void onFile(file); event.target.value = '' }} />
 
       {/* Top bar */}

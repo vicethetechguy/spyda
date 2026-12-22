@@ -1,6 +1,7 @@
 import { SecureImage } from '../secure/SecureMedia'
 import { Trash2, Plus } from '../ui/icons'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { themeColor } from '../../lib/themes/themes'
 import { Circle, Ellipse, Group, Image as KonvaImage, Layer, Line, Rect, Shape, Stage, Text, TextPath, Transformer } from 'react-konva'
 import { sharedRange, snapDrag, unionRect } from '../../lib/smart-guides'
 import Konva from 'konva'
@@ -1226,7 +1227,7 @@ export default function LayerCanvas({
             <Group listening={false}>
               <Line
                 points={penPoints.flatMap(([px, py]) => [(px / 100) * display.width, (py / 100) * display.height])}
-                stroke="#9dfab0"
+                stroke={themeColor('#9dfab0')}
                 strokeWidth={2}
                 dash={[6, 4]}
                 lineJoin="round"
@@ -1237,8 +1238,8 @@ export default function LayerCanvas({
                   x={(px / 100) * display.width}
                   y={(py / 100) * display.height}
                   radius={index === 0 ? 6 : 4}
-                  fill={index === 0 ? '#9dfab0' : '#050606'}
-                  stroke="#9dfab0"
+                  fill={index === 0 ? themeColor('#9dfab0') : '#050606'}
+                  stroke={themeColor('#9dfab0')}
                   strokeWidth={1.5}
                 />
               ))}
@@ -1252,7 +1253,7 @@ export default function LayerCanvas({
               width={(hoveredObject.transform.bounds.width / 100) * display.width}
               height={(hoveredObject.transform.bounds.height / 100) * display.height}
               rotation={hoveredObject.transform.rotation}
-              stroke="rgba(157, 250, 176, 0.7)"
+              stroke={themeColor('#9dfab0', 0.7)}
               strokeWidth={1.5}
             />
           ) : null}
@@ -1263,8 +1264,8 @@ export default function LayerCanvas({
               y={Math.min(marquee.y0, marquee.y1)}
               width={Math.abs(marquee.x1 - marquee.x0)}
               height={Math.abs(marquee.y1 - marquee.y0)}
-              fill="rgba(157, 250, 176, 0.08)"
-              stroke="rgba(157, 250, 176, 0.9)"
+              fill={themeColor('#9dfab0', 0.08)}
+              stroke={themeColor('#9dfab0', 0.9)}
               strokeWidth={1}
               dash={[4, 3]}
             />
@@ -1283,9 +1284,9 @@ export default function LayerCanvas({
             rotationSnapTolerance={5}
             padding={TOUCH_SCREEN ? 4 : 0}
             flipEnabled={false}
-            borderStroke="rgba(157, 250, 176, 0.85)"
+            borderStroke={themeColor('#9dfab0', 0.85)}
             borderStrokeWidth={1}
-            anchorStroke="rgba(157, 250, 176, 0.95)"
+            anchorStroke={themeColor('#9dfab0', 0.95)}
             anchorFill="#050606"
             // Fingers need bigger, round handles than a mouse does.
             anchorSize={TOUCH_SCREEN ? 18 : 8}

@@ -37,6 +37,7 @@ const CREDIT_USES: Array<[string, string]> = [
   ['Magic Layers AI background repair', '100 credits'],
   ['AI generation with your own OpenAI key', '5 credits'],
   ['Listing a design on the marketplace', '5 credits'],
+  ['Premium themes, paid once and yours on every device', '500 to 5,000 credits'],
 ]
 
 export function SubscriptionView({ onBack, onOpenWallet, onOpenSettings }: { onBack: () => void; onOpenWallet: () => void; onOpenSettings: () => void }) {

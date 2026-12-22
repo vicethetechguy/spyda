@@ -17,6 +17,7 @@ import {
   ChevronDown,
   ChevronRight,
   HardDrive,
+  PaintRoller,
   DesignTools,
   Sparkles,
 } from './icons';
@@ -94,6 +95,7 @@ const spydaAccountItems: NavGroupData = {
   heading: 'Account',
   items: [
     { id: 'wallet', title: 'Wallet', icon: Wallet },
+    { id: 'themes', title: 'Themes', icon: PaintRoller },
     { id: 'settings', title: 'Settings', icon: Settings },
     { id: 'logout', title: 'Log out', icon: LogOut },
   ],
