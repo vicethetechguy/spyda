@@ -105,3 +105,26 @@ export function addDesignPage(projectId: string, size: { width: number; height: 
   })
   return id
 }
+
+/** The design's own name, without the "· Page n" its later pages carry. */
+export function designBaseName(name: string) {
+  return name.replace(/ · Page \d+$/, '')
+}
+
+/** Names a design, and every page of it with it. False when nothing was typed or the browser couldn't store it. */
+export function renameDesign(projectId: string, typed: string): boolean {
+  const name = typed.replace(/\s+/g, ' ').trim().slice(0, 80)
+  const pages = designPages(projectId)
+  if (!name || !pages.length) return false
+  for (const page of pages) {
+    const number = Number(page.pageNumber ?? 1)
+    const next = number === 1 ? name : `${name} · Page ${number}`
+    if (page.name !== next) patchProject(page.id, { name: next })
+  }
+  return designBaseName(designPages(projectId).find(page => page.id === projectId)?.name ?? '') === name
+}
+
+/** A design's name as a file name: as typed, minus the characters Windows and macOS refuse. */
+export function designFileName(name: string, fallback: string) {
+  return name.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').replace(/^[. ]+|[. ]+$/g, '').slice(0, 100) || fallback
+}

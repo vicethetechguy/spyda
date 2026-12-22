@@ -38,6 +38,11 @@ function isIos() {
   return /iphone|ipad|ipod/i.test(ua) || (/macintosh/i.test(ua) && navigator.maxTouchPoints > 1)
 }
 
+/** A computer rather than a phone or tablet. */
+function isDesktop() {
+  return window.matchMedia?.('(hover: hover) and (pointer: fine)').matches ?? false
+}
+
 type Mode = 'hidden' | 'install' | 'ios' | 'manual'
 
 /**
@@ -119,10 +124,14 @@ export default function InstallCard() {
         <p id="spyda-install-copy" className="mt-0.5 text-[11.5px] leading-[1.45] text-muted-foreground">
           {mode === 'ios' ? (
             <>Tap <Share className="inline h-3.5 w-3.5 -translate-y-px text-foreground" /> Share, then <strong className="font-semibold text-foreground">Add to Home Screen</strong>.</>
+          ) : mode === 'manual' && isDesktop() ? (
+            <>In Chrome or Edge, click the <strong className="font-semibold text-foreground">install icon</strong> at the right of the address bar.</>
           ) : mode === 'manual' ? (
             <>Open your browser menu (⋮) and choose <strong className="font-semibold text-foreground">Install app</strong> or <strong className="font-semibold text-foreground">Add to Home screen</strong>.</>
           ) : (
-            'Install Spyda for a full-screen app that opens straight from your home screen.'
+            isDesktop()
+              ? 'Install Spyda on this computer. It opens in its own window, from your desktop or Start menu.'
+              : 'Install Spyda for a full-screen app that opens straight from your home screen.'
           )}
         </p>
       </div>

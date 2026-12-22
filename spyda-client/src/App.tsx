@@ -3,7 +3,7 @@ import TooltipLayer from './components/ui/TooltipLayer'
 import { DownloadProvider } from './components/DownloadProvider'
 import { FeedbackHost } from './components/feedback/FeedbackHost'
 import InstallCard from './components/InstallCard'
-import { Suspense, lazy, useEffect, useState } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useParams } from 'react-router-dom'
 import { AuthProvider, useAuth } from './lib/AuthContext'
 import Landing from './pages/Landing'
@@ -88,21 +88,30 @@ function shouldShowSplash() {
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { session, loading } = useAuth()
   const [securityState, setSecurityState] = useState<'checking' | 'allowed' | 'mfa-required'>('checking')
+  // The account that last passed the check. Coming back to the tab renews the
+  // session; the page stays up while that same account is checked again.
+  const cleared = useRef<string | null>(null)
   const allowLocalPreview = devPreviewEnabled()
 
   useEffect(() => {
     let active = true
     if (!session) {
+      cleared.current = null
       setSecurityState(allowLocalPreview ? 'allowed' : 'checking')
       return () => { active = false }
     }
 
-    setSecurityState('checking')
+    const account = session.user.id
+    if (cleared.current !== account) setSecurityState('checking')
     supabase.auth.mfa.getAuthenticatorAssuranceLevel().then(({ data }) => {
       if (!active) return
-      setSecurityState(data?.nextLevel === 'aal2' && data?.currentLevel !== 'aal2' ? 'mfa-required' : 'allowed')
+      const needsCode = data?.nextLevel === 'aal2' && data?.currentLevel !== 'aal2'
+      cleared.current = needsCode ? null : account
+      setSecurityState(needsCode ? 'mfa-required' : 'allowed')
     }).catch(() => {
-      if (active) setSecurityState('allowed')
+      if (!active) return
+      cleared.current = account
+      setSecurityState('allowed')
     })
     return () => { active = false }
   }, [allowLocalPreview, session])

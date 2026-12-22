@@ -10,6 +10,13 @@ type AuthContextType = {
   signOut: () => Promise<void>
 }
 
+/**
+ * Returning to the tab renews the session with an identical account in a new
+ * object. Keeping the old object stops every screen reloading its data for it.
+ */
+const sameUser = (next: User | null) => (current: User | null) =>
+  current && next && JSON.stringify(current) === JSON.stringify(next) ? current : next
+
 const AuthContext = createContext<AuthContextType>({
   session: null,
   user: null,
@@ -58,7 +65,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       authEventVersion += 1
       if (!active) return
       setSession(session)
-      setUser(session?.user ?? null)
+      setUser(sameUser(session?.user ?? null))
       setLoading(false)
     })
 

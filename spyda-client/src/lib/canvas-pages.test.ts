@@ -12,7 +12,7 @@ vi.stubGlobal('window', {
 })
 vi.stubGlobal('CustomEvent', class { type: string; constructor(type: string) { this.type = type } })
 
-const { addDesignPage, deleteDesignPage, designPages } = await import('./canvas-launch')
+const { addDesignPage, deleteDesignPage, designFileName, designPages, renameDesign } = await import('./canvas-launch')
 const { saveProject } = await import('./project-store')
 
 describe('Deleting an artboard', () => {
@@ -41,5 +41,28 @@ describe('Deleting an artboard', () => {
   it('never deletes the only page', () => {
     expect(deleteDesignPage('first')).toBeNull()
     expect(designPages('first')).toHaveLength(1)
+  })
+})
+
+describe('Naming a design', () => {
+  beforeEach(() => {
+    store.clear()
+    saveProject({ id: 'first', name: 'Untitled instagram post', createdAt: '', updatedAt: '', breakdown: {} })
+  })
+
+  it('names every page, from whichever page is open', () => {
+    const second = addDesignPage('first', { width: 1080, height: 1350 })!
+    expect(renameDesign(second, '  Praise   Night ')).toBe(true)
+    expect(designPages('first').map(page => page.name)).toEqual(['Praise Night', 'Praise Night · Page 2'])
+  })
+
+  it('keeps the old name when nothing is typed', () => {
+    expect(renameDesign('first', '   ')).toBe(false)
+    expect(designPages('first')[0].name).toBe('Untitled instagram post')
+  })
+
+  it('downloads under the name as typed, without characters a computer refuses', () => {
+    expect(designFileName('YCM Praise Night 5/12: "Live"', 'spyda-design')).toBe('YCM Praise Night 5 12 Live')
+    expect(designFileName('???', 'spyda-design')).toBe('spyda-design')
   })
 })

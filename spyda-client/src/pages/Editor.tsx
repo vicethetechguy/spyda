@@ -51,7 +51,8 @@ import {
   type IntentHistory,
 } from '../lib/intent-history'
 import { PROJECTS_UPDATED_EVENT, MAX_PROJECTS, readProjects, saveProject, patchProject, readProject, type StoredProject } from '../lib/project-store'
-import { addDesignPage, deleteDesignPage, designPages } from '../lib/canvas-launch'
+import { addDesignPage, deleteDesignPage, designBaseName, designFileName, designPages, renameDesign } from '../lib/canvas-launch'
+import DesignNameField from '../components/editor/DesignNameField'
 import RefineCutout from '../components/editor/RefineCutout'
 import ShapesPanel from '../components/editor/ShapesPanel'
 import type { ElementIcon } from '../lib/element-icons.generated'
@@ -349,6 +350,16 @@ export default function Editor() {
     window.addEventListener(PROJECTS_UPDATED_EVENT, refresh)
     return () => window.removeEventListener(PROJECTS_UPDATED_EVENT, refresh)
   }, [projectId])
+
+  // From the tabs, which follow the project list: `project` is only read when the editor opens.
+  const designName = designTabs.find(tab => tab.id === projectId)?.name ?? project?.name ?? ''
+  // Naming the design: from its tab, the phone header or File > Rename.
+  const [renaming, setRenaming] = useState(false)
+  const finishRename = (name: string | null) => {
+    setRenaming(false)
+    if (!projectId || !name?.trim()) return
+    if (!renameDesign(projectId, name)) setNotice({ tone: 'error', text: 'That name could not be saved. This browser may be out of storage space.' })
+  }
 
   const exitCanvas = useCallback(() => {
     if (design && edited.current) persist(design)
@@ -875,7 +886,7 @@ export default function Editor() {
   const handleExport = useCallback(async (options: Delivery = { format: 'png', scale: 1, name: '' }) => {
     const stage = stageRef.current
     if (!stage || !design) return
-    const base = (options.name.trim() || project?.name || 'spyda-design').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || 'spyda-design'
+    const base = designFileName(options.name.trim() || designName, 'spyda-design')
     setExporting(true)
     try {
       // The download card charges for it once the picture is ready.
@@ -910,7 +921,7 @@ export default function Editor() {
     } finally {
       setExporting(false)
     }
-  }, [design, download, project?.name, setSelectedId])
+  }, [design, download, designName, setSelectedId])
 
   /** The marketplace cover: the design as buyers will see it, without selection handles. */
   const makeCover = useCallback(async (size = 900, type: 'image/jpeg' | 'image/png' = 'image/jpeg') => {
@@ -940,13 +951,13 @@ export default function Editor() {
       const key = await putAsset(still)
       persist(design)
       try { window.sessionStorage.setItem('spyda.lastCanvas', window.location.pathname) } catch { /* storage off */ }
-      navigate(`/video?still=${encodeURIComponent(key)}&name=${encodeURIComponent(project.name.slice(0, 60))}`)
+      navigate(`/video?still=${encodeURIComponent(key)}&name=${encodeURIComponent(designName.slice(0, 60))}`)
     } catch (error) {
       setNotice({ tone: 'error', text: error instanceof Error ? error.message : 'The design could not be sent to the video.' })
     } finally {
       setSending(false)
     }
-  }, [design, makeCover, navigate, persist, project])
+  }, [design, designName, makeCover, navigate, persist, project])
 
   /** The editable design for the marketplace: saved first, then packed with its pictures. */
   const makePackage = useCallback(async () => {
@@ -1652,7 +1663,7 @@ export default function Editor() {
     if (!type) { setNotice({ tone: 'error', text: 'This browser cannot record video.' }); return }
     const layer = stage.getLayers()[0]
     if (!layer) return
-    const base = (delivery.name.trim() || project?.name || 'spyda-motion').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || 'spyda-motion'
+    const base = designFileName(delivery.name.trim() || designName, 'spyda-motion')
     const length = playLength(design.objects)
     // The download card records the animation, compresses it when asked, then charges for it.
     const saved = await download({
@@ -2182,7 +2193,7 @@ export default function Editor() {
           <input
             value={delivery.name}
             onChange={event => setDelivery(current => ({ ...current, name: event.target.value }))}
-            placeholder={project.name}
+            placeholder={designName}
             className="h-8 w-full rounded-md border border-white/10 bg-[#08090a] px-2 text-[12px] outline-none focus:border-primary/50"
           />
         </label>
@@ -2239,6 +2250,7 @@ export default function Editor() {
       label: 'File',
       items: [
         { label: 'New design…', onSelect: openCreate },
+        { label: 'Rename design…', onSelect: () => setRenaming(true) },
         { label: 'Place image…', shortcut: 'I', onSelect: () => imageInputRef.current?.click() },
         { separator: true },
         { label: 'Export PNG', onSelect: () => exportAs('png'), disabled: !design || exporting },
@@ -2400,7 +2412,7 @@ export default function Editor() {
   return (
     <ColorSourcesProvider value={colorSources}>
     <main className="figma-editor mac-ui flex h-[100dvh] flex-col overflow-hidden bg-[#0b0c0e] text-foreground">
-      {sellOpen ? <SellDesignDialog kind="flyer" defaultName={project.name} makePreview={() => makeCover()} makePackage={makePackage} onClose={() => setSellOpen(false)} /> : null}
+      {sellOpen ? <SellDesignDialog kind="flyer" defaultName={designName} makePreview={() => makeCover()} makePackage={makePackage} onClose={() => setSellOpen(false)} /> : null}
       <CreateDesignDialog open={createOpen} onClose={() => setCreateOpen(false)} current={null} onChat={() => { setCreateOpen(false); exitCanvas() }} />
       {/* Menu bar */}
       <header className="mac-menubar flex h-9 shrink-0 items-center gap-1 border-b border-white/[0.06] bg-[#111214] px-1.5">
@@ -2425,7 +2437,9 @@ export default function Editor() {
         </button>
         <div className="hidden lg:block"><EditorMenuBar menus={menus} /></div>
         <div className="min-w-0 flex-1 px-2 lg:hidden">
-          <h1 className="truncate text-[12px] font-semibold">{project.name}</h1>
+          <h1 className="text-[12px] font-semibold">
+            <button type="button" onClick={() => setRenaming(true)} title="Rename this design" className="block max-w-full truncate">{designName}</button>
+          </h1>
         </div>
         <div className="flex shrink-0 items-center lg:hidden">
           <button type="button" onClick={() => setHistory(current => (current ? undo(current) : current))} disabled={!history || !canUndo(history)} title={(history && nextUndoLabel(history)) || 'Nothing to undo'} aria-label="Undo" className="flex h-8 w-8 items-center justify-center rounded-md text-foreground transition-colors hover:bg-white/[0.08] disabled:opacity-30"><Undo2 className="h-4 w-4" aria-hidden /></button>
@@ -2548,9 +2562,16 @@ export default function Editor() {
             {designTabs.map(page => {
               const active = page.id === projectId
               return (
-                <div key={page.id} className={`editor-doc-tab flex h-6 min-w-0 max-w-[220px] items-center gap-2 rounded-t-md border border-b-0 pl-2.5 pr-1 text-[11px] ${active ? 'border-white/[0.08] bg-[#16171a]' : 'border-transparent text-muted-foreground hover:bg-white/[0.04]'}`} data-active={active || undefined}>
+                <div key={page.id} className={`editor-doc-tab flex h-6 min-w-0 ${active ? 'max-w-[340px]' : 'max-w-[220px]'} items-center gap-2 rounded-t-md border border-b-0 pl-2.5 pr-1 text-[11px] ${active ? 'border-white/[0.08] bg-[#16171a]' : 'border-transparent text-muted-foreground hover:bg-white/[0.04]'}`} data-active={active || undefined}>
                   {active ? (
-                    <span className="truncate text-foreground/90">{project.name}</span>
+                    renaming
+                      ? <DesignNameField name={designBaseName(designName)} onDone={finishRename} />
+                      : (
+                        <button type="button" onClick={() => setRenaming(true)} title="Click to rename this design" aria-label={`Rename ${designName}`} className="-ml-1 flex min-w-0 cursor-text items-center gap-1 rounded px-1 text-foreground/90 hover:bg-white/[0.1]">
+                          <span className="truncate">{designName}</span>
+                          <Type className="h-2.5 w-2.5 shrink-0 text-muted-foreground" aria-hidden />
+                        </button>
+                      )
                   ) : (
                     <button type="button" onClick={() => leaveTo(`/editor/${encodeURIComponent(page.id)}`)} title={`Open ${page.name}`} className="truncate text-left hover:text-foreground">{page.name}</button>
                   )}
@@ -2906,7 +2927,7 @@ export default function Editor() {
         )
       })() : null}
 
-      {layoutsOpen && design && <LayoutLibrary source={design} title={project.name} onClose={()=>setLayoutsOpen(false)}
+      {layoutsOpen && design && <LayoutLibrary source={design} title={designName} onClose={()=>setLayoutsOpen(false)}
         onSave={async locks=>{
           const doc=snapshotLayout(design,locks)
           for(const o of doc.objects){
@@ -2942,7 +2963,7 @@ export default function Editor() {
             o.content.assetRef='asset:'+await putAsset(await pictureBlob(original))
           }
           if(edited.current) persist(design)
-          const name=project.name+' · '+label+' '+copy.canvas.width+'×'+copy.canvas.height
+          const name=designName+' · '+label+' '+copy.canvas.width+'×'+copy.canvas.height
           saveProject({id,name,createdAt:now,updatedAt:now,breakdown:designDocumentToLegacyBreakdown(copy),magicLayers:'done'})
           if(!readProject(id)) throw new Error('The resized copy could not be saved. Check the available browser storage.')
           navigate('/editor/'+encodeURIComponent(id))
