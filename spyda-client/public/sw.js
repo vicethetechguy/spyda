@@ -41,6 +41,9 @@ self.addEventListener("fetch", (event) => {
 
   if (request.method !== "GET" || url.pathname.startsWith("/api/")) return;
 
+  // Asked for fresh on purpose, such as the check for a new version.
+  if (request.mode !== "navigate" && request.cache === "no-store") return;
+
   if (request.mode === "navigate") {
     event.respondWith(
       fetch(request, { cache: "no-store" })
