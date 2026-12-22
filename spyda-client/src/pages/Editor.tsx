@@ -75,6 +75,7 @@ import { packFlyer } from '../lib/design-package'
 import { ColorSourcesProvider, ColorSwatch, usePhotoPalettes } from '../components/ui/ColorPicker'
 import { hasMotion, magicAnimation, playLength } from '../lib/canvas-fx'
 import { glowBehind, glowLayer } from '../lib/color-glow'
+import { isZip, picturesInZip } from '../lib/element-zip'
 import { listMyElements, placeMyElement, removeMyElement, saveMyElement, unionBox, type MyElement } from '../lib/my-elements'
 
 /**
@@ -712,7 +713,13 @@ export default function Editor() {
   const [merging, setMerging] = useState(false)
   const [shapesOpen, setShapesOpen] = useState(false)
   const [myElements, setMyElements] = useState<MyElement[]>([])
-  useEffect(() => { if (shapesOpen) void listMyElements().then(setMyElements) }, [shapesOpen])
+  // How an element upload is going: in the Elements panel, or over the canvas if that was closed meanwhile.
+  const [elementUpload, setElementUpload] = useState<Notice & { busy: boolean } | null>(null)
+  useEffect(() => {
+    if (shapesOpen) void listMyElements().then(setMyElements)
+    else setElementUpload(current => (current?.busy ? current : null))
+  }, [shapesOpen])
+  const shownNotice = notice ?? (shapesOpen ? null : elementUpload)
   /** Where the next new shape goes: the middle, stepped down-right past any shape already sitting there. */
   const nextCenter = useCallback((): [number, number] => {
     const centres = (design?.objects ?? []).filter(object => !object.status.removed && object.kind !== 'background' && object.transform.bounds)
@@ -1520,29 +1527,76 @@ export default function Editor() {
   }
 
   /** An uploaded picture (PNG, SVG, WebP or JPEG) kept as a reusable element. */
-  const uploadMyElement = async (file: File) => {
-    if (!design) return
+  const savePictureElement = async (file: File, base: DesignDocument, createdAt: number) => {
+    if (!/^image\/(png|svg\+xml|webp|jpeg|gif)$/.test(file.type)) throw new Error('Choose PNG, SVG, WebP or JPEG pictures, or a zip file of them.')
+    const url = URL.createObjectURL(file)
     try {
-      if (!/^image\/(png|svg\+xml|webp|jpeg|gif)$/.test(file.type)) throw new Error('Choose a PNG, SVG, WebP or JPEG picture.')
+      const picture = new Image(); picture.src = url
+      await picture.decode().catch(() => { throw new Error(`${file.name} could not be read as a picture.`) })
       const ref = await putAsset(file)
-      const url = URL.createObjectURL(file)
-      const picture = new Image(); picture.src = url; await picture.decode()
       const naturalW = picture.naturalWidth || 512, naturalH = picture.naturalHeight || 512
-      const canvasW = design.canvas.width || 1080, canvasH = design.canvas.height || 1350
+      const canvasW = base.canvas.width || 1080, canvasH = base.canvas.height || 1350
       const side = Math.min(canvasW, canvasH) * 0.4
       const scale = side / Math.max(naturalW, naturalH)
       const width = ((naturalW * scale) / canvasW) * 100, height = ((naturalH * scale) / canvasH) * 100
-      const layer = makeLayer(design, 'image', { name: file.name.replace(/\.[a-z0-9]+$/i, '').slice(0, 40) || 'My element', assetRef: `asset:${ref}`, bounds: { x: 50 - width / 2, y: 50 - height / 2, width, height } })
+      const layer = makeLayer(base, 'image', { name: file.name.replace(/\.[a-z0-9]+$/i, '').slice(0, 40) || 'My element', assetRef: `asset:${ref}`, bounds: { x: 50 - width / 2, y: 50 - height / 2, width, height } })
       const thumb = document.createElement('canvas')
       const t = 240 / Math.max(naturalW, naturalH)
       thumb.width = Math.max(1, Math.round(naturalW * t)); thumb.height = Math.max(1, Math.round(naturalH * t))
       thumb.getContext('2d')?.drawImage(picture, 0, 0, thumb.width, thumb.height)
+      await saveMyElement({ name: layer.name, preview: thumb.toDataURL('image/png'), objects: [layer], canvas: { width: canvasW, height: canvasH } }, createdAt)
+    } finally {
       URL.revokeObjectURL(url)
-      await saveMyElement({ name: layer.name, preview: thumb.toDataURL('image/png'), objects: [layer], canvas: { width: canvasW, height: canvasH } })
-      setMyElements(await listMyElements())
-    } catch (error) {
-      setNotice({ tone: 'error', text: error instanceof Error ? error.message : 'That picture could not be saved.' })
     }
+  }
+
+  /** Pictures, and every picture inside any zip among them, become elements. */
+  const uploadMyElements = async (files: File[]) => {
+    if (!design) return
+    const problems: string[] = []
+    const pictures: File[] = []
+    let other = 0, tooBig = 0
+    for (const file of files) {
+      if (!isZip(file)) { pictures.push(file); continue }
+      setElementUpload({ tone: 'info', text: `Unzipping ${file.name}…`, busy: true })
+      try {
+        const found = await picturesInZip(file)
+        pictures.push(...found.pictures)
+        other += found.other
+        tooBig += found.tooBig
+        if (!found.pictures.length) problems.push(`${file.name} has no PNG, SVG, WebP or JPEG pictures Spyda can add.`)
+      } catch (error) {
+        problems.push(error instanceof Error ? error.message : `${file.name} could not be opened.`)
+      }
+    }
+    // The library shows the newest first, so each picture is stamped a little older than the one before it.
+    const now = Date.now()
+    let added = 0, unreadable = 0
+    for (const [index, picture] of pictures.entries()) {
+      if (pictures.length > 1) setElementUpload({ tone: 'info', text: `Adding element ${index + 1} of ${pictures.length}…`, busy: true })
+      try {
+        await savePictureElement(picture, design, now - index)
+        added += 1
+        if (added % 12 === 0) setMyElements(await listMyElements())
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'QuotaExceededError') {
+          problems.push('This browser is out of storage space, so the rest were not added.')
+          break
+        }
+        unreadable += 1
+        if (pictures.length === 1) problems.push(error instanceof Error ? error.message : 'That picture could not be saved.')
+      }
+    }
+    setMyElements(await listMyElements())
+    const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
+    if (unreadable && pictures.length > 1) problems.push(`${plural(unreadable, 'picture', 'pictures')} could not be read.`)
+    if (tooBig) problems.push(`${plural(tooBig, 'picture was', 'pictures were')} over the limit of 300 pictures or 30 MB each.`)
+    const summary = [
+      added ? `Added ${plural(added, 'element', 'elements')} to My elements.` : '',
+      ...problems,
+      other && added ? `Skipped ${plural(other, 'other file', 'other files')} that Spyda can't add as a picture.` : '',
+    ].filter(Boolean).join(' ')
+    setElementUpload({ tone: added ? (problems.length ? 'warn' : 'info') : 'error', text: summary, busy: false })
   }
 
   const copySelected = () => {
@@ -2600,21 +2654,21 @@ export default function Editor() {
           </div>
 
           <div className="editor-stage relative min-h-0 flex-1 overflow-hidden">
-            {notice ? (
+            {shownNotice ? (
               <div
                 role="status"
                 className={[
                   'absolute inset-x-3 top-3 z-20 mx-auto flex max-w-xl items-center gap-2 rounded-lg border px-3 py-1.5 text-[11px] shadow-lg',
-                  notice.tone === 'error'
+                  shownNotice.tone === 'error'
                     ? 'border-destructive/30 bg-[#2a1214] text-red-200'
-                    : notice.tone === 'warn'
+                    : shownNotice.tone === 'warn'
                       ? 'border-amber-400/25 bg-[#2a2210] text-amber-200'
                       : 'border-white/[0.08] bg-[#17181b] text-muted-foreground',
                 ].join(' ')}
               >
                 <Sparkles className="h-3 w-3 shrink-0" aria-hidden />
-                <span className="flex-1 truncate">{notice.text}</span>
-                <button type="button" onClick={() => setNotice(null)} className="shrink-0 underline">Dismiss</button>
+                <span className="line-clamp-3 flex-1">{shownNotice.text}</span>
+                <button type="button" onClick={() => { setNotice(null); setElementUpload(null) }} className="shrink-0 underline">Dismiss</button>
               </div>
             ) : null}
             <input
@@ -2993,7 +3047,8 @@ export default function Editor() {
           onInsertGlow={insertGlow}
           myElements={myElements}
           onInsertMine={element => insertMyElement(element)}
-          onUploadMine={file => void uploadMyElement(file)}
+          uploadStatus={elementUpload}
+          onUploadMine={files => void uploadMyElements(files)}
           onRemoveMine={element => { void removeMyElement(element.id).then(listMyElements).then(setMyElements) }}
           onClose={() => setShapesOpen(false)}
         />

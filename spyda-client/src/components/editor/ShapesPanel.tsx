@@ -10,6 +10,7 @@ import { PHOTO_GRIDS, type PhotoGrid } from '../../lib/photo-grids'
 import { GLOW_PRESETS } from '../../lib/color-glow'
 import { GlowSwatch } from './GlowPanel'
 import type { MyElement } from '../../lib/my-elements'
+import { ELEMENT_ACCEPT } from '../../lib/element-zip'
 
 const RECENT_KEY = 'spyda.recentShapes'
 
@@ -78,10 +79,12 @@ type ShapesPanelProps = {
   onInsertGrid?: (grid: PhotoGrid) => void
   /** A colour glow: soft clouds of colour that spill across the design. */
   onInsertGlow?: (colors: string[], name: string) => void
-  /** The user's saved elements, and uploading a picture as a new one. */
+  /** The user's saved elements, and uploading pictures, or a zip of them, as new ones. */
   myElements?: MyElement[]
   onInsertMine?: (element: MyElement) => void
-  onUploadMine?: (file: File) => void
+  onUploadMine?: (files: File[]) => void
+  /** How the latest upload is going, or how it went. */
+  uploadStatus?: { tone: string; text: string } | null
   onRemoveMine?: (element: MyElement) => void
   onClose: () => void
 }
@@ -167,7 +170,7 @@ function GridGlyph({ grid }: { grid: PhotoGrid }) {
  * ready-made flyer pieces in one searchable library. Star anything to keep
  * it under Favourites.
  */
-export default function ShapesPanel({ onInsert, onInsertElement, onPhotoFrame, onInsertIcon, onInsertGrid, onInsertGlow, myElements = [], onInsertMine, onUploadMine, onRemoveMine, onClose }: ShapesPanelProps) {
+export default function ShapesPanel({ onInsert, onInsertElement, onPhotoFrame, onInsertIcon, onInsertGrid, onInsertGlow, myElements = [], onInsertMine, onUploadMine, uploadStatus, onRemoveMine, onClose }: ShapesPanelProps) {
   const [query, setQuery] = useState('')
   const [kind, setKind] = useState<Kind | 'all' | 'favourites'>('all')
   const [favourites, setFavourites] = useState<string[]>(() => (typeof window === 'undefined' ? [] : readFavourites()))
@@ -222,8 +225,8 @@ export default function ShapesPanel({ onInsert, onInsertElement, onPhotoFrame, o
     })
     return [
       ...(onUploadMine ? [{
-        key: 'mine:upload', kind: 'mine' as const, name: 'Upload an element', search: 'upload my element sticker logo png svg',
-        glyph: <span className="flex h-full w-full flex-col items-center justify-center gap-0.5 rounded-lg border border-dashed border-current/40 text-[9.5px] font-semibold leading-tight"><span className="text-[18px] font-bold leading-none">+</span>Upload</span>,
+        key: 'mine:upload', kind: 'mine' as const, name: 'elements from pictures or a zip file', search: 'upload my element sticker logo png svg zip pack',
+        glyph: <span className="flex h-full w-full flex-col items-center justify-center gap-0.5 rounded-lg border border-dashed border-current/40 text-[9.5px] font-semibold leading-tight"><span className="text-[18px] font-bold leading-none">+</span>Upload or zip</span>,
         insert: () => uploadRef.current?.click(),
       }] : []),
       ...(onInsertMine ? myElements.map((element): Entry => ({
@@ -326,7 +329,8 @@ export default function ShapesPanel({ onInsert, onInsertElement, onPhotoFrame, o
     content = items.length ? (
       <>
         {kind === 'frames' ? <p className="mb-2 px-0.5 text-[11px] leading-relaxed text-muted-foreground">Pick a frame, then a photo: it goes in cut to the shape.</p> : null}
-        {kind === 'mine' ? <p className="mb-2 px-0.5 text-[11px] leading-relaxed text-muted-foreground">Upload a logo, sticker or picture, or select layers in a design and choose Save as my element. They are kept on this device for every design.</p> : null}
+        {kind === 'mine' ? <p className="mb-2 px-0.5 text-[11px] leading-relaxed text-muted-foreground">Upload logos, stickers or pictures, or a zip file full of them, or select layers in a design and choose Save as my element. They are kept on this device for every design.</p> : null}
+        {kind === 'mine' && uploadStatus ? <p role="status" className={`mb-2 rounded-lg px-2.5 py-2 text-[11px] leading-relaxed ${uploadStatus.tone === 'error' ? 'bg-destructive/15 text-red-200' : uploadStatus.tone === 'warn' ? 'bg-amber-400/10 text-amber-200' : 'bg-primary/10 text-primary'}`}>{uploadStatus.text}</p> : null}
         {kind === 'glows' ? <p className="mb-2 px-0.5 text-[11px] leading-relaxed text-muted-foreground">Soft colour that lands behind everything, colouring the background. Move and stretch it like any layer; choose Over everything with Tint or Light to spill it onto people and shapes.</p> : null}
         {kind === 'grids' ? <p className="mb-2 px-0.5 text-[11px] leading-relaxed text-muted-foreground">Adds a grid of placeholders. Select a cell, then Fill this shape with a photo.</p> : null}
         {grid(items)}
@@ -393,10 +397,13 @@ export default function ShapesPanel({ onInsert, onInsertElement, onPhotoFrame, o
           </div>
         ) : null}
       </div>
-      <input ref={uploadRef} type="file" accept="image/png,image/svg+xml,image/webp,image/jpeg" className="hidden" onChange={event => {
-        const file = event.target.files?.[0]
+      <input ref={uploadRef} type="file" multiple accept={ELEMENT_ACCEPT} className="hidden" onChange={event => {
+        const files = [...(event.target.files ?? [])]
         event.target.value = ''
-        if (file) onUploadMine?.(file)
+        if (!files.length) return
+        setQuery('')
+        setKind('mine')
+        onUploadMine?.(files)
       }} />
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] [scrollbar-width:thin]">{content}</div>
     </div>

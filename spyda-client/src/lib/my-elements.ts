@@ -26,8 +26,8 @@ export async function listMyElements() {
   return all.sort((a, b) => b.createdAt - a.createdAt)
 }
 
-export async function saveMyElement(input: Omit<MyElement, 'id' | 'createdAt'>) {
-  const element: MyElement = { ...input, id: `element-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`, createdAt: Date.now() }
+export async function saveMyElement(input: Omit<MyElement, 'id' | 'createdAt'>, createdAt = Date.now()) {
+  const element: MyElement = { ...input, id: `element-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`, createdAt }
   await set(element.id, element, store)
   return element
 }
