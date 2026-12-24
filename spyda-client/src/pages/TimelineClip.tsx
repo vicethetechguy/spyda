@@ -19,7 +19,7 @@ export default function TimelineClip({start,end,label,muted,project,snap,commit,
       stop()
       const rect=e.currentTarget.getBoundingClientRect()
       const side=(e.clientX-rect.left)/rect.width
-      const handle=Math.min(0.3,9/rect.width)
+      const handle=Math.min(0.3,(e.pointerType==='mouse'?9:22)/rect.width)
       drag.current={x:e.clientX,width:e.currentTarget.parentElement!.clientWidth,
         side:side<handle?'start':side>1-handle?'end':'both',bounds:{start,end}}
       e.currentTarget.setPointerCapture(e.pointerId)

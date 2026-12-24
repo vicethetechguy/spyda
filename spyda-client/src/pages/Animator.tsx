@@ -33,8 +33,9 @@ import { blobToDataUrl, startPipelineFromChat } from '../lib/motion-pipeline'
 import { listBrands } from '../lib/brands'
 import { readProjects } from '../lib/project-store'
 import { SOUND_EFFECTS } from '../lib/video/sound-effects'
-import { Download, Play, Pause, Plus, Trash2, Sparkles, Layers, Undo2, Redo2 } from '../components/ui/icons'
+import { ArrowLeft, Download, Play, Pause, Plus, Trash2, Sparkles, Layers, Undo2, Redo2 } from '../components/ui/icons'
 import './Animator.css'
+import { AnimatorDock, SheetHandle, Part, parts, usePhone, type DockTab, type Sheet } from './AnimatorPhone'
 
 import SpydaSelect from '../components/ui/SpydaSelect'
 import type { AnimatorTab } from '../components/motion/StepRail'
@@ -54,8 +55,25 @@ function Range({name,v,min=0,max=1,step=0.01,change}:{name:string;v:number;min?:
 function Pick<T extends string>({name,v,options,change}:{name:string;v:T;options:readonly T[];change:(v:T)=>void}){
   return <div>{name}<SpydaSelect<T> className={selectStyle} ariaLabel={name} value={v} onChange={change} options={options.map(value=>({value,label:value}))}/></div>
 }
-export default function Animator({tab,show,easy,simplify}:{tab:AnimatorTab;show:(tab:AnimatorTab)=>void;easy:boolean;simplify:(value:boolean)=>void}){
+export default function Animator({tab,show:showTab,easy:focused,simplify}:{tab:AnimatorTab;show:(tab:AnimatorTab)=>void;easy:boolean;simplify:(value:boolean)=>void}){
   const {user}=useAuth()
+  // On a phone the preview stays put and the tools open in a sheet under it.
+  const phone=usePhone()
+  const easy=focused&&!phone
+  const [sheet,setSheet]=useState<Sheet>('closed')
+  const [timeline,openTimeline]=useState(false)
+  const [chosen,choose]=useState<Partial<Record<AnimatorTab,string>>>({})
+  const part=chosen[tab]??parts[tab]?.[0]??''
+  const pickPart=(of:AnimatorTab,name:string)=>choose(now=>({...now,[of]:name}))
+  const body=useRef<HTMLDivElement>(null)
+  const show=(next:AnimatorTab)=>{showTab(next);openTimeline(false);setSheet(now=>now==='closed'?'half':now)}
+  /** Timeline taps select in place on a phone, and open the layer's settings on a computer. */
+  const reveal=(next:AnimatorTab)=>{if(!phone)show(next)}
+  const dock=(next:DockTab)=>{
+    const same=next==='Timeline'?timeline:!timeline&&tab===next
+    if(same&&sheet!=='closed'){setSheet('closed');return}
+    if(next==='Timeline'){openTimeline(true);setSheet(now=>now==='closed'?'half':now)}else show(next)
+  }
   const prefix=(user?.id??'local')+':'
   const [params,setParams]=useSearchParams()
   const navigate=useNavigate(),download=useDownload()
@@ -147,7 +165,9 @@ export default function Animator({tab,show,easy,simplify}:{tab:AnimatorTab;show:
   }
   function append(items:Item[]){
     if(s.layers.length+items.length>80){warn('Use up to 80 layers per project.');return}
-    change({layers:[...s.layers,...items]});select(items.at(-1)?.id??'');seek(0)
+    change({layers:[...s.layers,...items]});select(items.at(-1)?.id??'')
+    // New text rises in from nothing, so show the moment it has arrived.
+    seek(phone&&items.at(-1)?.kind==='text'?Math.min(1.2,s.seconds/2):0)
   }
   function move(index:number,by:number){
     const layers=[...s.layers]
@@ -327,6 +347,13 @@ export default function Animator({tab,show,easy,simplify}:{tab:AnimatorTab;show:
     })
   }
   const upload=(which:'logo'|'photo')=><Upload types="image/*" onFiles={files=>void task('Loading…',async()=>change({[which]:(await readImage(files[0])).src}))}>Add {which}</Upload>
+  useEffect(()=>{if(phone&&(tab==='Flyers'||tab==='Stage'))body.current?.querySelectorAll<HTMLDetailsElement>('.sa-part>details').forEach(d=>{d.open=true})},[phone,tab])
+  useEffect(()=>{body.current?.querySelector('.sa-panel')?.scrollTo(0,0)},[tab,part,timeline])
+  useEffect(()=>{
+    if(!phone||!note||busy)return
+    const timer=setTimeout(()=>inform(''),5000)
+    return ()=>clearTimeout(timer)
+  },[phone,note,busy])
   const cards=s.layers.filter(o=>o.kind==='flyer'||isSolid(o))
   const openDesign=(id:string)=>void task('Opening design…',async()=>newDesign(await fromDesign(id),designs.find(d=>d.id===id)?.name??'Design'))
   const controls=(['x','y','scale','rotation','opacity'] as const)
@@ -334,27 +361,68 @@ export default function Animator({tab,show,easy,simplify}:{tab:AnimatorTab;show:
   const layerList=<div className="sa-list">{s.layers.map((o,i)=>({o,i})).reverse().map(({o,i})=>
     <div key={o.id} className="sa-row" data-active={selected===o.id}>
       {tab==='Layers'&&flat(o)&&!o.link&&<input type="checkbox" aria-label={'Group selection '+o.name} checked={members.includes(o.id)} onChange={()=>check(members.includes(o.id)?members.filter(id=>id!==o.id):[...members,o.id])}/>}
-      <button onClick={()=>{select(o.id);show('Layers')}}>{o.link?'↳ ':''}{o.src&&<img alt="" src={o.src}/>}{o.name}</button>
+      <button onClick={()=>{select(o.id);show('Layers');pickPart('Layers','Edit')}}>{o.link?'↳ ':''}{o.src&&<img alt="" src={o.src}/>}{o.name}</button>
       <button title="Show or hide" onClick={()=>change({layers:s.layers.map(x=>x.id===o.id?{...x,hidden:!x.hidden}:x)})}>{o.hidden?'Off':'On'}</button>
       <button title="Move up" disabled={i===s.layers.length-1} onClick={()=>move(i,1)}>↑</button>
       <button title="Move down" disabled={!i} onClick={()=>move(i,-1)}>↓</button>
     </div>)}</div>
 
-  return <main className="sa-root motion-stage relative mx-auto max-w-[1480px] px-4 py-6 sm:px-6 lg:py-8">
+  const frameSteps=<>
+          <button title="Previous frame" disabled={!!busy||time<=0} onClick={()=>{stop();seek(Math.max(0,(Math.round(time*s.fps)-1)/s.fps))}}>−1f</button>
+          <button title="Next frame" disabled={!!busy||time>=s.seconds} onClick={()=>{stop();seek(Math.min(s.seconds,(Math.round(time*s.fps)+1)/s.fps))}}>+1f</button>
+  </>
+  const playOptions=<>
+          <label title="Align with layer edges and keyframes"><input type="checkbox" checked={snap} onChange={()=>setSnap(!snap)}/> Snap</label>
+          <label>Loop <input type="checkbox" checked={s.loop} onChange={()=>change({loop:!s.loop})}/></label>
+          <label>Length <input type="number" key={s.seconds} min={2} max={60} defaultValue={s.seconds} onBlur={e=>change({seconds:Math.max(2,Math.min(60,Math.round(+e.target.value)))})}/> s</label>
+  </>
+  const tracks=<div className="sa-timeline">
+          {!!s.markers.length&&<div className="sa-track"><button onClick={()=>reveal('Audio')}>Markers</button><div>
+            <i style={{left:t*100+'%'}}/>{s.markers.map((m,i)=><button key={i} title={m.label} aria-label={m.label} style={{left:m.at*100+'%'}} onClick={()=>{stop();seek(m.at*s.seconds)}}>◆</button>)}
+          </div></div>}
+          {s.cameraKeys.length>0&&<div className="sa-track"><button onClick={()=>reveal('Stage')}>Camera</button><div>
+            <i style={{left:t*100+'%'}}/>{s.cameraKeys.map(k=><button key={k.at} aria-label={'Camera key at '+(k.at*s.seconds).toFixed(2)} style={{left:k.at*100+'%'}} onClick={()=>{stop();seek(k.at*s.seconds);reveal('Stage')}}>◆</button>)}
+          </div></div>}
+          {s.tracks.map(track=><div className="sa-track" key={track.id}><button onClick={()=>reveal('Audio')}>{track.name}</button><div><TimelineClip start={track.start} end={track.end} project={s} label={track.muted?'Muted':'Audio'} muted={track.muted} snap={snap} stop={stop}
+            commit={bounds=>change({tracks:s.tracks.map(row=>row===track?{...row,...bounds}:row)})}/><i style={{left:t*100+'%'}}/></div></div>)}
+          {[...s.layers].reverse().map(o=><div className="sa-track" key={o.id} data-active={selected===o.id}>
+          <button onClick={()=>{select(o.id);reveal('Layers')}}>{o.name}</button>
+          <div onClick={e=>{const r=e.currentTarget.getBoundingClientRect();stop();select(o.id);const at=(e.clientX-r.left)/r.width*s.seconds;seek(snap&&!e.altKey?snapTime(s,at,r.width):at);reveal('Layers')}}>
+            <TimelineClip start={o.start} end={o.end} project={s} label={findPreset(o.recipe?.entrance||o.recipe?.loop||o.recipe?.departure||'')?.label??o.move} muted={o.hidden} snap={snap} stop={stop}
+              commit={bounds=>change({layers:s.layers.map(row=>row===o?retimeLayer(o,bounds):row)})}/>
+            <i style={{left:t*100+'%'}}/>
+            {o.keys.map(k=><button key={k.at} aria-label={'Keyframe at '+(k.at*s.seconds).toFixed(2)} style={{left:k.at*100+'%'}} onClick={e=>{e.stopPropagation();stop();select(o.id);seek(k.at*s.seconds);reveal('Layers')}}>◆</button>)}
+          </div>
+        </div>)}</div>
+
+  return <main className={phone?'sa-root sa-phone':'sa-root motion-stage relative mx-auto max-w-[1480px] px-6 py-8'}>
     <header>
+      {phone&&<button className="sa-icon" aria-label="Back to Motion studio" onClick={()=>navigate('/motion')}><ArrowLeft size={18}/></button>}
       <input aria-label="Project name" value={s.name} maxLength={100} onChange={e=>change({name:e.target.value},true)}/>
-      <small>{saved}</small>
-      <button title="Undo" disabled={!undo.current.length||!!busy} onClick={()=>history(true)}><Undo2 size={16}/></button>
-      <button title="Redo" disabled={!redo.current.length||!!busy} onClick={()=>history(false)}><Redo2 size={16}/></button>
-      <button onClick={()=>simplify(!easy)}>{easy?'Edit':'Focus'}</button>
+      {(!phone||saved.startsWith('Save failed'))&&<small>{saved}</small>}
+      <button className="sa-icon" aria-label="Undo" title="Undo" disabled={!undo.current.length||!!busy} onClick={()=>history(true)}><Undo2 size={16}/></button>
+      <button className="sa-icon" aria-label="Redo" title="Redo" disabled={!redo.current.length||!!busy} onClick={()=>history(false)}><Redo2 size={16}/></button>
+      {!phone&&<button onClick={()=>simplify(!easy)}>{easy?'Edit':'Focus'}</button>}
       <button className="sa-primary" onClick={()=>{show('Export');simplify(false)}}><Download size={15}/> Export</button>
     </header>
-    <div className={'sa-grid'+(easy?' sa-focus':'')}>
-      {!easy&&<aside><fieldset disabled={!ready||!!busy}>
-        <h2>{tab==='Flyers'?'Your artwork':tab==='AI'?'AI direction':tab}</h2>
+    <div ref={body} className={'sa-grid'+(easy?' sa-focus':'')} data-sheet={phone?sheet:undefined}>
+      {!easy&&<aside aria-label={phone?(timeline?'Timeline':tab):undefined} hidden={phone&&sheet==='closed'}>
+        {phone&&<SheetHandle sheet={sheet} set={setSheet} body={body}/>}
+        {phone&&!timeline&&parts[tab]&&<div className="sa-chips" role="group" aria-label={tab+' sections'}>{parts[tab]!.map(name=>
+          <button key={name} aria-pressed={part===name} onClick={e=>{pickPart(tab,name);e.currentTarget.scrollIntoView({inline:'center',block:'nearest',behavior:'smooth'})}}>{name}</button>)}</div>}
+        {phone&&timeline&&<div className="sa-panel">
+          <div className="sa-transport">{frameSteps}{playOptions}</div>
+          {s.layers.length?tracks:<p>Add a flyer or a layer and it appears here on the timeline.</p>}
+          {l&&<button className="sa-primary" onClick={()=>{show('Layers');pickPart('Layers','Edit')}}>Edit {l.name}</button>}
+        </div>}
+        <fieldset className="sa-panel" hidden={phone&&timeline} disabled={!ready||!!busy}>
+        <h2 hidden={phone&&!!parts[tab]}>{tab==='Flyers'?'Your artwork':tab==='AI'?'AI direction':tab}</h2>
         {tab==='Flyers'&&<>
+          <Part name="Artwork" now={phone?part:null}>
           <Upload multi onFiles={files=>addFiles(files,true)}><Plus size={16}/> Add flyers to stage</Upload>
           <button onClick={()=>{append(demo());show('Stage')}}>Try five demo posters</button>
+          </Part>
+          <Part name="Templates" now={phone?part:null}>
           <details>
             <summary className="cursor-pointer font-semibold">Animated templates</summary>
             <p className="my-2">Each template starts an editable project. Gallery tour uses your visible images. Product loop uses the first image or a 3D cube.</p>
@@ -364,12 +432,18 @@ export default function Animator({tab,show,easy,simplify}:{tab:AnimatorTab;show:
               show('Layers')
             })}>{name}</button>)}</div>
           </details>
+          </Part>
+          <Part name="Projects" now={phone?part:null}>
           <AnimatorVersions key={prefix+s.id} prefix={prefix} project={s} restore={replace}/>
+          </Part>
+          <Part name="Artwork" now={phone?part:null}>
           <hr/><strong>Animate one design</strong>
           <Upload onFiles={files=>addFiles(files,false)}><Layers size={16}/> Open as new project</Upload>
           <p>Images, layered PSD, SVG groups, PDF pages and PDF-compatible Illustrator files. Export Figma frames as SVG. ZIP and compatible PLP archives import embedded pictures only.</p>
           <SpydaSelect className={selectStyle} ariaLabel="Open Spyda design" value="" placeholder="Import from Design workspace" onChange={openDesign} options={designs.map(d=>({value:d.id,label:d.name}))} disabled={!designs.length}/>
           <a className="text-xs text-muted-foreground hover:text-foreground" href="/animator-notices.txt" target="_blank" rel="noopener noreferrer">Open-source licences</a>
+          </Part>
+          <Part name="Projects" now={phone?part:null}>
           <hr/><strong>Projects on this device</strong>
           <button onClick={()=>replace(newReel())}>+ New project</button>
           <Upload types=".spyda-motion,application/json" onFiles={files=>void task('Opening file…',async()=>{
@@ -383,16 +457,22 @@ export default function Animator({tab,show,easy,simplify}:{tab:AnimatorTab;show:
               if(p.id===s.id)discard.current=s.id
               await del(prefix+p.id,store);list(projects.filter(x=>x.id!==p.id));if(p.id===s.id)replace(newReel())
             })}}><Trash2 size={14}/></button></div>)}
-        </>}
+          </Part>
+          </>}
         {tab==='Stage'&&<>
+          <Part name="Scenes" now={phone?part:null}>
           <AnimatorScenes key={s.id} s={s} change={(scenes,group)=>change({scenes},group)}
             open={scene=>{change(openScene(s,scene));check([]);select(scene.layers.at(-1)?.id??'');seek(0)}}
             playing={sequenceTime!==null} preview={()=>void previewSequence()} render={()=>void deliver('video',true)}/>
-          <button onClick={()=>show('Layers')}><Sparkles size={15}/> Magic Motion & presets</button>
-          <p>{cards.length} stage objects. Layouts arrange flyers. Camera controls affect all 3D objects.</p>
+          </Part>
+          <Part name="Style" now={phone?part:null}>
+          <button onClick={()=>{show('Layers');pickPart('Layers','Motion')}}><Sparkles size={15}/> Magic Motion & presets</button>
+          {!phone&&<p>{cards.length} stage objects. Layouts arrange flyers. Camera controls affect all 3D objects.</p>}
           <input placeholder="Find a style" value={query} onChange={e=>search(e.target.value)}/>
           <div className="sa-styles">{stages.filter(v=>v.toLowerCase().includes(query.toLowerCase())).map(stage=>
             <button key={stage} aria-pressed={s.stage===stage} onClick={()=>change({stage})}>{stage}</button>)}</div>
+          </Part>
+          <Part name="Camera" now={phone?part:null}>
           <Pick name="Camera" v={s.camera} options={cameras} change={camera=>change({camera})}/>
           <Range name="Revolutions" min={0.25} max={6} step={0.25} v={s.speed} change={speed=>change({speed},true)}/>
           <Range name="Camera zoom" min={0.25} max={2} v={view.zoom} change={zoom=>editCamera({zoom})}/>
@@ -406,40 +486,59 @@ export default function Animator({tab,show,easy,simplify}:{tab:AnimatorTab;show:
             <div className="sa-styles">{s.cameraKeys.map(k=><button key={k.at} aria-pressed={Math.abs(t-k.at)<0.00001} onClick={()=>{stop();seek(k.at*s.seconds)}}>{(k.at*s.seconds).toFixed(2)}s</button>)}</div>
             <button disabled={!s.cameraKeys.some(k=>Math.abs(k.at-t)<0.00001)} onClick={()=>change({cameraKeys:s.cameraKeys.filter(k=>Math.abs(k.at-t)>=0.00001)})}>Remove current camera key</button>
           </>}
+          </Part>
+          <Part name="Light" now={phone?part:null}>
           <Range name="Fill light" max={4} step={0.05} v={s.fillLight} change={fillLight=>change({fillLight},true)}/>
           <Range name="Accent rim" max={8} step={0.1} v={s.rimLight} change={rimLight=>change({rimLight},true)}/>
           <Range name="Key light" max={5} step={0.1} v={s.light} change={light=>change({light},true)}/>
           <Pick name="Back of flyer" options={['Artwork','Paper','Accent'] as const} v={s.back} change={back=>change({back})}/>
+          </Part>
+          <Part name="Style" now={phone?part:null}>
           <Range name="Depth" max={1.5} v={s.depth} change={depth=>change({depth},true)}/>
           <label><input type="checkbox" checked={s.reverse} onChange={()=>change({reverse:!s.reverse})}/> Reverse direction</label>
+          </Part>
+          <Part name="Objects" now={phone?part:null}>
           {layerList}
-        </>}
+          </Part>
+          </>}
         {tab==='Layers'&&<>
+          <Part name="Motion" now={phone?part:null}>
           <MotionLibrary key={s.id+'-'+selected} project={s} layer={l} demo={!!trial}
             cancel={()=>setTrial(null)}
             preview={(layers,from,to)=>{stop();setTrial({layers,from,to})}}
             apply={(layers,at,group)=>{change({layers},group);seek(at)}}/>
+          </Part>
+          <Part name="Add" now={phone?part:null}>
           <strong>3D objects</strong>
           <div className="sa-styles">{(['title3d','cube','sphere','knot'] as const).map(kind=>
-            <button key={kind} onClick={()=>append([{...item(kind,kind==='title3d'?'SPYDA':kind),width:kind==='title3d'?80:30,yaw:kind==='cube'?25:0,material:'Gold'}])}>+ {kind==='title3d'?'3D text':kind}</button>)}</div>
+            <button key={kind} onClick={()=>{append([{...item(kind,kind==='title3d'?'SPYDA':kind),width:kind==='title3d'?80:30,yaw:kind==='cube'?25:0,material:'Gold'}]);pickPart('Layers','Edit')}}>+ {kind==='title3d'?'3D text':kind}</button>)}</div>
           <strong>Flat layers</strong>
-          <div className="sa-styles">{(['text','circle','bar','star'] as const).map(kind=><button key={kind} onClick={()=>append([item(kind,kind==='text'?'Your headline':kind)])}>+ {kind}</button>)}</div>
+          <div className="sa-styles">{(['text','circle','bar','star'] as const).map(kind=><button key={kind} onClick={()=>{append([item(kind,kind==='text'?'Your headline':kind)]);pickPart('Layers','Edit')}}>+ {kind}</button>)}</div>
           <Upload types="image/*" onFiles={files=>void task('Adding layer…',async()=>{
             const a=await readImage(files[0]);const width=Math.min(60,60*a.width*s.height/(s.width*a.height))
             append([{...item('art',files[0].name,a.src),width,height:width*s.width*a.height/(s.height*a.width)}])
           })}>Add image overlay</Upload>
+          </Part>
+          <Part name="Motion" now={phone?part:null}>
           <details>
             <summary className="cursor-pointer font-semibold">Animate by layer role</summary>
             <p className="my-2">Apply entrances to visible layers. This resets their timing and keeps keyframes and stacking order.</p>
             <Range name="Stagger (seconds)" max={s.seconds*0.8} step={0.1} v={spread*s.seconds} change={v=>setSpread(v/s.seconds)}/>
             <div className="sa-styles mt-2">{sequences.map(style=><button key={style} onClick={()=>{change({layers:sequence(s.layers,style,spread)});seek(0)}}>{style}</button>)}</div>
           </details>
+          </Part>
+          <Part name="Layers" now={phone?part:null}>
           <strong>Layer groups</strong>
           <p>Tick two or more flat layers or groups to animate them together.</p>
           <button onClick={groupChecked} disabled={members.length<2}>Group selected ({members.length})</button>
           {layerList}
+          </Part>
+          {phone&&part!=='Layers'&&part!=='Add'&&<div className="sa-target">{s.layers.length
+            ?<SpydaSelect className={selectStyle} ariaLabel="Layer to edit" value={l?selected:''} onChange={select} placeholder="Choose a layer to edit" options={[...s.layers].reverse().map(o=>({value:o.id,label:o.name}))}/>
+            :<p>Add a flyer or a layer first, then edit it here.</p>}</div>}
           {l&&pose&&<>
-            {flat(l)&&<>
+            <Part name="Edit" later now={phone?part:null}>
+          {flat(l)&&<>
               <p>Parent layer</p>
               <SpydaSelect className={selectStyle} ariaLabel="Parent layer" value={l.link?.id??''}
                 options={[{value:'',label:'Independent'},...parents.map(o=>({value:o.id,label:o.name}))]}
@@ -451,12 +550,16 @@ export default function Animator({tab,show,easy,simplify}:{tab:AnimatorTab;show:
               {l.link&&<p>Follows parent transforms and opacity. Detach to restore independent motion.</p>}
               {l.kind==='group'&&<p>Ungrouping restores independent transforms.</p>}
             </>}
-            <AnimatorPath layer={l} aspect={s.width/s.height} update={(path,group)=>modify({path},group)}/>
+          </Part>
+          <Part name="Motion" now={phone?part:null}>
+          <AnimatorPath layer={l} aspect={s.width/s.height} update={(path,group)=>modify({path},group)}/>
             <div className="sa-styles">
               <button onClick={()=>{copy(copyMotion(l));inform('Motion copied. Choose another layer or project to paste it.')}}>Copy motion</button>
               <button disabled={!clipboard} onClick={()=>{if(clipboard){modify(pasteMotion(l,clipboard));inform('Motion applied. Undo restores your previous animation.')}}}>Paste motion</button>
             </div>
-            <input aria-label="Layer name" maxLength={160} value={l.name} onChange={e=>modify({name:e.target.value},true)}/>
+          </Part>
+          <Part name="Edit" now={phone?part:null}>
+          <input aria-label="Layer name" maxLength={160} value={l.name} onChange={e=>modify({name:e.target.value},true)}/>
             {l.kind==='text'&&<><textarea value={l.text} maxLength={500} aria-label="Layer text" onChange={e=>modify({text:e.target.value},true)}/>
               <Pick name="Typeface" v={l.font} options={['Arial','Montserrat','Georgia','Impact','monospace'] as const} change={font=>modify({font})}/>
               <Pick name="Letter animation" v={l.lettering} options={textPresets} change={lettering=>modify({lettering})}/>
@@ -477,17 +580,23 @@ export default function Animator({tab,show,easy,simplify}:{tab:AnimatorTab;show:
             {!l.src&&l.kind!=='group'&&<label>Colour <input type="color" value={l.color} onChange={e=>modify({color:e.target.value},true)}/></label>}
             {l.kind!=='group'&&l.kind!=='flyer'&&(['width','height'] as const).map(name=><Range key={name} name={name} min={0.1} max={200} step={0.1} v={l[name]} change={v=>modify({[name]:v},true)}/>)}
             <Pick name={l.role==='Auto'?'Role · '+inferRole(l):'Role'} v={l.role} options={roles} change={role=>modify({role})}/>
-            <Pick name="Basic motion" v={l.move} options={moves} change={move=>modify({move,recipe:l.recipe?{...l.recipe,entrance:'',loop:''}:undefined})}/>
+          </Part>
+          <Part name="Motion" now={phone?part:null}>
+          <Pick name="Basic motion" v={l.move} options={moves} change={move=>modify({move,recipe:l.recipe?{...l.recipe,entrance:'',loop:''}:undefined})}/>
             <Pick name="Easing" v={l.curve} options={curves} change={curve=>modify({curve})}/>
             <AnimatorCurve layer={l} update={bezier=>modify({bezier},true)}/>
             <Pick name="Exit transition" v={l.exit} options={transitions} change={exit=>modify({exit,recipe:l.recipe?{...l.recipe,departure:''}:undefined})}/>
             {l.exit!=='Cut'&&<Range name="Exit (seconds)" min={0.05} max={5} step={0.05} v={l.exitLength} change={exitLength=>modify({exitLength},true)}/>}
-            {l.kind!=='group'&&l.kind!=='flyer'&&!s.layers.some(o=>o.link?.id===l.id)&&<button disabled={s.layers.length>=80||t<=l.start||t>=l.end} onClick={()=>cut(l)}>Split at playhead</button>}
+          </Part>
+          <Part name="Timing" now={phone?part:null}>
+          {l.kind!=='group'&&l.kind!=='flyer'&&!s.layers.some(o=>o.link?.id===l.id)&&<button disabled={s.layers.length>=80||t<=l.start||t>=l.end} onClick={()=>cut(l)}>Split at playhead</button>}
             {l.sourceRange&&<button onClick={()=>modify({sourceRange:undefined})}>Restart motion at clip start</button>}
             <Range name="Start (seconds)" max={(l.end-0.001)*s.seconds} v={l.start*s.seconds} change={v=>modify({start:v/s.seconds},true)}/>
             <Range name="End (seconds)" min={(l.start+0.001)*s.seconds} max={s.seconds} v={l.end*s.seconds} change={v=>modify({end:v/s.seconds},true)}/>
-            <strong>Transform at {time.toFixed(2)}s</strong>
-            <p>Drag the preview to move this layer. After the first key, changing a transform adds a key at the playhead.</p>
+          </Part>
+          <Part name="Move" now={phone?part:null}>
+          <strong>Transform at {time.toFixed(2)}s</strong>
+            {!phone&&<p>Drag the preview to move this layer. After the first key, changing a transform adds a key at the playhead.</p>}
             {controls.map(name=><Range key={name} name={name} min={name==='rotation'?-360:name==='x'||name==='y'?-100:0}
               max={name==='rotation'?360:name==='x'||name==='y'?200:name==='scale'?5:1} step={['scale','opacity'].includes(name)?0.01:0.1} v={pose[name]} change={v=>transform({[name]:v})}/>)}
             <button disabled={l.keys.length>=120&&!l.keys.some(k=>Math.abs(k.at-t)<=0.001)} onClick={()=>modify({keys:putKey(l,t,pose)})}>◆ Add keyframe</button>
@@ -501,15 +610,21 @@ export default function Animator({tab,show,easy,simplify}:{tab:AnimatorTab;show:
                 }}/>)}
             </details>}
             <button disabled={!l.keys.some(k=>Math.abs(k.at-t)<0.001)} onClick={()=>modify({keys:l.keys.filter(k=>Math.abs(k.at-t)>=0.001)})}>Remove current key</button>
-            {l.kind!=='group'&&<button onClick={()=>append([{...l,id:crypto.randomUUID(),name:(l.name+' copy').slice(0,160)}])}>Duplicate layer</button>}
+          </Part>
+          <Part name="Edit" now={phone?part:null}>
+          {l.kind!=='group'&&<button onClick={()=>append([{...l,id:crypto.randomUUID(),name:(l.name+' copy').slice(0,160)}])}>Duplicate layer</button>}
             <button onClick={()=>{change({layers:removeLayer(s.layers,l.id)});check([]);select('')}}>{l.kind==='group'?'Ungroup':'Remove layer'}</button>
+          </Part>
           </>}
         </>}
         {tab==='Looks'&&<>
+          <Part name="Colours" now={phone?part:null}>
           <div className="sa-styles">{[['Lagoon','#10151e','#73e8b4'],['Solar','#301427','#ff945e'],['Velvet','#190d2c','#bb84ff'],['Paper','#ede8e0','#9ac1f8']].map(([name,bg,accent])=><button key={name} onClick={()=>change({bg,accent,photo:''})}><span style={{color:accent}}>●</span> {name}</button>)}</div>
           <label>Backdrop <input type="color" value={s.bg} onChange={e=>change({bg:e.target.value},true)}/></label>
           <label>Accent <input type="color" value={s.accent} onChange={e=>change({accent:e.target.value},true)}/></label>
           {upload('photo')}{s.photo&&<button onClick={()=>change({photo:''})}>Remove backdrop photo</button>}
+          </Part>
+          <Part name="Effects" now={phone?part:null}>
           <strong>Cinematic effects</strong>
           <Range name="Bloom" v={s.glow} change={glow=>change({glow},true)}/>
           <Range name="Overlay shadows" v={s.shadow} change={shadow=>change({shadow},true)}/>
@@ -521,7 +636,8 @@ export default function Animator({tab,show,easy,simplify}:{tab:AnimatorTab;show:
           <Pick name="Surface" v={s.finish} options={['Matte','Gloss','Neon'] as const} change={finish=>change({finish})}/>
           {(s.effect==='Snow'||s.effect==='Sparks')&&<Range name="Particles" min={10} max={500} step={1} v={s.particles} change={particles=>change({particles},true)}/>}
           <Pick name="Effect" v={s.effect} options={['None','Snow','Sparks','Grid','Vignette'] as const} change={effect=>change({effect})}/>
-        </>}
+          </Part>
+          </>}
         {tab==='Brand'&&<>
           {brands.map(b=><button key={b.id} onClick={()=>void task('Loading brand…',async()=>{
             const colour=b.assets.find(a=>a.kind==='color'&&/^#[0-9a-f]{6}$/i.test(a.value))?.value
@@ -533,7 +649,10 @@ export default function Animator({tab,show,easy,simplify}:{tab:AnimatorTab;show:
           <label>Call to action<input value={s.pill} maxLength={100} onChange={e=>change({pill:e.target.value},true)}/></label>
         </>}
         {tab==='Audio'&&<>
+          <Part name="Beats" now={phone?part:null}>
           <AnimatorTiming key={s.id} s={s} time={time} change={change} go={at=>{stop();seek(at)}}/>
+          </Part>
+          <Part name="Music" now={phone?part:null}>
           <Upload types="audio/*" onFiles={files=>void task('Loading soundtrack…',async()=>{
             if(files[0].size>30000000||!files[0].type.startsWith('audio/'))throw new Error('Choose audio up to 30 MB.')
             change({audio:await blobToDataUrl(files[0])})
@@ -557,10 +676,13 @@ export default function Animator({tab,show,easy,simplify}:{tab:AnimatorTab;show:
               <div className="sa-styles"><button onClick={()=>patch({muted:!track.muted},false)}>{track.muted?'Unmute':'Mute'}</button><button onClick={()=>change({tracks:s.tracks.filter(row=>row!==track)})}>Remove</button></div>
             </details>
           })}
+          </Part>
+          <Part name="Sound effects" now={phone?part:null}>
           <p>The main soundtrack loops to fit the video. Assign effects at a layer’s entrance or as a flyer reaches the front.</p>
           {<SpydaSelect className={selectStyle} ariaLabel="Sound layer" value={selected} onChange={select} placeholder="Select a layer" options={s.layers.map(o=>({value:o.id,label:o.name}))}/>}
           {l&&<SpydaSelect className={selectStyle} ariaLabel="Sound effect" value={l.cue} onChange={cue=>modify({cue})} options={[{value:'',label:'No sound'},...SOUND_EFFECTS.map(f=>({value:f.id,label:f.name}))]}/>}
-        </>}
+          </Part>
+          </>}
         {tab==='AI'&&<>
           <textarea rows={4} placeholder="Describe the motion and mood." value={brief} onChange={e=>{setTrial(null);describe(e.target.value)}}/>
           <AnimatorDirector key={s.id} s={s} brief={brief} plans={plans} demo={!!trial}
@@ -574,18 +696,24 @@ export default function Animator({tab,show,easy,simplify}:{tab:AnimatorTab;show:
           })}><Sparkles size={16}/> Take to AI studio</button>
         </>}
         {tab==='Export'&&<>
+          <Part name="Video" now={phone?part:null}>
           {!!s.scenes.length&&<button onClick={()=>void deliver('video',true)}>Export sequence ({s.scenes.length} scenes)</button>}
           <Pick name="Canvas" v={s.width+' × '+s.height} options={[...new Set([...formats.map(([w,h])=>w+' × '+h),s.width+' × '+s.height])]} change={v=>{const [width,height]=v.split(' × ').map(Number);change({width,height})}}/>
           {(['width','height'] as const).map(k=><label key={k}>{k} in pixels<input type="number" key={s[k]} defaultValue={s[k]} min={128} max={3840} step={2} onBlur={e=>change({[k]:even(+e.target.value)})}/></label>)}
           <Pick name="Frames per second" options={['24','30','60']} v={String(s.fps)} change={v=>change({fps:Number(v) as Reel['fps']})}/>
           <button className="sa-primary" disabled={!s.layers.length} onClick={()=>void deliver('video')}>Render video</button>
           <p>MP4 where supported, otherwise WebM. GIF is silent and limited to 720 pixels on the long edge.</p>
+          </Part>
+          <Part name="GIF and stills" now={phone?part:null}>
           <Pick name="GIF long edge (pixels)" options={['360','540','720'] as const} v={s.gifSize} change={gifSize=>change({gifSize})}/>
           <button onClick={()=>void deliver('gif')}>Animated GIF</button>
           <button onClick={()=>void deliver('png')}>PNG at playhead</button>
           <AnimatorBatch key={s.id+'-'+s.seconds+'-'+s.fps} s={s} time={time} frames={range=>void batch(range)} scenes={()=>void batch()} still={()=>void deliver('png',false,true)}/>
+          </Part>
+          <Part name="Project file" now={phone?part:null}>
           <button onClick={()=>void deliver('project')}>Save portable project</button>
-        </>}
+          </Part>
+          </>}
       </fieldset></aside>}
 
       <section className="sa-work">
@@ -612,40 +740,23 @@ export default function Animator({tab,show,easy,simplify}:{tab:AnimatorTab;show:
             <button onClick={()=>{append(demo());show('Stage');simplify(false)}}>Try demo posters</button>
           </div>}
         </div>
+        <div className="sa-notes">
         {renderer.current?.reduced&&cards.length>0&&<p>WebGL is unavailable. This device uses simplified shapes and flat text for preview and export.</p>}
         {sequenceTime!==null&&<div className="sa-info">Sequence · {sequenceTime.toFixed(2)}s / {schedule(s).length.toFixed(2)}s<button onClick={stop}>Stop sequence</button></div>}
         {trial&&<div className="sa-info" role="status">Preview only · Your project is unchanged.<button onClick={stop}>Stop preview</button></div>}
         {error&&<div className="sa-info" role="alert">{error}<button onClick={()=>warn('')}>Dismiss</button></div>}
         {(busy||note)&&<div className="sa-info" role="status">{busy||note}</div>}
+        </div>
         <div className="sa-transport">
           <button disabled={!!busy||!s.layers.length} aria-label={playing?'Pause':'Play'} onClick={()=>void toggle()}>{playing?<Pause size={17}/>:<Play size={17}/>}</button>
-          <button title="Previous frame" disabled={!!busy||time<=0} onClick={()=>{stop();seek(Math.max(0,(Math.round(time*s.fps)-1)/s.fps))}}>−1f</button>
-          <button title="Next frame" disabled={!!busy||time>=s.seconds} onClick={()=>{stop();seek(Math.min(s.seconds,(Math.round(time*s.fps)+1)/s.fps))}}>+1f</button>
+          {!phone&&frameSteps}
           <output>{time.toFixed(2)} / {s.seconds}s</output>
           <input aria-label="Playhead" type="range" value={time} max={s.seconds} step={0.001} onChange={e=>{stop();seek(snap&&e.currentTarget.matches(":active")?snapTime(s,+e.target.value,e.currentTarget.clientWidth):+e.target.value)}}/>
-          <label title="Align with layer edges and keyframes"><input type="checkbox" checked={snap} onChange={()=>setSnap(!snap)}/> Snap</label>
-          <label>Loop <input type="checkbox" checked={s.loop} onChange={()=>change({loop:!s.loop})}/></label>
-          <label>Length <input type="number" key={s.seconds} min={2} max={60} defaultValue={s.seconds} onBlur={e=>change({seconds:Math.max(2,Math.min(60,Math.round(+e.target.value)))})}/> s</label>
+          {!phone&&playOptions}
         </div>
-        {!easy&&<div className="sa-timeline">
-          {!!s.markers.length&&<div className="sa-track"><button onClick={()=>show('Audio')}>Markers</button><div>
-            <i style={{left:t*100+'%'}}/>{s.markers.map((m,i)=><button key={i} title={m.label} aria-label={m.label} style={{left:m.at*100+'%'}} onClick={()=>{stop();seek(m.at*s.seconds)}}>◆</button>)}
-          </div></div>}
-          {s.cameraKeys.length>0&&<div className="sa-track"><button onClick={()=>show('Stage')}>Camera</button><div>
-            <i style={{left:t*100+'%'}}/>{s.cameraKeys.map(k=><button key={k.at} aria-label={'Camera key at '+(k.at*s.seconds).toFixed(2)} style={{left:k.at*100+'%'}} onClick={()=>{stop();seek(k.at*s.seconds);show('Stage')}}>◆</button>)}
-          </div></div>}
-          {s.tracks.map(track=><div className="sa-track" key={track.id}><button onClick={()=>show('Audio')}>{track.name}</button><div><TimelineClip start={track.start} end={track.end} project={s} label={track.muted?'Muted':'Audio'} muted={track.muted} snap={snap} stop={stop}
-            commit={bounds=>change({tracks:s.tracks.map(row=>row===track?{...row,...bounds}:row)})}/><i style={{left:t*100+'%'}}/></div></div>)}
-          {[...s.layers].reverse().map(o=><div className="sa-track" key={o.id} data-active={selected===o.id}>
-          <button onClick={()=>{select(o.id);show('Layers')}}>{o.name}</button>
-          <div onClick={e=>{const r=e.currentTarget.getBoundingClientRect();stop();select(o.id);const at=(e.clientX-r.left)/r.width*s.seconds;seek(snap&&!e.altKey?snapTime(s,at,r.width):at);show('Layers')}}>
-            <TimelineClip start={o.start} end={o.end} project={s} label={findPreset(o.recipe?.entrance||o.recipe?.loop||o.recipe?.departure||'')?.label??o.move} muted={o.hidden} snap={snap} stop={stop}
-              commit={bounds=>change({layers:s.layers.map(row=>row===o?retimeLayer(o,bounds):row)})}/>
-            <i style={{left:t*100+'%'}}/>
-            {o.keys.map(k=><button key={k.at} aria-label={'Keyframe at '+(k.at*s.seconds).toFixed(2)} style={{left:k.at*100+'%'}} onClick={e=>{e.stopPropagation();stop();select(o.id);seek(k.at*s.seconds);show('Layers')}}>◆</button>)}
-          </div>
-        </div>)}</div>}
+        {!easy&&!phone&&tracks}
       </section>
     </div>
+    {phone&&<AnimatorDock active={sheet==='closed'?null:timeline?'Timeline':tab} choose={dock}/>}
   </main>
 }

@@ -225,7 +225,7 @@ export default function MotionPipeline() {
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {/* The workspace's top bar. */}
-        <div className="glass glass-strong relative z-50 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-white/[0.06] px-2 sm:px-4 lg:mx-3 lg:ml-2 lg:mt-3 lg:h-[60px] lg:rounded-[26px] lg:border lg:border-white/[0.12] lg:bg-[linear-gradient(90deg,rgba(15,122,89,0.32)_0%,rgba(11,90,66,0.14)_22%,rgba(14,16,15,0.94)_55%,rgba(12,13,13,0.96)_100%)] lg:pl-2 lg:pr-3 lg:shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_18px_40px_rgba(0,0,0,0.4)]">
+        <div className={`glass glass-strong relative z-50 ${animator ? 'hidden lg:flex' : 'flex'} h-14 shrink-0 items-center justify-between gap-2 border-b border-white/[0.06] px-2 sm:px-4 lg:mx-3 lg:ml-2 lg:mt-3 lg:h-[60px] lg:rounded-[26px] lg:border lg:border-white/[0.12] lg:bg-[linear-gradient(90deg,rgba(15,122,89,0.32)_0%,rgba(11,90,66,0.14)_22%,rgba(14,16,15,0.94)_55%,rgba(12,13,13,0.96)_100%)] lg:pl-2 lg:pr-3 lg:shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_18px_40px_rgba(0,0,0,0.4)]`}>
           <span aria-hidden="true" className="pointer-events-none absolute inset-0 hidden opacity-50 lg:block [background-image:radial-gradient(1px_1px_at_6%_30%,rgba(255,255,255,0.7),transparent),radial-gradient(1px_1px_at_18%_70%,rgba(255,255,255,0.45),transparent),radial-gradient(1px_1px_at_31%_40%,rgba(255,255,255,0.3),transparent)]" />
           <div className="relative flex min-w-0 flex-1 items-center gap-1 sm:gap-3">
             <button type="button" onClick={() => setRailOpen(value => !value)} aria-label={railOpen ? 'Close stages' : 'Open stages'} title={railOpen ? 'Close stages' : 'Open stages'}
