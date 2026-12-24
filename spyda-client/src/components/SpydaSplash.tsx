@@ -1,4 +1,5 @@
 import BrandMark from './brand/BrandMark'
+import { useThemeColor } from '../lib/themes/themes'
 
 type SpydaSplashProps = {
   message?: string
@@ -15,6 +16,7 @@ type SpydaSplashProps = {
  * its own, so the two blend instead of swapping.
  */
 export default function SpydaSplash({ message = 'Preparing your design web', leaving = false }: SpydaSplashProps) {
+  const tint = useThemeColor('#c4ffd3')
   return (
     <div className={`spyda-splash ${leaving ? 'spyda-splash--leaving' : ''}`} role="status" aria-live="polite">
       <div className="spyda-splash__aurora spyda-splash__aurora--green" aria-hidden="true" />
@@ -28,7 +30,7 @@ export default function SpydaSplash({ message = 'Preparing your design web', lea
           <div className="spyda-splash__glass" />
           <div className="spyda-splash__mark">
             <span className="spyda-chrome" />
-            <BrandMark animated fallback="none" tint="#c4ffd3" className="absolute inset-0 h-full w-full" />
+            <BrandMark animated fallback="none" tint={tint} className="absolute inset-0 h-full w-full" />
           </div>
         </div>
 

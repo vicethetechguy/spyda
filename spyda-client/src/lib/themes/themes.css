@@ -74,6 +74,23 @@
 [data-theme] .font-heading { font-family: var(--theme-heading), "Space Grotesk", "Montserrat", sans-serif; font-variant-numeric: lining-nums; }
 [data-theme] .theme-art { background-image: var(--theme-art); }
 
+/* The Spyda logo in the theme's colour. The picture file is green, so with a
+   theme on it is moved out of its own box and its shape is filled instead. The
+   first rule has no theme in its selector, so the build recolours it. */
+:root { --logo-fill: linear-gradient(180deg, #e6ffec 8%, #9dfab0 52%, #43dd62 92%); }
+html[data-theme] img:is([src$="/spyda-logo.png"], [src$="/spyda-credit.png"], [src$="/spyda-icon-192.png"]) {
+  object-position: -999px -999px;
+  background: var(--logo-fill);
+  -webkit-mask: var(--logo-shape) center / contain no-repeat;
+  mask: var(--logo-shape) center / contain no-repeat;
+}
+/* The 3D logo: the coloured shape shows through the metal's dark bands. */
+html[data-theme] .brand-metal { opacity: 0.62; }
+html[data-theme] .spyda-chrome { background: var(--logo-fill); animation: none; }
+img[src$="/spyda-logo.png"] { --logo-shape: url("/assets/spyda-logo.png"); }
+img[src$="/spyda-credit.png"] { --logo-shape: url("/assets/spyda-credit.png"); }
+img[src$="/spyda-icon-192.png"] { --logo-shape: url("/assets/spyda-icon-192.png"); }
+
 /* The app itself. */
 html[data-theme], html[data-theme] body, html[data-theme] #root { background-color: hsl(var(--background)); }
 html[data-theme] .themed-page { background-image: var(--theme-art); }

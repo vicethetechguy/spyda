@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react'
-import { useThemeColor } from '../../lib/themes/themes'
+import { useThemeColor, useThemes } from '../../lib/themes/themes'
 import { canRenderShader, usePrefersReducedMotion, useSeen } from '../../lib/shader-support'
 
 /**
@@ -49,6 +49,8 @@ type BrandMarkProps = {
 export default function BrandMark({ size, tint, label, className = '', animated = false, fallback = 'image' }: BrandMarkProps) {
   const hostRef = useRef<HTMLDivElement>(null)
   const themeTint = useThemeColor('#9dfab0')
+  // The red and blue glints belong to the green look; in a theme they would be stray colours.
+  const themed = useThemes().shown !== 'spyda'
   const reducedMotion = usePrefersReducedMotion()
   const [eligible, setEligible] = useState(false)
 
@@ -81,7 +83,7 @@ export default function BrandMark({ size, tint, label, className = '', animated 
         <Suspense fallback={null}>
           <LiquidMetal
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 h-full w-full"
+            className="brand-metal pointer-events-none absolute inset-0 h-full w-full"
             image={LOGO_SRC}
             // A transparent background is what keeps the mark from turning into
             // a dark tile on top of the splash gradient.
@@ -92,8 +94,8 @@ export default function BrandMark({ size, tint, label, className = '', animated 
             softness={small ? 0.3 : 0.16}
             distortion={0.08}
             contour={small ? 0.25 : 0.45}
-            shiftRed={0.32}
-            shiftBlue={0.36}
+            shiftRed={themed ? 0 : 0.32}
+            shiftBlue={themed ? 0 : 0.36}
             angle={70}
             scale={0.94}
             // speed 0 stops the rAF loop entirely; frame pins the still pose.
