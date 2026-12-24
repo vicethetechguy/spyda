@@ -19,7 +19,7 @@ import { isSolid } from '../lib/animator/solids'
 import { retimeLayer, cameraAt, cameraKey, materials, transitions, splitLayer, type CameraPose } from '../lib/showcase'
 import { playbackReady, playSequence } from '../lib/animator/playback'
 import { textPresets } from '../lib/animator/motionity'
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { createStore, get, set, keys, del } from 'idb-keyval'
 import { useAuth } from '../lib/AuthContext'
@@ -33,7 +33,7 @@ import { blobToDataUrl, startPipelineFromChat } from '../lib/motion-pipeline'
 import { listBrands } from '../lib/brands'
 import { readProjects } from '../lib/project-store'
 import { SOUND_EFFECTS } from '../lib/video/sound-effects'
-import { ArrowLeft, Download, Play, Pause, Plus, Trash2, Sparkles, Layers, Undo2, Redo2 } from '../components/ui/icons'
+import { PanelLeftOpen, Download, Play, Pause, Plus, Trash2, Sparkles, Layers, Undo2, Redo2 } from '../components/ui/icons'
 import './Animator.css'
 import { AnimatorDock, SheetHandle, Part, parts, usePhone, type DockTab, type Sheet } from './AnimatorPhone'
 
@@ -55,7 +55,7 @@ function Range({name,v,min=0,max=1,step=0.01,change}:{name:string;v:number;min?:
 function Pick<T extends string>({name,v,options,change}:{name:string;v:T;options:readonly T[];change:(v:T)=>void}){
   return <div>{name}<SpydaSelect<T> className={selectStyle} ariaLabel={name} value={v} onChange={change} options={options.map(value=>({value,label:value}))}/></div>
 }
-export default function Animator({tab,show:showTab,easy:focused,simplify}:{tab:AnimatorTab;show:(tab:AnimatorTab)=>void;easy:boolean;simplify:(value:boolean)=>void}){
+export default function Animator({tab,show:showTab,easy:focused,simplify,menu,fresh}:{tab:AnimatorTab;show:(tab:AnimatorTab)=>void;easy:boolean;simplify:(value:boolean)=>void;menu:()=>void;fresh:RefObject<()=>void>}){
   const {user}=useAuth()
   // On a phone the preview stays put and the tools open in a sheet under it.
   const phone=usePhone()
@@ -151,6 +151,13 @@ export default function Animator({tab,show:showTab,easy:focused,simplify}:{tab:A
   function replace(next:Reel){
     stop();check([]);saveStatus("");update(next);select(next.layers.at(-1)?.id??'');seek(0);undo.current=[];redo.current=[];warn('');inform('')
   }
+  function startNew(){
+    if(!ready||busy)return
+    const kept=s.layers.length||s.scenes.length
+    replace(newReel());pickPart('Flyers','Artwork');show('Flyers')
+    if(kept)inform('New project started. Your last one is saved under Flyers, in Projects on this device.')
+  }
+  useEffect(()=>{fresh.current=startNew})
   async function task(label:string,fn:()=>Promise<void>){
     stop();status(label);warn('');inform('')
     try{await fn()}catch(e){warn(message(e))}finally{status('')}
@@ -397,7 +404,7 @@ export default function Animator({tab,show:showTab,easy:focused,simplify}:{tab:A
 
   return <main className={phone?'sa-root sa-phone':'sa-root motion-stage relative mx-auto max-w-[1480px] px-6 py-8'}>
     <header>
-      {phone&&<button className="sa-icon" aria-label="Back to Motion studio" onClick={()=>navigate('/motion')}><ArrowLeft size={18}/></button>}
+      {phone&&<button className="sa-icon" aria-label="Open menu" onClick={menu}><PanelLeftOpen size={18}/></button>}
       <input aria-label="Project name" value={s.name} maxLength={100} onChange={e=>change({name:e.target.value},true)}/>
       {(!phone||saved.startsWith('Save failed'))&&<small>{saved}</small>}
       <button className="sa-icon" aria-label="Undo" title="Undo" disabled={!undo.current.length||!!busy} onClick={()=>history(true)}><Undo2 size={16}/></button>
@@ -433,7 +440,7 @@ export default function Animator({tab,show:showTab,easy:focused,simplify}:{tab:A
             })}>{name}</button>)}</div>
           </details>
           </Part>
-          <Part name="Projects" now={phone?part:null}>
+          <Part name="Projects" later now={phone?part:null}>
           <AnimatorVersions key={prefix+s.id} prefix={prefix} project={s} restore={replace}/>
           </Part>
           <Part name="Artwork" now={phone?part:null}>
@@ -445,7 +452,7 @@ export default function Animator({tab,show:showTab,easy:focused,simplify}:{tab:A
           </Part>
           <Part name="Projects" now={phone?part:null}>
           <hr/><strong>Projects on this device</strong>
-          <button onClick={()=>replace(newReel())}>+ New project</button>
+          <button onClick={startNew}>+ New project</button>
           <Upload types=".spyda-motion,application/json" onFiles={files=>void task('Opening file…',async()=>{
             if(files[0].size>150000000)throw new Error('Project exceeds 150 MB.')
             const result=projectSchema.safeParse(JSON.parse(await files[0].text()))

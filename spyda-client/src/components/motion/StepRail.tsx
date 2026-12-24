@@ -1,6 +1,6 @@
 import { isFreePeriod } from '../../lib/free-period'
 import {
-  Check, ChevronRight, Clapperboard, Coins, Lock, Palette, Pen, Rocket, ScanSearch, Shapes, ShieldCheck,
+  Check, ChevronRight, Clapperboard, Coins, Lock, LogOut, Palette, Pen, Plus, Rocket, ScanSearch, Shapes, ShieldCheck,
   SlidersHorizontal, Checklist, LayoutTemplate, VideoLibrary, type LucideIcon,
 } from '../ui/icons'
 import SpydaSelect from '../ui/SpydaSelect'
@@ -47,7 +47,7 @@ function StatusDot({ status }: { status: StageStatus }) {
  * each with its icon and its state (done, approved, locked). Round icons when
  * narrow; names, models and prices beside them when open.
  */
-export default function StepRail({ animator, p, stage, list, expanded, spent, onStage, onOpen, onToggle }: {
+export default function StepRail({ animator, p, stage, list, expanded, spent, onStage, onOpen, onToggle, actions }: {
   animator?: { tab: AnimatorTab, show: (tab: AnimatorTab) => void }
   p: Pipeline
   stage: StageId
@@ -57,6 +57,8 @@ export default function StepRail({ animator, p, stage, list, expanded, spent, on
   onStage: (id: StageId) => void
   onOpen: (pipeline: Pipeline) => void
   onToggle: () => void
+  /** The phone drawer's way to start a project or leave; computers have these in the top bar. */
+  actions?: { busy: boolean; onNew: () => void; onExit: () => void; onPipeline?: () => void }
 }) {
   const used = Math.min(1, spent / MOTION_TOTAL_CREDITS)
   return (
@@ -155,6 +157,13 @@ export default function StepRail({ animator, p, stage, list, expanded, spent, on
         ) : (
           <span title={isFreePeriod() ? 'Free until January 1' : `${spent.toLocaleString()} of ${MOTION_TOTAL_CREDITS.toLocaleString()} credits used`} className="grid h-10 w-10 place-items-center rounded-full bg-black/25 text-[#9dfab0] ring-1 ring-white/10"><Coins className="h-4 w-4" /></span>
         )}
+        {actions ? (
+          <div className="pill-label grid grid-cols-2 gap-2 text-[12.5px] font-semibold">
+            {actions.onPipeline ? <button type="button" onClick={actions.onPipeline} className="col-span-2 h-11 rounded-full text-white/75 ring-1 ring-white/15 transition-colors active:bg-white/[0.08]">Go to AI pipeline</button> : null}
+            <button type="button" onClick={actions.onNew} disabled={actions.busy} className="flex h-11 items-center justify-center gap-1.5 rounded-full bg-[#9dfab0] text-[#0b3d2e] transition-transform active:scale-[0.97] disabled:opacity-40"><Plus className="h-4 w-4" /> New project</button>
+            <button type="button" onClick={actions.onExit} className="flex h-11 items-center justify-center gap-1.5 rounded-full bg-white/[0.12] text-white ring-1 ring-white/20 transition-transform active:scale-[0.97]"><LogOut className="h-4 w-4" /> Exit</button>
+          </div>
+        ) : null}
         <button type="button" onClick={onToggle} aria-label={expanded ? 'Show icons only' : 'Show names'} title={expanded ? 'Show icons only' : 'Show names'}
           className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-white/60 transition-colors hover:bg-white/[0.08] hover:text-white ${expanded ? 'self-end' : ''}`}>
           <ChevronRight className={`h-4 w-4 transition-transform ${expanded ? 'rotate-180' : ''}`} strokeWidth={2} />

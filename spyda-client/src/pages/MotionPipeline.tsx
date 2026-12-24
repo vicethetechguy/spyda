@@ -3,7 +3,7 @@ import { lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode
 import { createPortal } from 'react-dom'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  AlertTriangle, ArrowLeft, AtSign, Check, Globe2, ChevronRight, Clapperboard, Download, FileCode2, ImagePlus, Loader2, Lock,
+  AlertTriangle, ArrowLeft, AtSign, Check, Globe2, ChevronRight, Clapperboard, Download, FileCode2, ImagePlus, Loader2, Lock, LogOut,
   Coins, Mic, PanelLeftClose, PanelLeftOpen, Play, Plus, Search, ShieldCheck, Sparkles, Trash2, Type, Upload, Wand2, Wrench, X,
 } from '../components/ui/icons'
 import PipelinePlayer from '../components/motion/PipelinePlayer'
@@ -118,6 +118,7 @@ export default function MotionPipeline() {
   const [error, setError] = useState('')
   const saveTimer = useRef<number | undefined>(undefined)
   const scroller = useRef<HTMLDivElement>(null)
+  const newShowcase = useRef<() => void>(() => undefined)
   const [params, setParams] = useSearchParams()
   const [railOpen, setRailOpen] = useState(() => typeof window !== 'undefined' && window.innerWidth >= 1024)
   const navigate = useNavigate()
@@ -205,6 +206,15 @@ export default function MotionPipeline() {
     setFocus(false)
     if (window.innerWidth < 1024) setRailOpen(false)
   }
+  const startNew = () => {
+    if (window.innerWidth < 1024) setRailOpen(false)
+    if (animator) newShowcase.current(); else void create()
+  }
+  const exit = () => navigate('/workspace')
+  const actions = {
+    busy: !animator && !!busy, onNew: startNew, onExit: exit,
+    onPipeline: animator ? () => { setRailOpen(false); navigate('/motion') } : undefined,
+  }
   const railProps = { animator: animator ? { tab, show } : undefined, p, stage, list, onStage: (id: StageId) => { pick(id); if (window.innerWidth < 1024) setRailOpen(false) }, onOpen: open }
 
   return (
@@ -216,7 +226,7 @@ export default function MotionPipeline() {
       {/* The ten stages: a green pill rail like the workspace sidebar (a drawer on phones). */}
       <div className={`fixed inset-y-0 left-0 z-[60] h-full shrink-0 overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] lg:relative lg:z-auto ${railOpen ? 'w-[284px] translate-x-0' : 'w-[284px] -translate-x-full lg:w-[76px] lg:translate-x-0'}`}>
         <div className="h-full p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-[max(0.75rem,env(safe-area-inset-top))] lg:hidden">
-          <StepRail {...railProps} expanded spent={spent} onToggle={() => setRailOpen(false)} />
+          <StepRail {...railProps} expanded spent={spent} actions={actions} onToggle={() => setRailOpen(false)} />
         </div>
         <div className="hidden h-full py-3 pl-3 pr-1 lg:block">
           <StepRail {...railProps} expanded={railOpen} spent={spent} onToggle={() => setRailOpen(value => !value)} />
@@ -243,11 +253,11 @@ export default function MotionPipeline() {
           </div>
           <div className="relative flex shrink-0 items-center gap-1.5 sm:gap-2.5">
             <Link to={animator ? '/motion' : '/motion/animator'} className="spyda-glass inline-flex h-8 items-center rounded-lg bg-surface-raised px-2 text-xs font-medium text-foreground transition-colors hover:bg-white/[0.06] sm:px-3">{animator ? 'AI pipeline' : 'Flyer Animator'}</Link>
-            {!animator && <>
-            <button type="button" onClick={() => void create()} title="New motion project"
+            <button type="button" onClick={startNew} disabled={!animator && !!busy} aria-label="New project" title="New project"
               className="spyda-glass inline-flex h-8 items-center gap-1.5 rounded-lg bg-surface-raised px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground sm:px-3">
               <Plus className="h-3.5 w-3.5 text-primary" /><span className="hidden sm:inline">New project</span>
             </button>
+            {!animator && <>
             <button type="button" onClick={() => void remove()} aria-label="Delete project" title="Delete project" className="grid h-8 w-8 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-red-300"><Trash2 className="h-4 w-4" /></button>
             </>}
             <WalletNotificationCenter userId={user?.id} onOpenWallet={() => navigate('/workspace?view=wallet')} />
@@ -255,11 +265,12 @@ export default function MotionPipeline() {
               className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-[#22c55e] to-[#16a34a] text-xs font-bold text-primary-foreground shadow-lg shadow-primary/20 ring-2 ring-transparent transition-all hover:ring-primary/50">
               {avatar ? <img src={avatar} alt="Profile" className="h-full w-full object-cover" /> : 'S'}
             </button>
+            <button type="button" onClick={exit} title="Save and leave Motion studio" className="spyda-glass hidden h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold hover:bg-white/[0.08] lg:inline-flex"><LogOut className="h-3.5 w-3.5" /> Exit</button>
           </div>
         </div>
 
         <div ref={scroller} className="relative min-h-0 flex-1 overflow-y-auto">
-      {animator ? <Animator tab={tab} show={show} easy={focus} simplify={setFocus} /> :
+      {animator ? <Animator tab={tab} show={show} easy={focus} simplify={setFocus} menu={() => setRailOpen(true)} fresh={newShowcase} /> :
       <div className="relative mx-auto max-w-[1080px] px-4 py-6 sm:px-6 lg:py-8">
         <main className="min-w-0 flex-1">
           <div key={stage} className="motion-stage">
