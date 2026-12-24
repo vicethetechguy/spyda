@@ -91,8 +91,9 @@ async function effectAudio(id: string): Promise<ArrayBuffer | null> {
 }
 
 /** Music (faded in and out) and the sound cues, mixed to the video's length. */
-export async function mixMotionSound(duration: number, cues: SoundCue[], music: Blob | null): Promise<AudioBuffer | null> {
-  if (typeof OfflineAudioContext === 'undefined' || (!music && !cues.length)) return null
+type OverlayTrack = {src:string;start:number;end:number;offset:number;volume:number;muted:boolean;fade:number;name:string}
+export async function mixMotionSound(duration: number, cues: SoundCue[], music: Blob | null, volume = 0.72, loop = false, tracks:OverlayTrack[] = []): Promise<AudioBuffer | null> {
+  if (typeof OfflineAudioContext === 'undefined' || (!music && !cues.length && !tracks.some(t=>!t.muted))) return null
   const context = new OfflineAudioContext({ numberOfChannels: 2, length: Math.ceil(duration * EXPORT_SAMPLE_RATE), sampleRate: EXPORT_SAMPLE_RATE })
   const limiter = context.createDynamicsCompressor()
   limiter.threshold.value = -2; limiter.knee.value = 0; limiter.ratio.value = 20; limiter.attack.value = 0.003; limiter.release.value = 0.15
@@ -100,18 +101,40 @@ export async function mixMotionSound(duration: number, cues: SoundCue[], music: 
 
   if (music) {
     const buffer = await context.decodeAudioData(await music.arrayBuffer()).catch(() => null)
+    if (loop && !buffer) throw new Error('Cannot decode this soundtrack. Choose a different file.')
     if (buffer) {
       const source = context.createBufferSource()
+      source.loop = loop
       source.buffer = buffer
       const gain = context.createGain()
       const fadeOut = Math.min(1.2, duration / 4)
       gain.gain.setValueAtTime(0, 0)
-      gain.gain.linearRampToValueAtTime(0.72, 0.06)
-      gain.gain.setValueAtTime(0.72, Math.max(0.07, duration - fadeOut))
+      gain.gain.linearRampToValueAtTime(volume, 0.06)
+      gain.gain.setValueAtTime(volume, Math.max(0.07, duration - fadeOut))
       gain.gain.linearRampToValueAtTime(0, duration)
       source.connect(gain); gain.connect(limiter)
       source.start(0, 0, duration)
     }
+  }
+  for (const track of tracks) {
+    if(track.muted)continue
+    const bytes=await (await fetch(track.src)).arrayBuffer()
+    const clip=await context.decodeAudioData(bytes).catch(()=>null)
+    if(!clip||track.offset>=clip.duration)throw new Error('Check the audio file and source offset for '+track.name)
+    const start=track.start*duration
+    const length=Math.min((track.end-track.start)*duration,clip.duration-track.offset)
+    const fade=Math.min(track.fade,length/2)
+    const source=context.createBufferSource()
+    source.buffer=clip
+    const gain=context.createGain()
+    gain.gain.setValueAtTime(fade?0:track.volume,start)
+    if(fade){
+      gain.gain.linearRampToValueAtTime(track.volume,start+fade)
+      gain.gain.setValueAtTime(track.volume,start+length-fade)
+      gain.gain.linearRampToValueAtTime(0,start+length)
+    }
+    source.connect(gain);gain.connect(limiter)
+    source.start(start,track.offset,length)
   }
   for (const cue of cues) {
     const data = await effectAudio(cue.effect)
@@ -133,7 +156,7 @@ export async function mixMotionSound(duration: number, cues: SoundCue[], music: 
 export type RenderResult = { blob: Blob; extension: 'mp4' | 'webm'; checks: string[]; ok: boolean }
 
 /** How much a frame varies: near 0 means a blank (one-colour) frame. */
-function frameVariety(bitmap: ImageBitmap) {
+function frameVariety(bitmap: ImageBitmap | HTMLCanvasElement) {
   const canvas = document.createElement('canvas')
   canvas.width = 32; canvas.height = 32
   const context = canvas.getContext('2d', { willReadFrequently: true })!
@@ -147,6 +170,9 @@ function frameVariety(bitmap: ImageBitmap) {
 
 export async function renderMotionVideo(args: {
   config: MotionPlayerConfig
+  paint?: (context: CanvasRenderingContext2D, width:number, height:number, t:number)=>void
+  tracks?: OverlayTrack[]
+  volume?: number
   fps?: number
   cues: SoundCue[]
   music: Blob | null
@@ -164,12 +190,13 @@ export async function renderMotionVideo(args: {
   const audioCodec = await mb.getFirstEncodableAudioCodec(mp4 ? ['aac', 'opus'] : ['opus'], { numberOfChannels: 2, sampleRate: EXPORT_SAMPLE_RATE })
 
   onProgress(0, 'Mixing music and sound effects…')
-  const mix = audioCodec ? await mixMotionSound(duration, cues, music) : null
+  if (args.paint && !audioCodec && (music || cues.length || args.tracks?.some(t=>!t.muted))) throw new Error('Audio encoding unavailable. Choose a different browser or remove audio.')
+  const mix = audioCodec ? await mixMotionSound(duration, cues, music, args.volume, !!args.paint, args.tracks) : null
 
   onProgress(0.04, 'Starting the animation…')
-  const frames = new MotionFrames(config)
+  const frames = args.paint ? null : new MotionFrames(config)
   try {
-    await frames.whenReady()
+    await frames?.whenReady()
     const canvas = document.createElement('canvas')
     canvas.width = size.width; canvas.height = size.height
     const context = canvas.getContext('2d')!
@@ -188,10 +215,13 @@ export async function renderMotionVideo(args: {
     let variety = 0
     for (let index = 0; index < total; index++) {
       if (signal?.aborted) throw new Error('Export stopped.')
-      const bitmap = await frames.bitmap(index / fps)
-      context.drawImage(bitmap, 0, 0, size.width, size.height)
-      if (index % Math.max(1, Math.round(fps)) === 0) variety = Math.max(variety, frameVariety(bitmap))
-      bitmap.close()
+      if (args.paint) args.paint(context,size.width,size.height,index/fps)
+      else {
+        const bitmap = await frames!.bitmap(index/fps)
+        context.drawImage(bitmap,0,0,size.width,size.height)
+        bitmap.close()
+      }
+      if (index % Math.max(1, Math.round(fps)) === 0) variety = Math.max(variety, frameVariety(canvas))
       await source.add(index / fps, 1 / fps)
       if (index % 5 === 0) onProgress(0.06 + (0.88 * index) / total, `Rendering frame ${index + 1} of ${total}…`)
     }
@@ -206,7 +236,7 @@ export async function renderMotionVideo(args: {
     const { checks, ok } = await verifyVideo(blob, { width: size.width, height: size.height, duration, audio: Boolean(sound), variety })
     return { blob, extension: mp4 ? 'mp4' : 'webm', checks, ok }
   } finally {
-    frames.dispose()
+    frames?.dispose()
   }
 }
 

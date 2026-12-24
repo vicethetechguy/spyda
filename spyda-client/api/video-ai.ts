@@ -1,3 +1,5 @@
+import { directionInput } from '../src/core/motion-direction.js';
+import { planAnimation } from './_animator-director.js';
 import { HttpError, withGenerationCharge, billingSummary, requireUser, sendError } from './_billing.js';
 import { VIDEO_AI_MODEL, readDirectorInput, planDirector, planCuts, planEdit, readCutInput, readEditInput, readTranscribeInput, transcribe } from './_video-ai.js';
 import { planAssist, readAssistInput, readAssistLimits } from './_video-assist.js';
@@ -42,6 +44,14 @@ export default async function handler(req: any, res: any) {
       const { audio, offset } = readTranscribeInput(req.body);
       const words = await transcribe(audio, offset);
       return res.status(200).json({ ok: true, words });
+    }
+
+    if (action === 'animator') {
+      const input = directionInput.safeParse(req.body);
+      if (!input.success) throw new HttpError(400, 'Check the animation brief and layer details.');
+      if (!claudeAvailable(req)) throw new HttpError(500, 'Configure Claude to use AI motion direction.');
+      const { result, charge } = await withClaudeFee(req, user.id, 'video-assist', () => planAnimation(input.data, claudeClientFor(req)));
+      return res.status(200).json({ ok: true, variations: result, ...(charge ? { billing: billingSummary(charge) } : {}) });
     }
 
     if (action === 'cut') {

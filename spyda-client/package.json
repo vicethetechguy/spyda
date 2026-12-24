@@ -22,11 +22,13 @@
     "@imgly/background-removal": "^1.7.0",
     "@paper-design/shaders-react": "^0.0.82",
     "@supabase/supabase-js": "^2.110.0",
+    "@theatre/core": "^0.7.2",
     "@types/formidable": "^3.5.1",
     "@types/node": "^24.13.2",
     "@types/react": "^19.2.17",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.3",
+    "ag-psd": "^34.2.8",
     "autoprefixer": "^10.4.20",
     "clsx": "^2.1.1",
     "fflate": "^0.8.2",
@@ -54,11 +56,13 @@
     "tailwindcss": "^3.4.17",
     "tailwindcss-animate": "^1.0.7",
     "tesseract.js": "^5.1.1",
+    "three": "^0.188.0",
     "typescript": "~6.0.2",
     "vite": "^8.1.1",
     "zod": "^4.4.3"
   },
   "devDependencies": {
+    "@types/three": "^0.188.0",
     "vitest": "^4.1.10"
   }
 }

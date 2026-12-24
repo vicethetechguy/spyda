@@ -1,0 +1,55 @@
+.sa-root { @apply text-[13px] text-foreground; }
+.sa-root header, .sa-transport, .sa-info { @apply flex flex-wrap items-center gap-2; }
+.sa-root header { @apply mb-4; }
+.sa-root header input { @apply min-w-24 flex-1 rounded-md bg-transparent px-1 text-sm font-semibold outline-none hover:bg-white/[0.04] focus:bg-white/[0.06]; }
+.sa-root small, .sa-root p, .sa-root output { @apply text-xs leading-relaxed text-muted-foreground; }
+.sa-root button:not([aria-haspopup]), .sa-upload {
+  @apply inline-flex min-h-9 items-center justify-center gap-1.5 rounded-full bg-white/[0.06] px-3 text-xs font-semibold transition-colors hover:bg-white/[0.1] disabled:cursor-default disabled:opacity-40;
+}
+.sa-root button.sa-primary, .sa-upload { @apply cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90; }
+.sa-upload input { @apply sr-only; }
+.sa-upload:focus-within { @apply ring-2 ring-primary; }
+.sa-grid { @apply grid min-w-0 gap-4; grid-template-columns: minmax(0,1fr); }
+.sa-grid aside, .sa-work {
+  @apply min-w-0 rounded-[24px] border border-white/[0.08] bg-[#0b0f0d]/85 p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)];
+}
+.sa-grid aside { @apply max-h-[75dvh] overflow-y-auto; }
+.sa-work { @apply row-start-1 self-start; }
+@media (min-width: 1024px) {
+  .sa-grid:not(.sa-focus) { grid-template-columns: 284px minmax(0,1fr); }
+  .sa-grid:not(.sa-focus) .sa-work { grid-column: 2; }
+}
+.sa-grid fieldset { @apply flex min-w-0 flex-col gap-3; }
+.sa-grid h2, .sa-empty small { @apply text-[11px] font-semibold uppercase tracking-[0.16em] text-primary; }
+.sa-grid hr { @apply my-1 border-white/10; }
+.sa-grid aside input:not([type]), .sa-grid input[type=number], .sa-grid textarea {
+  @apply w-full min-w-0 rounded-2xl border border-white/[0.09] bg-surface-raised px-3 py-2 text-[12.5px] outline-none focus:border-primary;
+}
+.sa-grid input { @apply accent-primary; }
+.sa-grid input[type=color] { @apply float-right cursor-pointer bg-transparent; }
+.sa-range { @apply grid grid-cols-2 items-center capitalize; }
+.sa-range output { @apply text-right tabular-nums; }
+.sa-range input { @apply col-span-2 w-full; }
+.sa-list { @apply max-h-44 overflow-y-auto; }
+.sa-row { @apply flex items-center gap-1 rounded-full py-0.5; }
+.sa-row button:not([aria-haspopup]) { @apply min-h-8 px-2; }
+.sa-row button:first-child, .sa-track > button:first-child { @apply min-w-0 flex-1 justify-start truncate; }
+.sa-row img { @apply h-6 w-6 rounded object-contain; }
+.sa-styles { @apply grid grid-cols-2 gap-1.5; }
+.sa-root button[aria-pressed=true], .sa-row[data-active=true], .sa-track[data-active=true] { @apply bg-primary/15 text-primary; }
+.sa-stage { @apply relative flex items-center justify-center overflow-hidden rounded-2xl bg-black/25; height: clamp(320px,52dvh,780px); }
+.sa-focus .sa-stage { height: 64dvh; }
+.sa-stage canvas { @apply max-h-full max-w-full touch-none; }
+.sa-empty { @apply absolute inset-0 flex flex-col items-center justify-center gap-3 bg-surface-raised px-4 text-center; }
+.sa-empty h1 { @apply font-heading text-[26px] font-semibold; }
+.sa-info { @apply mt-2 break-words text-xs text-muted-foreground; }
+.sa-info[role=alert] { @apply text-red-300; }
+.sa-transport { @apply py-3 text-xs; }
+.sa-transport input[type=range] { @apply min-w-16 flex-1; }
+.sa-transport input[type=number] { @apply w-16; }
+.sa-timeline { @apply max-h-44 overflow-y-auto; }
+.sa-track { @apply flex items-center gap-2 rounded-xl pr-3; }
+.sa-track > div { @apply relative h-6 w-[72%] cursor-pointer rounded-lg bg-white/[0.04]; }
+.sa-track span { @apply absolute inset-y-0 truncate rounded-lg bg-primary/20 text-center text-[11px] leading-6; }
+.sa-track i { @apply absolute inset-y-0 w-px bg-primary; }
+.sa-track div button:not([aria-haspopup]) { @apply absolute top-0 min-h-6 -translate-x-1/2 bg-transparent px-0.5 text-white; }

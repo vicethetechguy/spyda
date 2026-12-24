@@ -1,13 +1,13 @@
 import { SecureImage } from '../components/secure/SecureMedia'
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   AlertTriangle, ArrowLeft, AtSign, Check, Globe2, ChevronRight, Clapperboard, Download, FileCode2, ImagePlus, Loader2, Lock,
   Coins, Mic, PanelLeftClose, PanelLeftOpen, Play, Plus, Search, ShieldCheck, Sparkles, Trash2, Type, Upload, Wand2, Wrench, X,
 } from '../components/ui/icons'
 import PipelinePlayer from '../components/motion/PipelinePlayer'
-import StepRail from '../components/motion/StepRail'
+import StepRail, { type AnimatorTab } from '../components/motion/StepRail'
 import BrandMentionMenu from '../components/brand/BrandMentionMenu'
 import { motionMarkKey } from '../lib/watermark'
 import { isFreePeriod } from '../lib/free-period'
@@ -105,7 +105,12 @@ function Swatches({ colors }: { colors: string[] }) {
 
 /* ── the page ────────────────────────────────────────────────────── */
 
+const Animator = lazy(() => import('./Animator'))
+
 export default function MotionPipeline() {
+  const animator = useLocation().pathname.endsWith('/animator')
+  const [tab, setTab] = useState<AnimatorTab>('Flyers')
+  const [focus, setFocus] = useState(false)
   const [list, setList] = useState<Pipeline[]>([])
   const [p, setP] = useState<Pipeline | null>(null)
   const [stage, setStage] = useState<StageId>('discovery')
@@ -145,6 +150,7 @@ export default function MotionPipeline() {
 
   useEffect(() => {
     document.title = 'Motion studio · Spyda'
+    if (animator) { setP(newPipeline()); return }
     const wanted = params.get('open')
     void listPipelines().then(all => {
       const first = all.find(item => item.id === wanted) ?? all[0] ?? newPipeline()
@@ -194,7 +200,12 @@ export default function MotionPipeline() {
   const stageProps = { p, update, run, busy, setError }
 
   const spent = creditsSpent(p)
-  const railProps = { p, stage, list, onStage: (id: StageId) => { pick(id); if (window.innerWidth < 1024) setRailOpen(false) }, onOpen: open }
+  const show = (next: AnimatorTab) => {
+    setTab(next)
+    setFocus(false)
+    if (window.innerWidth < 1024) setRailOpen(false)
+  }
+  const railProps = { animator: animator ? { tab, show } : undefined, p, stage, list, onStage: (id: StageId) => { pick(id); if (window.innerWidth < 1024) setRailOpen(false) }, onOpen: open }
 
   return (
     <div className="relative isolate flex h-[100dvh] overflow-hidden bg-background font-sans text-foreground">
@@ -226,16 +237,19 @@ export default function MotionPipeline() {
               <span className="hidden text-muted-foreground/30 md:inline">/</span>
               <span className="hidden shrink-0 text-muted-foreground sm:inline">Motion studio</span>
               <span className="hidden text-muted-foreground/30 sm:inline">/</span>
-              <input value={p.name} onChange={event => update(current => ({ ...current, name: event.target.value.slice(0, 80) }))} aria-label="Project name"
-                className="min-w-0 flex-1 truncate rounded-md bg-transparent px-1 font-semibold text-foreground outline-none hover:bg-white/[0.04] focus:bg-white/[0.06]" />
+              {animator ? <span className="truncate font-semibold">Flyer Animator</span> : <input value={p.name} onChange={event => update(current => ({ ...current, name: event.target.value.slice(0, 80) }))} aria-label="Project name"
+                className="min-w-0 flex-1 truncate rounded-md bg-transparent px-1 font-semibold text-foreground outline-none hover:bg-white/[0.04] focus:bg-white/[0.06]" />}
             </div>
           </div>
           <div className="relative flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+            <Link to={animator ? '/motion' : '/motion/animator'} className="spyda-glass inline-flex h-8 items-center rounded-lg bg-surface-raised px-2 text-xs font-medium text-foreground transition-colors hover:bg-white/[0.06] sm:px-3">{animator ? 'AI pipeline' : 'Flyer Animator'}</Link>
+            {!animator && <>
             <button type="button" onClick={() => void create()} title="New motion project"
               className="spyda-glass inline-flex h-8 items-center gap-1.5 rounded-lg bg-surface-raised px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground sm:px-3">
               <Plus className="h-3.5 w-3.5 text-primary" /><span className="hidden sm:inline">New project</span>
             </button>
             <button type="button" onClick={() => void remove()} aria-label="Delete project" title="Delete project" className="grid h-8 w-8 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-red-300"><Trash2 className="h-4 w-4" /></button>
+            </>}
             <WalletNotificationCenter userId={user?.id} onOpenWallet={() => navigate('/workspace?view=wallet')} />
             <button type="button" onClick={() => navigate('/workspace?view=settings')} aria-label="Settings"
               className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-[#22c55e] to-[#16a34a] text-xs font-bold text-primary-foreground shadow-lg shadow-primary/20 ring-2 ring-transparent transition-all hover:ring-primary/50">
@@ -245,6 +259,7 @@ export default function MotionPipeline() {
         </div>
 
         <div ref={scroller} className="relative min-h-0 flex-1 overflow-y-auto">
+      {animator ? <Animator tab={tab} show={show} easy={focus} simplify={setFocus} /> :
       <div className="relative mx-auto max-w-[1080px] px-4 py-6 sm:px-6 lg:py-8">
         <main className="min-w-0 flex-1">
           <div key={stage} className="motion-stage">
@@ -292,7 +307,7 @@ export default function MotionPipeline() {
             </div>
           </div>
         </main>
-      </div>
+      </div>}
         </div>
       </div>
     </div>

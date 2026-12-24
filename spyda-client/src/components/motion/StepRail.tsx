@@ -23,6 +23,18 @@ export const STAGE_ICONS: Record<StageId, LucideIcon> = {
   delivery: Rocket,
 }
 
+const tools = [
+  ['Flyers', LayoutTemplate, 'Artwork and projects'],
+  ['Stage', Clapperboard, 'Presentation and camera'],
+  ['Layers', Shapes, 'Timing and keyframes'],
+  ['Looks', Palette, 'Colours and effects'],
+  ['Brand', ShieldCheck, 'Logo and social details'],
+  ['Audio', SlidersHorizontal, 'Soundtrack and cues'],
+  ['AI', Pen, 'Motion brief'],
+  ['Export', Rocket, 'Video, GIF and stills'],
+] as const
+export type AnimatorTab = typeof tools[number][0]
+
 function StatusDot({ status }: { status: StageStatus }) {
   if (status === 'approved') return <span className="absolute -bottom-0.5 -right-0.5 grid h-4 w-4 place-items-center rounded-full bg-primary text-primary-foreground ring-2 ring-[#0a4a37]"><ShieldCheck className="h-2.5 w-2.5" /></span>
   if (status === 'done') return <span className="absolute -bottom-0.5 -right-0.5 grid h-4 w-4 place-items-center rounded-full bg-[#9dfab0] text-[#0b3d2e] ring-2 ring-[#0a4a37]"><Check className="h-2.5 w-2.5" strokeWidth={3} /></span>
@@ -35,7 +47,8 @@ function StatusDot({ status }: { status: StageStatus }) {
  * each with its icon and its state (done, approved, locked). Round icons when
  * narrow; names, models and prices beside them when open.
  */
-export default function StepRail({ p, stage, list, expanded, spent, onStage, onOpen, onToggle }: {
+export default function StepRail({ animator, p, stage, list, expanded, spent, onStage, onOpen, onToggle }: {
+  animator?: { tab: AnimatorTab, show: (tab: AnimatorTab) => void }
   p: Pipeline
   stage: StageId
   list: Pipeline[]
@@ -61,11 +74,11 @@ export default function StepRail({ p, stage, list, expanded, spent, onStage, onO
           {expanded ? (
             <span className="pill-label min-w-0 whitespace-nowrap">
               <span className="block truncate text-[13px] font-semibold text-white">Motion studio</span>
-              <span className="block text-[10px] text-white/60">10 stages · one review gate</span>
+              <span className="block text-[10px] text-white/60">{animator ? 'Flyer Animator' : '10 stages · one review gate'}</span>
             </span>
           ) : null}
         </div>
-        {expanded && list.length > 1 ? (
+        {!animator && expanded && list.length > 1 ? (
           <SpydaSelect
             ariaLabel="Open a project"
             value={p.id}
@@ -78,11 +91,15 @@ export default function StepRail({ p, stage, list, expanded, spent, onStage, onO
       </div>
 
       <ol className={`relative flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overflow-x-hidden py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${expanded ? 'px-2' : 'items-center px-1'}`}>
-        {STAGES.map(item => {
-          const status = stageStatus(p, item.id)
-          const active = item.id === stage
-          const Icon = STAGE_ICONS[item.id]
-          const price = item.id in STAGE_PRICES ? stageCost(p, item.id as ChargedStage) : null
+        {(animator ? tools.map(([title, Icon, model], index) => ({
+          id: title, n: index + 1, title, Icon, model
+        })) : STAGES).map(item => {
+          const tool = 'Icon' in item
+          const id = item.id as StageId
+          const status = tool ? 'ready' : stageStatus(p, id)
+          const active = item.id === (animator?.tab ?? stage)
+          const Icon = tool ? item.Icon : STAGE_ICONS[id]
+          const price = !tool && id in STAGE_PRICES ? stageCost(p, item.id as ChargedStage) : null
           const dim = status === 'locked' || status === 'waiting'
           return (
             <li key={item.id} className={expanded ? '' : 'flex flex-col items-center'}>
@@ -93,7 +110,7 @@ export default function StepRail({ p, stage, list, expanded, spent, onStage, onO
               ) : null}
               <button
                 type="button"
-                onClick={() => onStage(item.id)}
+                onClick={() => tool ? animator?.show(item.title) : onStage(id)}
                 aria-current={active ? 'step' : undefined}
                 aria-label={`Stage ${item.n}: ${item.title}`}
                 title={expanded ? undefined : `${item.n}. ${item.title}`}
@@ -127,7 +144,7 @@ export default function StepRail({ p, stage, list, expanded, spent, onStage, onO
       </ol>
 
       <div className={`relative mt-2 flex flex-col gap-2 border-t border-white/10 pt-2.5 ${expanded ? 'px-3' : 'items-center px-1'}`}>
-        {expanded ? (
+        {animator ? null : expanded ? (
           <div className="pill-label rounded-2xl bg-black/25 p-3 ring-1 ring-white/10">
             <p className="flex items-center gap-1.5 text-[11.5px] font-semibold text-white"><Coins className="h-3.5 w-3.5 text-[#9dfab0]" /> {isFreePeriod() ? 'Free until January 1' : `${MOTION_TOTAL_CREDITS.toLocaleString()} credits a video`}</p>
             <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10">

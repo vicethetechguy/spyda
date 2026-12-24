@@ -72,8 +72,8 @@ export async function exportMp4(scene: Scene, report: (progress: number) => void
   return new Blob([output.target.buffer!], { type: mp4 ? 'video/mp4' : 'video/webm' })
 }
 
-export async function exportGif(scene: Scene, report: (progress: number) => void): Promise<Blob> {
-  const { width, height } = fitEven(scene.width, scene.height, 720)
+export async function exportGif(scene: Scene, report: (progress: number) => void, maxEdge = 720): Promise<Blob> {
+  const { width, height } = fitEven(scene.width, scene.height, maxEdge)
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height

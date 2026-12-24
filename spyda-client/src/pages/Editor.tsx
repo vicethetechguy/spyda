@@ -2113,6 +2113,11 @@ export default function Editor() {
           <button type="button" onClick={magicAnimate} disabled={!design} className="mt-2.5 inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-md bg-primary text-[11px] font-semibold text-primary-foreground disabled:opacity-50">
             <Sparkles className="h-3.5 w-3.5" /> Animate everything
           </button>
+          <button type="button" className="mt-2 w-full rounded-md bg-white/10 py-2 text-xs" onClick={()=>{
+            if(!projectId||!design)return
+            persist(design)
+            navigate('/motion/animator?design='+encodeURIComponent(projectId))
+          }}>Open in Flyer Animator</button>
         </div>
         <div className="grid grid-cols-2 gap-1.5">
           <button type="button" onClick={() => (playing != null ? setPlaying(null) : play())} className="inline-flex h-8 items-center justify-center gap-1.5 rounded-md bg-white/[0.06] text-[11px] font-semibold hover:bg-white/[0.12]">

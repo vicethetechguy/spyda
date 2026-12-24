@@ -190,6 +190,7 @@ function App() {
               <Notifications />
             </ProtectedRoute>
           } />
+          <Route path="/motion/animator" element={<ProtectedRoute><MotionPipeline key="animator" /></ProtectedRoute>} />
           <Route path="/motion" element={
             <ProtectedRoute>
               <MotionPipeline />
