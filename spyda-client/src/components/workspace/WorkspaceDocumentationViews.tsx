@@ -116,7 +116,7 @@ function SpydaTokenIcon({ className = '' }: { className?: string }) {
 function IconTile({ icon: Glyph }: { icon: typeof Wallet }) {
   return (
     <span className="relative inline-flex h-11 w-11 items-center justify-center rounded-[14px] bg-[linear-gradient(150deg,rgba(157,250,176,0.55),rgba(136,168,255,0.18)_45%,rgba(255,255,255,0.06))] p-px shadow-[0_10px_28px_rgba(157,250,176,0.12)]">
-      <span className="flex h-full w-full items-center justify-center rounded-[13px] bg-[radial-gradient(circle_at_30%_20%,rgba(157,250,176,0.22),transparent_60%),linear-gradient(180deg,#141a19,#0b0e0e)] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]">
+      <span className="flex h-full w-full items-center justify-center rounded-[13px] bg-[radial-gradient(circle_at_30%_20%,rgba(157,250,176,0.22),transparent_60%),linear-gradient(180deg,#141a19,#0b0e0e)] shadow-none">
         <Glyph className="h-[22px] w-[22px] text-primary drop-shadow-[0_0_8px_rgba(157,250,176,0.35)]" />
       </span>
     </span>

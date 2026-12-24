@@ -116,7 +116,7 @@ export default function InstallCard() {
       role="dialog"
       aria-labelledby="spyda-install-title"
       aria-describedby="spyda-install-copy"
-      className="spyda-install-card fixed bottom-[max(16px,env(safe-area-inset-bottom))] left-1/2 z-[70] flex w-[min(440px,calc(100%-24px))] -translate-x-1/2 items-center gap-3.5 rounded-[22px] border border-white/[0.08] bg-[#121314]/95 p-3 text-foreground shadow-[0_18px_50px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-xl backdrop-saturate-150"
+      className="spyda-install-card fixed bottom-[max(16px,env(safe-area-inset-bottom))] left-1/2 z-[70] flex w-[min(440px,calc(100%-24px))] -translate-x-1/2 items-center gap-3.5 rounded-[22px] border border-white/[0.08] bg-[#121314]/95 p-3 text-foreground shadow-[0_18px_50px_rgba(0,0,0,0.65)] backdrop-blur-xl backdrop-saturate-150"
     >
       <img src="/assets/spyda-icon-192.png" alt="" width={48} height={48} className="h-12 w-12 flex-none rounded-xl" />
       <div className="min-w-0 flex-1">

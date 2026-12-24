@@ -245,7 +245,7 @@ export default function Auth() {
 
             {!isMfa && !isError && (
               <div role="tablist" aria-label="Account" className="relative mb-7 grid grid-cols-2 rounded-full short:mb-5 border border-white/[0.08] bg-white/[0.03] p-1">
-                <span aria-hidden="true" className={`absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-full bg-white/[0.1] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${isSignUp ? 'translate-x-full' : 'translate-x-0'}`} />
+                <span aria-hidden="true" className={`absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-full bg-white/[0.1] shadow-none transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${isSignUp ? 'translate-x-full' : 'translate-x-0'}`} />
                 <button type="button" role="tab" aria-selected={!isSignUp} onClick={() => switchMode(false)} className={`relative h-10 rounded-full text-xs font-semibold transition-colors ${!isSignUp ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'}`}>Sign in</button>
                 <button type="button" role="tab" aria-selected={isSignUp} onClick={() => switchMode(true)} className={`relative h-10 rounded-full text-xs font-semibold transition-colors ${isSignUp ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'}`}>Create account</button>
               </div>

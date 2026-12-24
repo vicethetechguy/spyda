@@ -13,7 +13,7 @@ function ThemePicture({ theme, wide }: { theme: Theme; wide?: boolean }) {
     <div data-theme={theme.id} aria-hidden="true" className={`relative h-44 select-none overflow-hidden bg-background text-foreground ${wide ? 'sm:h-auto sm:min-h-72 sm:flex-[1.6]' : ''}`}>
       <div className="theme-art absolute inset-0" />
       <div className="absolute inset-0 flex gap-2.5 p-3">
-        <div className="flex w-9 flex-col items-center gap-1.5 rounded-2xl bg-[linear-gradient(180deg,#0f7a59_0%,#0b5a42_32%,#08291f_70%,#050c0a_100%)] py-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.18)]">
+        <div className="flex w-9 flex-col items-center gap-1.5 rounded-2xl bg-[linear-gradient(180deg,#0f7a59_0%,#0b5a42_32%,#08291f_70%,#050c0a_100%)] py-2.5 shadow-none">
           <span className="h-5 w-5 rounded-full bg-white" />
           {[0, 1, 2, 3].map(dot => <span key={dot} className="h-1.5 w-1.5 rounded-full bg-white/40" />)}
         </div>

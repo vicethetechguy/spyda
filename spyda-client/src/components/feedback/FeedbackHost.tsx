@@ -79,7 +79,7 @@ function FeedbackEdgeTab({ onOpen }: { onOpen: () => void }) {
       }}
       onPointerCancel={() => { drag.current = null }}
       style={{ top: `${top}%` }}
-      className="feedback-tab spyda-glass fixed right-0 z-[85] flex -translate-y-1/2 touch-none select-none flex-col items-center gap-1.5 rounded-l-2xl border-r-0 bg-[linear-gradient(180deg,#0f7a59_0%,#0a4a37_100%)] px-1.5 py-3 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18),-8px_10px_30px_rgba(0,0,0,0.45)] active:brightness-110"
+      className="feedback-tab spyda-glass fixed right-0 z-[85] flex -translate-y-1/2 touch-none select-none flex-col items-center gap-1.5 rounded-l-2xl border-r-0 bg-[linear-gradient(180deg,#0f7a59_0%,#0a4a37_100%)] px-1.5 py-3 text-white shadow-[-8px_10px_30px_rgba(0,0,0,0.45)] active:brightness-110"
     >
       <MessageSquareText className="h-4 w-4" />
       <span className="text-[10px] font-semibold tracking-[0.08em] [writing-mode:vertical-rl] rotate-180">Feedback</span>
@@ -225,7 +225,7 @@ export function FeedbackHost() {
               if (event.key === 'Escape') { event.preventDefault(); close() }
               if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void submit() }
             }}
-            className="relative w-full max-w-[400px] overflow-hidden rounded-[22px] border border-white/[0.1] bg-[linear-gradient(180deg,#0f1a16_0%,#0a0f0d_60%,#08090a_100%)] shadow-[inset_0_1px_0_rgba(255,255,255,0.1),0_30px_90px_rgba(0,0,0,0.7)] animate-[feedback-in_220ms_cubic-bezier(0.22,1,0.36,1)]"
+            className="relative w-full max-w-[400px] overflow-hidden rounded-[22px] border border-white/[0.1] bg-[linear-gradient(180deg,#0f1a16_0%,#0a0f0d_60%,#08090a_100%)] shadow-[0_30px_90px_rgba(0,0,0,0.7)] animate-[feedback-in_220ms_cubic-bezier(0.22,1,0.36,1)]"
           >
             <span aria-hidden="true" className="pointer-events-none absolute -top-24 right-[-30%] h-48 w-[80%] rounded-full bg-primary/20 blur-3xl" />
 

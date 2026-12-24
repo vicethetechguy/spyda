@@ -47,7 +47,7 @@ const errorText = (error: unknown) => (error instanceof Error ? error.message : 
 /* ── small pieces ────────────────────────────────────────────────── */
 
 function Panel({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return <section className={`rounded-[24px] border border-white/[0.08] bg-[#0b0f0d]/85 p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] sm:p-6 ${className}`}>{children}</section>
+  return <section className={`rounded-[24px] border border-white/[0.08] bg-[#0b0f0d]/85 p-5 shadow-none sm:p-6 ${className}`}>{children}</section>
 }
 
 function Label({ children }: { children: ReactNode }) {
@@ -235,7 +235,7 @@ export default function MotionPipeline() {
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {/* The workspace's top bar. */}
-        <div className={`glass glass-strong relative z-50 ${animator ? 'hidden lg:flex' : 'flex'} h-14 shrink-0 items-center justify-between gap-2 border-b border-white/[0.06] px-2 sm:px-4 lg:mx-3 lg:ml-2 lg:mt-3 lg:h-[60px] lg:rounded-[26px] lg:border lg:border-white/[0.12] lg:bg-[linear-gradient(90deg,rgba(15,122,89,0.32)_0%,rgba(11,90,66,0.14)_22%,rgba(14,16,15,0.94)_55%,rgba(12,13,13,0.96)_100%)] lg:pl-2 lg:pr-3 lg:shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_18px_40px_rgba(0,0,0,0.4)]`}>
+        <div className={`glass glass-strong relative z-50 ${animator ? 'hidden lg:flex' : 'flex'} h-14 shrink-0 items-center justify-between gap-2 border-b border-white/[0.06] px-2 sm:px-4 lg:mx-3 lg:ml-2 lg:mt-3 lg:h-[60px] lg:rounded-[26px] lg:border lg:border-white/[0.12] lg:bg-[linear-gradient(90deg,rgba(15,122,89,0.32)_0%,rgba(11,90,66,0.14)_22%,rgba(14,16,15,0.94)_55%,rgba(12,13,13,0.96)_100%)] lg:pl-2 lg:pr-3 lg:shadow-[0_18px_40px_rgba(0,0,0,0.4)]`}>
           <span aria-hidden="true" className="pointer-events-none absolute inset-0 hidden opacity-50 lg:block [background-image:radial-gradient(1px_1px_at_6%_30%,rgba(255,255,255,0.7),transparent),radial-gradient(1px_1px_at_18%_70%,rgba(255,255,255,0.45),transparent),radial-gradient(1px_1px_at_31%_40%,rgba(255,255,255,0.3),transparent)]" />
           <div className="relative flex min-w-0 flex-1 items-center gap-1 sm:gap-3">
             <button type="button" onClick={() => setRailOpen(value => !value)} aria-label={railOpen ? 'Close stages' : 'Open stages'} title={railOpen ? 'Close stages' : 'Open stages'}
@@ -537,7 +537,7 @@ function DirectionStage({ p, update, run, busy }: StageProps) {
             const chosen = p.direction.chosen === index
             return (
               <button key={concept.name + index} type="button" onClick={() => choose(index)} aria-pressed={chosen}
-                className={`spyda-glass rounded-[22px] p-5 text-left transition-all ${chosen ?'bg-primary/[0.07] shadow-[0_0_0_1px_rgba(157,250,176,0.25)]':'bg-[#0b0f0d]/85'}`}>
+                className={`spyda-glass rounded-[22px] p-5 text-left transition-all ${chosen ?'bg-primary/[0.07] shadow-none':'bg-[#0b0f0d]/85'}`}>
                 <div className="flex items-start justify-between gap-2">
                   <h3 className="font-heading text-[17px] font-semibold">{concept.name}</h3>
                   <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border ${chosen ? 'border-primary bg-primary text-primary-foreground' : 'border-white/20'}`}>{chosen ? <Check className="h-3 w-3" /> : null}</span>

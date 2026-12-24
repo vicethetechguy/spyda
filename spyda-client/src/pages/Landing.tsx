@@ -426,7 +426,7 @@ function FeatureCard({ icon: Icon, title, desc, tone = 'surface' }: { icon: Reac
   const style = CARD_TONES[tone]
   return (
     <article className={`group relative flex min-h-[230px] flex-col overflow-hidden rounded-[26px] border p-7 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_22px_50px_rgba(0,0,0,0.4)] ${style.card}`}>
-      <span className={`flex h-12 w-12 items-center justify-center rounded-full border transition-transform duration-300 group-hover:scale-105 ${style.icon}`}>
+      <span className={`flex h-12 w-12 items-center justify-center rounded-full transition-transform duration-300 group-hover:scale-105 ${style.icon}`}>
         <Icon className="h-5 w-5" strokeWidth={1.8} />
       </span>
       <h3 className="mt-auto pt-10 font-heading text-xl font-semibold">{title}</h3>
@@ -446,7 +446,7 @@ function PricingCard({ name, price, detail, desc, features, featured, texture, c
   texture: 'free' | 'starter' | 'creator' | 'pro'
 }) {
   return (
-    <article tabIndex={0} aria-label={`${name} pricing`} className={`pricing-texture pricing-texture--${texture} relative flex w-[84vw] max-w-[340px] shrink-0 snap-start flex-col rounded-[26px] border p-7 outline-none md:w-auto md:max-w-none ${featured ? 'border-primary/50 bg-surface-raised shadow-[0_0_0_1px_rgba(157,250,176,0.12),0_24px_60px_rgba(157,250,176,0.07)]' : 'border-white/[0.07] bg-surface'}`}>
+    <article tabIndex={0} aria-label={`${name} pricing`} className={`pricing-texture pricing-texture--${texture} relative flex w-[84vw] max-w-[340px] shrink-0 snap-start flex-col rounded-[26px] border p-7 outline-none md:w-auto md:max-w-none ${featured ? 'border-primary/50 bg-surface-raised shadow-[0_24px_60px_rgba(157,250,176,0.07)]' : 'border-white/[0.07] bg-surface'}`}>
       {featured && <span className="absolute right-5 top-5 rounded-full bg-primary px-2.5 py-1 font-heading text-[9px] font-semibold uppercase tracking-[0.14em] text-primary-foreground">Start here</span>}
       <h3 className="font-heading text-lg font-semibold">{name}</h3>
       <p className="mt-4 font-heading text-3xl font-semibold">{price}</p>

@@ -498,7 +498,7 @@ export function TemplatesView({ onUseTemplate }: { onUseTemplate: (source: strin
           const isApplying = applying === item.key
           const paid = item.kind === 'community' && item.price > 0 && !item.owned
           return (
-            <m.article layout="position" layoutDependency={`${section} ${category} ${ownerOnly}`} exit={{ opacity: 0, scale: 0.97, transition: LEAVE }} key={item.key} className="card-in group flex flex-col overflow-hidden rounded-xl bg-surface shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
+            <m.article layout="position" layoutDependency={`${section} ${category} ${ownerOnly}`} exit={{ opacity: 0, scale: 0.97, transition: LEAVE }} key={item.key} className="card-in group flex flex-col overflow-hidden rounded-xl bg-surface shadow-none">
               <div className="relative aspect-[4/5] overflow-hidden bg-[#0a0a0c]">
                 <SecureImage missing={<><LayoutTemplate className="h-7 w-7" strokeWidth={1.4} /><span>Preview unavailable</span></>} clean={!!item.template} src={item.source} alt={`${item.name} template`} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]" />
                 {item.template?.editable && (

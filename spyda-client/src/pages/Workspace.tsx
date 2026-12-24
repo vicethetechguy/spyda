@@ -327,7 +327,7 @@ export default function Workspace() {
       {/* Main */}
       <div className="flex-1 flex flex-col min-w-0 min-h-0">
         {/* Top Bar */}
-        <div className="glass glass-strong relative z-50 h-14 shrink-0 border-b border-white/[0.06] flex items-center justify-between gap-2 px-2 sm:px-4 lg:mx-3 lg:mt-3 lg:ml-2 lg:h-[60px] lg:rounded-[26px] lg:border lg:border-white/[0.12] lg:bg-[linear-gradient(90deg,rgba(15,122,89,0.32)_0%,rgba(11,90,66,0.14)_22%,rgba(14,16,15,0.94)_55%,rgba(12,13,13,0.96)_100%)] lg:pl-2 lg:pr-3 lg:shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_18px_40px_rgba(0,0,0,0.4)]">
+        <div className="glass glass-strong relative z-50 h-14 shrink-0 border-b border-white/[0.06] flex items-center justify-between gap-2 px-2 sm:px-4 lg:mx-3 lg:mt-3 lg:ml-2 lg:h-[60px] lg:rounded-[26px] lg:border lg:border-white/[0.12] lg:bg-[linear-gradient(90deg,rgba(15,122,89,0.32)_0%,rgba(11,90,66,0.14)_22%,rgba(14,16,15,0.94)_55%,rgba(12,13,13,0.96)_100%)] lg:pl-2 lg:pr-3 lg:shadow-[0_18px_40px_rgba(0,0,0,0.4)]">
           {/* Desktop: a floating green-glass bar that matches the sidebar rail, stars and all. */}
           <span aria-hidden="true" className="pointer-events-none absolute inset-0 hidden opacity-50 lg:block [background-image:radial-gradient(1px_1px_at_6%_30%,rgba(255,255,255,0.7),transparent),radial-gradient(1px_1px_at_18%_70%,rgba(255,255,255,0.45),transparent),radial-gradient(1px_1px_at_31%_40%,rgba(255,255,255,0.3),transparent)]" />
           <div className="flex min-w-0 items-center gap-1 sm:gap-3">
@@ -755,7 +755,7 @@ function WalletView({ onFund, onSend }: { onFund: () => void; onSend: () => void
 
       <div className="grid gap-5 py-6 lg:grid-cols-[minmax(0,1.45fr)_minmax(280px,.72fr)] lg:py-8">
         <section className="min-w-0">
-          <div className="group relative min-h-[288px] overflow-hidden rounded-2xl border border-white/[0.14] p-5 text-white shadow-[0_28px_80px_rgba(0,0,0,.45),inset_0_1px_0_rgba(255,255,255,.12)] sm:p-7">
+          <div className="group relative min-h-[288px] overflow-hidden rounded-2xl border border-white/[0.14] p-5 text-white shadow-[0_28px_80px_rgba(0,0,0,.45)] sm:p-7">
             {/* Layered card surface */}
             <div className="absolute inset-0 bg-[linear-gradient(135deg,#0a0d0c_0%,#0f1d17_34%,#153826_62%,#1d5a38_86%,#2f8f55_112%)]" />
             <div className="absolute -right-24 -top-28 h-80 w-80 rounded-full bg-primary/[0.22] blur-[110px]" />
@@ -769,7 +769,7 @@ function WalletView({ onFund, onSend }: { onFund: () => void; onSend: () => void
                 <div>
                   <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-white/55">{selectedAsset.name}</p>
                   <div className="mt-2.5 flex items-center gap-2.5">
-                    <span className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/[0.18] bg-white/[0.08] text-primary shadow-[inset_0_1px_0_rgba(255,255,255,.15)]">{selectedAsset.icon}</span>
+                    <span className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/[0.18] bg-white/[0.08] text-primary shadow-none">{selectedAsset.icon}</span>
                     <span className="text-sm font-medium text-white/85">{selectedAsset.shortName}</span>
                   </div>
                 </div>
@@ -1200,7 +1200,7 @@ function FundView({ onBack }: { onBack: () => void }) {
         <ArrowLeft className="h-4 w-4" /> Back to wallet
       </button>
 
-      <section className="fund-rise relative mt-5 overflow-hidden rounded-[30px] border border-white/[0.09] bg-[linear-gradient(160deg,#0f2a20_0%,#0b1411_45%,#080b0a_100%)] p-6 shadow-[inset_0_1px_0_rgba(255,255,255,0.1),0_40px_90px_rgba(0,0,0,0.45)] sm:p-10">
+      <section className="fund-rise relative mt-5 overflow-hidden rounded-[30px] border border-white/[0.09] bg-[linear-gradient(160deg,#0f2a20_0%,#0b1411_45%,#080b0a_100%)] p-6 shadow-[0_40px_90px_rgba(0,0,0,0.45)] sm:p-10">
         <span aria-hidden="true" className="fund-orb pointer-events-none absolute -right-24 -top-28 h-72 w-72 rounded-full bg-primary/25 blur-[90px]" />
         <span aria-hidden="true" className="fund-orb fund-orb--b pointer-events-none absolute -bottom-32 -left-20 h-72 w-72 rounded-full bg-[#7c3aed]/20 blur-[100px]" />
 

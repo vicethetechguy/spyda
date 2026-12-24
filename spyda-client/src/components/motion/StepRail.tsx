@@ -64,7 +64,7 @@ export default function StepRail({ animator, p, stage, list, expanded, spent, on
   return (
     <nav
       aria-label="Stages"
-      className="relative flex h-full w-full flex-col overflow-hidden rounded-[26px] border border-white/[0.12] bg-[linear-gradient(180deg,#0f7a59_0%,#0b5a42_32%,#08291f_70%,#050c0a_100%)] py-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_18px_40px_rgba(0,0,0,0.45)]"
+      className="relative flex h-full w-full flex-col overflow-hidden rounded-[26px] border border-white/[0.12] bg-[linear-gradient(180deg,#0f7a59_0%,#0b5a42_32%,#08291f_70%,#050c0a_100%)] py-3 shadow-[0_18px_40px_rgba(0,0,0,0.45)]"
     >
       <span aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-60 [background-image:radial-gradient(1px_1px_at_20%_12%,rgba(255,255,255,0.7),transparent),radial-gradient(1px_1px_at_70%_30%,rgba(255,255,255,0.5),transparent),radial-gradient(1px_1px_at_40%_55%,rgba(255,255,255,0.35),transparent)]" />
 

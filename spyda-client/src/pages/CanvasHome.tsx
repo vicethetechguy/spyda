@@ -181,7 +181,7 @@ function EssentialCard({ item, onOpen }: { item: Essential; onOpen: () => void }
     <button
       type="button"
       onClick={onOpen}
-      className="group relative flex aspect-[1.05] w-full flex-col justify-end overflow-hidden rounded-xl text-left ring-1 ring-white/[0.06] transition-all hover:-translate-y-0.5 hover:ring-white/25"
+      className="group relative flex aspect-[1.05] w-full flex-col justify-end overflow-hidden rounded-xl text-left transition-all hover:-translate-y-0.5"
       style={{ background: item.art }}
     >
       <item.icon className="absolute left-1/2 top-[38%] h-14 w-14 -translate-x-1/2 -translate-y-1/2 text-white/85 drop-shadow-[0_6px_20px_rgba(0,0,0,0.35)] transition-transform group-hover:scale-110" strokeWidth={1.4} />

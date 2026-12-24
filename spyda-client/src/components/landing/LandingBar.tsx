@@ -35,7 +35,7 @@ export default function LandingBar({ links }: { links: ReadonlyArray<readonly [s
   return (
     <AnimatePresence>
       {shown ? (
-        <m.div key="bar" exit={{ opacity: 0, y: -16 }} transition={LEAVE} className="landing-bar fixed inset-x-0 top-3 z-50 mx-auto flex h-12 w-fit max-w-[calc(100vw-1.5rem)] items-center gap-1 rounded-full bg-[#0b1311]/85 pl-4 pr-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.1),0_18px_50px_rgba(0,0,0,0.5)] backdrop-blur-xl">
+        <m.div key="bar" exit={{ opacity: 0, y: -16 }} transition={LEAVE} className="landing-bar fixed inset-x-0 top-3 z-50 mx-auto flex h-12 w-fit max-w-[calc(100vw-1.5rem)] items-center gap-1 rounded-full bg-[#0b1311]/85 pl-4 pr-1.5 shadow-[0_18px_50px_rgba(0,0,0,0.5)] backdrop-blur-xl">
           <Link to="/" onClick={() => window.scrollTo({ top: 0 })} className="mr-2 flex items-center gap-2" aria-label="Back to the top">
             <img src="/assets/spyda-logo.png" alt="" className="h-6 w-6 object-contain" />
             <span className="font-heading text-[15px] font-semibold">Spyda</span>

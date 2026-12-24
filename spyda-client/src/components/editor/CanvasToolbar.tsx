@@ -172,7 +172,7 @@ function ToolRail({ onSelectTool, onAdd, onPen, penActive, onAssist, assistActiv
       role="toolbar"
       aria-label="Canvas tools"
       aria-orientation="vertical"
-      className="tool-rail relative flex h-full w-full flex-col overflow-hidden rounded-[22px] border border-transparent bg-[linear-gradient(180deg,#0f7a59_0%,#0b5a42_32%,#08291f_70%,#050c0a_100%)] py-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_18px_40px_rgba(0,0,0,0.45)]"
+      className="tool-rail relative flex h-full w-full flex-col overflow-hidden rounded-[22px] border border-transparent bg-[linear-gradient(180deg,#0f7a59_0%,#0b5a42_32%,#08291f_70%,#050c0a_100%)] py-3 shadow-[0_18px_40px_rgba(0,0,0,0.45)]"
     >
       {/* Soft stars in the glass, as in the reference. */}
       {/* The rim fades out toward the foot, so the bottom has no bright edge the top does not. */}

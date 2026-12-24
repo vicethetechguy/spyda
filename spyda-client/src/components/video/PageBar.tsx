@@ -36,7 +36,7 @@ export default function PageBar({ page, onChange }: { page: StudioPage; onChange
               title={item.soon ? `${item.label}, coming soon: ${item.soon}` : `${item.label}: ${item.hint} (Shift+${item.key})`}
               className={`relative isolate inline-flex h-10 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-[14px] text-[9px] font-semibold sm:h-8 sm:flex-none sm:flex-row sm:gap-1.5 sm:rounded-full sm:px-3.5 sm:text-[11px] transition-colors ${active ? 'text-foreground' : item.soon ? 'cursor-default text-muted-foreground/45' : 'text-muted-foreground hover:bg-white/[0.06] hover:text-foreground'}`}
             >
-              {active ? <SlidingPill id="video-page" className="rounded-[14px] sm:rounded-full bg-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_1px_3px_rgba(0,0,0,0.35)]" /> : null}
+              {active ? <SlidingPill id="video-page" className="rounded-[14px] sm:rounded-full bg-white/[0.14] shadow-[0_1px_3px_rgba(0,0,0,0.35)]" /> : null}
               <item.icon className={`h-4 w-4 sm:h-3.5 sm:w-3.5 ${active ? 'text-primary' : ''}`} />
               <span>{item.label}</span>
               {item.soon ? <span className="rounded-full bg-white/[0.06] px-1.5 py-px text-[8px] font-medium uppercase tracking-wider">Soon</span> : null}

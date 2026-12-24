@@ -11,7 +11,7 @@
 .sa-upload:focus-within { @apply ring-2 ring-primary; }
 .sa-grid { @apply grid min-w-0 gap-4; grid-template-columns: minmax(0,1fr); }
 .sa-grid aside, .sa-work {
-  @apply min-w-0 rounded-[24px] border border-white/[0.08] bg-[#0b0f0d]/85 p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)];
+  @apply min-w-0 rounded-[24px] bg-[#0b0f0d]/85 p-5;
 }
 .sa-grid aside { @apply max-h-[75dvh] overflow-y-auto; }
 .sa-work { @apply row-start-1 self-start; }
@@ -23,7 +23,7 @@
 .sa-grid h2, .sa-empty small { @apply text-[11px] font-semibold uppercase tracking-[0.16em] text-primary; }
 .sa-grid hr { @apply my-1 border-white/10; }
 .sa-grid aside input:not([type]), .sa-grid input[type=number], .sa-grid textarea {
-  @apply w-full min-w-0 rounded-2xl border border-white/[0.09] bg-surface-raised px-3 py-2 text-[12.5px] outline-none focus:border-primary;
+  @apply w-full min-w-0 rounded-2xl border border-transparent bg-white/[0.07] px-3 py-2 text-[12.5px] outline-none focus:border-primary;
 }
 .sa-grid input { @apply accent-primary; }
 .sa-grid input[type=color] { @apply float-right cursor-pointer bg-transparent; }
@@ -80,12 +80,12 @@
 .sa-phone .sa-stage { @apply min-h-0 flex-1; height: auto; }
 .sa-phone .sa-empty h1 { @apply text-xl; }
 .sa-phone .sa-notes { @apply pointer-events-none relative z-10 block h-0; }
-.sa-phone .sa-notes > * { @apply pointer-events-auto absolute inset-x-2 bottom-2 m-0 rounded-2xl border border-white/10 bg-[#0b1310]/95 px-3 py-2; }
+.sa-phone .sa-notes > * { @apply pointer-events-auto absolute inset-x-2 bottom-2 m-0 rounded-2xl bg-[#17211c]/95 px-3 py-2; }
 .sa-phone .sa-work > .sa-transport { @apply shrink-0 flex-nowrap py-1; }
 .sa-phone .sa-work > .sa-transport > button { @apply w-11 shrink-0 bg-primary px-0 text-primary-foreground; }
 .sa-phone .sa-work > .sa-transport output { @apply shrink-0 whitespace-nowrap tabular-nums; }
 
-.sa-phone aside { @apply order-2 flex max-h-none w-full shrink-0 flex-col overflow-hidden rounded-b-none rounded-t-[24px] border-x-0 border-b-0 bg-[#0b0f0d] p-0; height: var(--sheet); transition: height 260ms cubic-bezier(0.32,0.72,0,1); }
+.sa-phone aside { @apply order-2 flex max-h-none w-full shrink-0 flex-col overflow-hidden rounded-b-none rounded-t-[24px] bg-[#0f1512] p-0; height: var(--sheet); transition: height 260ms cubic-bezier(0.32,0.72,0,1); }
 .sa-phone .sa-grid[data-dragging] aside { transition: none; }
 .sa-phone .sa-handle:not([aria-haspopup]) { @apply min-h-8 w-full shrink-0 cursor-grab rounded-none bg-transparent; touch-action: none; transform: none; }
 .sa-handle::before { content: ''; @apply h-1 w-10 rounded-full bg-white/25; }

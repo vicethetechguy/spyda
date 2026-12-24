@@ -103,7 +103,7 @@ function DialogCard({ request }: { request: Request }) {
         aria-labelledby={`spyda-dialog-${request.id}-title`}
         aria-describedby={request.message ? `spyda-dialog-${request.id}-message` : undefined}
         data-tone={tone}
-        className="spyda-dialog__card relative w-full max-w-[400px] overflow-hidden rounded-[26px] border border-white/[0.1] bg-[linear-gradient(180deg,#14201b_0%,#0d1210_55%,#0a0c0b_100%)] p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_30px_80px_rgba(0,0,0,0.6)]"
+        className="spyda-dialog__card relative w-full max-w-[400px] overflow-hidden rounded-[26px] border border-white/[0.1] bg-[linear-gradient(180deg,#14201b_0%,#0d1210_55%,#0a0c0b_100%)] p-5 shadow-[0_30px_80px_rgba(0,0,0,0.6)]"
       >
         {/* A soft light that sweeps across the card as it lands. */}
         <span aria-hidden="true" className="spyda-dialog__sheen pointer-events-none absolute inset-0" />

@@ -159,16 +159,16 @@ export default function Notifications() {
         {/* This month at a glance. */}
         <section aria-label="This month" className="grid grid-cols-3 gap-2 sm:gap-3">
           {[
-            { label: 'Balance', value: summary.balance, tone: 'text-white', prefix: '' },
-            { label: 'Added this month', value: summary.added, tone: 'text-primary', prefix: '+' },
-            { label: 'Used this month', value: summary.used, tone: 'text-[#ffab84]', prefix: '−' },
+            { label: 'Balance', note: 'credits', value: summary.balance, tone: 'text-white', prefix: '' },
+            { label: 'Added', note: 'this month', value: summary.added, tone: 'text-primary', prefix: '+' },
+            { label: 'Used', note: 'this month', value: summary.used, tone: 'text-[#ffab84]', prefix: '−' },
           ].map(card => (
-            <div key={card.label} className="rounded-2xl border border-white/[0.07] bg-white/[0.025] px-3.5 py-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] sm:px-4 sm:py-4">
+            <div key={card.label} className="rounded-2xl border border-white/[0.07] bg-white/[0.025] px-3.5 py-3 shadow-none sm:px-4 sm:py-4">
               <p className="truncate text-[10px] font-medium uppercase tracking-[0.12em] text-white/45">{card.label}</p>
               <p className={`mt-1.5 truncate font-heading text-[17px] font-semibold tabular-nums sm:text-[22px] ${card.tone}`}>
                 {card.value == null ? '—' : `${card.value && card.prefix ? card.prefix : ''}${card.value.toLocaleString()}`}
               </p>
-              <p className="text-[10px] text-white/35">credits</p>
+              <p className="text-[10px] text-white/45">{card.note}</p>
             </div>
           ))}
         </section>
@@ -184,7 +184,7 @@ export default function Notifications() {
                 role="tab"
                 aria-selected={chosen}
                 onClick={() => setFilter(option.id)}
-                className={`inline-flex h-8 flex-1 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-[12px] font-medium transition-colors ${chosen ? 'bg-white/[0.09] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]' : 'text-white/55 hover:text-white/85'}`}
+                className={`inline-flex h-8 flex-1 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-[12px] font-medium transition-colors ${chosen ? 'bg-white/[0.09] text-white shadow-none' : 'text-white/55 hover:text-white/85'}`}
               >
                 {option.label}
                 {count ? <span className="rounded-full bg-primary px-1.5 text-[10px] font-bold leading-4 text-primary-foreground">{count}</span> : null}
@@ -202,7 +202,7 @@ export default function Notifications() {
             {groups.map(group => (
               <section key={group.label} aria-label={group.label}>
                 <h2 className="mb-2.5 px-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/40">{group.label}</h2>
-                <ul className="overflow-hidden rounded-2xl border border-white/[0.07] bg-white/[0.02] shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
+                <ul className="overflow-hidden rounded-2xl border border-white/[0.07] bg-white/[0.02] shadow-none">
                   {group.items.map((item, index) => {
                     const kind = kindOf(item)
                     const Icon = kind.icon

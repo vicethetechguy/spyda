@@ -49,7 +49,7 @@ export function NewerElsewhere() {
   useEffect(() => setDismissed(''), [pathname])
   if (!kind || !key || dismissed === key) return null
   return (
-    <aside role="status" className="card-in fixed inset-x-3 bottom-20 z-[70] flex items-center gap-3 rounded-2xl bg-[#121314]/95 p-3 pl-4 text-foreground shadow-[0_18px_50px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-xl sm:left-auto sm:right-5 sm:w-[360px]">
+    <aside role="status" className="card-in fixed inset-x-3 bottom-20 z-[70] flex items-center gap-3 rounded-2xl bg-[#121314]/95 p-3 pl-4 text-foreground shadow-[0_18px_50px_rgba(0,0,0,0.65)] backdrop-blur-xl sm:left-auto sm:right-5 sm:w-[360px]">
       <div className="min-w-0 flex-1">
         <b className="block font-heading text-[13px] font-bold tracking-tight">Changed on another device</b>
         <p className="text-[11px] leading-[1.4] text-muted-foreground">Open the latest version. If you keep editing this one, both are kept.</p>

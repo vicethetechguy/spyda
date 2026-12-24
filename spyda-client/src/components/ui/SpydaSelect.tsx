@@ -169,7 +169,7 @@ export default function SpydaSelect<T extends string | number>({ value, options,
           data-up={place.up}
           data-closing={!open && closing}
           onKeyDown={onKeyDown}
-          className="spyda-select-menu fixed z-[1000] overflow-y-auto overscroll-contain rounded-xl border border-white/[0.1] bg-[#15161a]/95 p-1 text-foreground shadow-[0_18px_50px_rgba(0,0,0,0.55),0_0_0_1px_rgba(157,250,176,0.05)] backdrop-blur-xl [scrollbar-width:thin]"
+          className="spyda-select-menu fixed z-[1000] overflow-y-auto overscroll-contain rounded-xl border border-white/[0.1] bg-[#15161a]/95 p-1 text-foreground shadow-[0_18px_50px_rgba(0,0,0,0.55)] backdrop-blur-xl [scrollbar-width:thin]"
           style={{
             left: place.left,
             width: place.width,

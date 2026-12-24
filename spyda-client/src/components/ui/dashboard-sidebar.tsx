@@ -402,7 +402,7 @@ function PillRail({ currentId, onSelect, taskBadge, expanded, onToggle, classNam
   return (
     <nav
       aria-label="Workspace"
-      className={`relative flex h-full flex-col overflow-hidden rounded-[26px] border border-transparent bg-[linear-gradient(180deg,#0f7a59_0%,#0b5a42_32%,#08291f_70%,#050c0a_100%)] py-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_18px_40px_rgba(0,0,0,0.45)] w-full ${className}`}
+      className={`relative flex h-full flex-col overflow-hidden rounded-[26px] border border-transparent bg-[linear-gradient(180deg,#0f7a59_0%,#0b5a42_32%,#08291f_70%,#050c0a_100%)] py-3 shadow-[0_18px_40px_rgba(0,0,0,0.45)] w-full ${className}`}
     >
       {/* The rim fades out toward the foot, so the bottom has no bright edge the top does not. */}
       <span aria-hidden="true" className="pointer-events-none absolute -inset-px rounded-[26px] border border-white/[0.12] [mask-image:linear-gradient(180deg,#000_0%,#000_45%,transparent_92%)]" />

@@ -512,7 +512,7 @@ function TimelineScrubber({ scroller, left, view, content, lane, zoom, time, pla
         {/* The lens over the part in view */}
         <div
           onPointerDown={grab}
-          className={`absolute inset-y-0 flex items-center justify-center gap-[3px] rounded-full border border-[#c9ffd5]/60 bg-[linear-gradient(180deg,rgba(157,250,176,0.42),rgba(61,220,151,0.22))] shadow-[0_0_14px_rgba(157,250,176,0.35),inset_0_1px_0_rgba(255,255,255,0.35)] backdrop-blur-[1px] transition-[box-shadow,transform,opacity] duration-200 ${range > 0 ? 'cursor-grab active:cursor-grabbing' : 'opacity-60'} ${dragging ? 'scale-y-[1.25] shadow-[0_0_22px_rgba(157,250,176,0.6),inset_0_1px_0_rgba(255,255,255,0.4)]' : 'group-hover:scale-y-[1.15]'}`}
+          className={`absolute inset-y-0 flex items-center justify-center gap-[3px] rounded-full border border-[#c9ffd5]/60 bg-[linear-gradient(180deg,rgba(157,250,176,0.42),rgba(61,220,151,0.22))] shadow-[0_0_14px_rgba(157,250,176,0.35)] backdrop-blur-[1px] transition-[box-shadow,transform,opacity] duration-200 ${range > 0 ? 'cursor-grab active:cursor-grabbing' : 'opacity-60'} ${dragging ? 'scale-y-[1.25] shadow-[0_0_22px_rgba(157,250,176,0.6)]' : 'group-hover:scale-y-[1.15]'}`}
           style={{ left: x, width: lens }}
         >
           {[0, 1, 2].map(index => <span key={index} className="h-[6px] w-[2px] rounded-full bg-[#0b1210]/55" />)}
@@ -2825,7 +2825,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
               {() => (
                 <canvas
                   ref={outputRef}
-                  className={`block h-full w-full rounded-[14px] bg-black shadow-[0_0_0_1px_rgba(255,255,255,0.08),0_18px_50px_rgba(0,0,0,0.55)] ${selectedTitle || selection?.kind === 'clip' ? 'cursor-move' : 'cursor-pointer'}`}
+                  className={`block h-full w-full rounded-[14px] bg-black shadow-[0_18px_50px_rgba(0,0,0,0.55)] ${selectedTitle || selection?.kind === 'clip' ? 'cursor-move' : 'cursor-pointer'}`}
                   onPointerDown={onPreviewPointerDown}
                 />
               )}

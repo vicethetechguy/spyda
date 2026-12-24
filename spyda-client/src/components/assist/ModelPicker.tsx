@@ -97,7 +97,7 @@ export default function ModelPicker({ scope, compact = false, disabled = false }
           role="menu"
           aria-label="AI model"
           onKeyDown={onKeyDown}
-          className="spyda-model-menu fixed z-[1000] overflow-y-auto rounded-[22px] bg-[#101413]/95 p-2 text-foreground shadow-[0_30px_80px_-12px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.09)] backdrop-blur-2xl [scrollbar-width:none]"
+          className="spyda-model-menu fixed z-[1000] overflow-y-auto rounded-[22px] bg-[#101413]/95 p-2 text-foreground shadow-[0_30px_80px_-12px_rgba(0,0,0,0.85)] backdrop-blur-2xl [scrollbar-width:none]"
           style={{ ...place, transformOrigin: place.bottom !== undefined ? 'left bottom' : 'left top' }}
         >
           {together ? (

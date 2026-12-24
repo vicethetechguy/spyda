@@ -55,7 +55,7 @@ export default function UpdateReady() {
   return (
     <aside
       role="status"
-      className="card-in fixed inset-x-3 bottom-20 z-[70] flex items-center gap-3 rounded-2xl bg-[#121314]/95 p-3 text-foreground shadow-[0_18px_50px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-xl sm:left-auto sm:right-5 sm:w-[340px]"
+      className="card-in fixed inset-x-3 bottom-20 z-[70] flex items-center gap-3 rounded-2xl bg-[#121314]/95 p-3 text-foreground shadow-[0_18px_50px_rgba(0,0,0,0.65)] backdrop-blur-xl sm:left-auto sm:right-5 sm:w-[340px]"
     >
       <img src="/assets/spyda-icon-192.png" alt="" width={36} height={36} className="h-9 w-9 flex-none rounded-[10px]" />
       <div className="min-w-0 flex-1">

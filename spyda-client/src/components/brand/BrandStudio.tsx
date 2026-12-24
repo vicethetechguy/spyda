@@ -58,7 +58,7 @@ function shrink(file: File, max = 1400): Promise<string> {
 
 function Section({ id, icon: Icon, title, copy, children }: { id: string; icon: typeof Sparkles; title: string; copy: string; children: ReactNode }) {
   return (
-    <section id={`brand-${id}`} className="scroll-mt-28 rounded-[26px] border border-white/[0.08] bg-[linear-gradient(180deg,rgba(255,255,255,0.035),rgba(255,255,255,0.01))] p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] sm:p-6">
+    <section id={`brand-${id}`} className="scroll-mt-28 rounded-[26px] border border-white/[0.08] bg-[linear-gradient(180deg,rgba(255,255,255,0.035),rgba(255,255,255,0.01))] p-5 shadow-none sm:p-6">
       <div className="mb-5 flex items-start gap-3">
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-primary/[0.1] text-primary ring-1 ring-primary/20"><Icon className="h-[18px] w-[18px]" /></span>
         <div className="min-w-0">

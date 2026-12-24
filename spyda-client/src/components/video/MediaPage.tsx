@@ -302,7 +302,7 @@ export default function MediaPage(props: MediaPageProps) {
                     title="Click to preview, double-click to add to the edit. Shift-click, Ctrl- or Alt-click to select several"
                     className={`block w-full rounded-[13px] text-left`}
                   >
-                    <span className={`relative block aspect-video overflow-hidden rounded-[12px] bg-[#16171a] ring-inset transition-shadow ${active ? 'shadow-[0_0_0_2px_#9dfab0,0_0_18px_rgba(157,250,176,0.25)]' : onScreen?.id === item.id ? 'shadow-[0_0_0_1.5px_rgba(255,255,255,0.45)]' : 'shadow-[0_0_0_1px_rgba(255,255,255,0.07)] group-hover:shadow-[0_0_0_1.5px_rgba(255,255,255,0.28)]'}`}>
+                    <span className={`relative block aspect-video overflow-hidden rounded-[12px] bg-[#16171a] ring-inset transition-shadow ${active ? 'shadow-[0_0_0_2px_#9dfab0,0_0_18px_rgba(157,250,176,0.25)]' : onScreen?.id === item.id ? 'shadow-[0_0_0_1.5px_rgba(255,255,255,0.45)]' : 'shadow-none group-hover:shadow-[0_0_0_1.5px_rgba(255,255,255,0.28)]'}`}>
                       {item.thumbnail ? <img src={item.thumbnail} alt="" draggable={false} className="h-full w-full object-cover" /> : <SoundTile item={item} />}
                       <span className="absolute bottom-1.5 right-1.5 rounded bg-black/70 px-1.5 font-mono text-[9px]">{item.kind === 'image' ? 'Picture' : formatTime(item.duration)}</span>
                       {used ? <span className="absolute left-1.5 top-1.5 rounded bg-primary px-1.5 text-[9px] font-semibold text-primary-foreground">In use · {used}</span> : null}
