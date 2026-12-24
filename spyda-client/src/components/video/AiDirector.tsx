@@ -6,6 +6,7 @@ import { editClipList } from '../../lib/video/edit-ai'
 import { assembleDirector, directorMusic, directorSource, type DirectorPlan, type Shot } from '../../lib/video/director'
 import { directorFrames } from '../../lib/video/director-frames'
 import { layout, type MediaItem, type VideoProject } from '../../lib/video/timeline'
+import { isFreePeriod } from '../../lib/free-period'
 
 const field = 'mt-1 w-full rounded-lg border border-white/10 bg-[#222429] px-3 py-2 text-sm text-white'
 const action = 'rounded-lg bg-primary px-4 py-2 font-semibold text-primary-foreground disabled:opacity-40'
@@ -109,7 +110,7 @@ export default function AiDirector({ media, width, height, readFile, onClose, on
   }
 
   function close() {
-    if (!busy && (!plan || window.confirm('Discard this unsaved plan? Creating another plan costs credits.'))) onClose()
+    if (!busy && (!plan || window.confirm('Discard this unsaved plan? ' + (isFreePeriod() ? '' : 'Creating another plan costs credits.')))) onClose()
   }
 
   return <dialog ref={dialog} aria-label="AI Director" onCancel={e => { e.preventDefault(); close() }}
@@ -132,7 +133,7 @@ export default function AiDirector({ media, width, height, readFile, onClose, on
           </label>)}</div>
         </> : <>
           <h3 className="font-semibold text-primary">{shots.length} shots · {duration.toFixed(1)}s</h3>
-          {plan.billing && <p className="text-xs text-white/60">{plan.billing.creditsCharged} credits charged for this plan</p>}
+          {plan.billing && plan.billing.creditsCharged > 0 && <p className="text-xs text-white/60">{plan.billing.creditsCharged} credits charged for this plan</p>}
           {listen && !words.length && !narration && <p>No speech detected for captions.</p>}
           <p>{plan.summary}</p>
           <ol className="max-h-[42vh] space-y-2 overflow-y-auto">{shots.map((s,i) => <li key={i} className="space-y-2 rounded-xl bg-white/5 p-3">
@@ -167,7 +168,7 @@ export default function AiDirector({ media, width, height, readFile, onClose, on
         <label className="block"><input type="checkbox" checked={effects} onChange={e => setEffects(e.target.checked)} /> Include suggested sound effects</label>
         {plan && <><button className={action} disabled={!!tooLong} onClick={save}>Create editable project</button>
           <textarea className={field} maxLength={800} placeholder="What should change?" aria-label="Revision instructions" value={revision} onChange={e => revise(e.target.value)} /></>}
-        <p className="text-xs text-white/60">Planning sends your brief, mentioned brand details, file names and sampled frames to AI services. Transcription also sends audio. Each plan or revision costs up to {CUT_AI_CREDITS} credits. Saving is free.</p>
+        <p className="text-xs text-white/60">Planning sends your brief, mentioned brand details, file names and sampled frames to AI services. Transcription also sends audio. {isFreePeriod() ? 'Free until January 1.' : `Each plan or revision costs up to ${CUT_AI_CREDITS} credits. Saving is free.`}</p>
         <button className={plan ? minor : action} disabled={!ids.length || !brief.trim() || (!!plan && !revision.trim())} onClick={generate}>{plan ? 'Request revision' : 'Plan my video'}</button>
       </div>
     </fieldset>}

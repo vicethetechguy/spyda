@@ -77,6 +77,7 @@ import {
   SPYDA_GROQ_GPT_IMAGE_ROUND_CREDITS,
   forgetClaudeKey,
 } from '../lib/spyda-api'
+import { isFreePeriod } from '../lib/free-period'
 
 type GenerationQaReport = {
   ok?: boolean
@@ -911,7 +912,7 @@ function WalletView({ onFund, onSend }: { onFund: () => void; onSend: () => void
               <div className="flex items-end justify-between gap-3 border-b border-white/[0.07] pb-4"><div><p className="text-xs text-muted-foreground">Groq only (chat and Canvas mode, no images)</p><p className="mt-1 text-sm font-semibold">0 credits</p></div><span className="text-[10px] uppercase text-muted-foreground">per reply</span></div>
               <div className="flex items-end justify-between gap-3"><div><p className="text-xs text-muted-foreground">Bring your own key</p><p className="mt-1 text-sm font-semibold">5 credits</p></div><span className="text-[10px] uppercase text-muted-foreground">per round</span></div>
             </div>
-            <p className="mt-5 text-xs leading-5 text-muted-foreground">Your current balance supports about {generationsRemaining.toLocaleString()} generation{generationsRemaining !== 1 ? 's' : ''} at the active {byokEnabled ? 'BYOK' : 'managed'} rate.</p>
+            <p className="mt-5 text-xs leading-5 text-muted-foreground">{isFreePeriod() ? 'Merry Christmas: Spyda is free until January 1, so your credits stay where they are. After that, your' : 'Your'} current balance supports about {generationsRemaining.toLocaleString()} generation{generationsRemaining !== 1 ? 's' : ''} at the active {byokEnabled ? 'BYOK' : 'managed'} rate.</p>
           </section>
 
           <section className="rounded-lg border border-white/[0.08] bg-surface p-5">

@@ -1,4 +1,5 @@
 import { supabase } from './supabase'
+import { isFreePeriod } from './free-period'
 
 /**
  * Keys, prices and request headers, shared by the chat and the classic
@@ -28,6 +29,7 @@ export function getManagedGenerationCredits(provider: string): number {
 
 /** What one generated image costs this person, shown before they confirm. */
 export function generationCreditCost(provider: string, byok: boolean) {
+  if (isFreePeriod()) return 0
   return byok ? SPYDA_BYOK_ROUND_CREDITS : getManagedGenerationCredits(provider)
 }
 

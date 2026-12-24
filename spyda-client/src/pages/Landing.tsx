@@ -54,6 +54,8 @@ import SpydaCoin from '../components/SpydaCoin'
 import SpydaMotionReel from '../components/SpydaMotionReel'
 import LandingBar from '../components/landing/LandingBar'
 import { useCardDeck } from '../components/landing/useCardDeck'
+import ChristmasGift from '../components/ChristmasGift'
+import { isFreePeriod } from '../lib/free-period'
 
 /* ── Hero mockup: a faithful miniature of the real Spyda workspace (chat-first, icon rail) ── */
 
@@ -595,13 +597,16 @@ export default function Landing() {
 
             <div className="relative z-10 px-4 pb-10 pt-10 text-center sm:pb-12 sm:pt-14">
               <div className="landing-enter mx-auto max-w-5xl">
+                {isFreePeriod() ? (
+                  <p className="mb-6 inline-flex items-center gap-2 rounded-full bg-[#d63a42] px-4 py-2 text-[13px] font-semibold text-white"><Gift className="h-4 w-4 shrink-0" aria-hidden /> Merry Christmas: free until January 1</p>
+                ) : null}
                 <h1 className="font-heading text-[2.6rem] font-semibold leading-[1.02] tracking-[-0.02em] text-white sm:text-6xl lg:text-[4.4rem]">
                   Keep the design you like.
                   <br />
                   <span className="text-[#c9ffd8]/90">Change only what you need.</span>
                 </h1>
                 <p className="mx-auto mt-6 max-w-2xl text-[15px] leading-7 text-white/80 sm:text-base">
-                  Import a design, say what to change, and Spyda makes it yours. Animate it, edit every layer, or cut it into a video. Free to use: pay only when you download.
+                  Import a design, say what to change, and Spyda makes it yours. Animate it, edit every layer, or cut it into a video. {isFreePeriod() ? 'Over Christmas, downloads and AI are free too.' : 'Free to use: pay only when you download.'}
                 </p>
                 <div className="mt-8 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
                   <SecondaryPill href="#how"><Play className="h-3.5 w-3.5 text-primary" /> See the workflow</SecondaryPill>
@@ -837,6 +842,7 @@ export default function Landing() {
               <Eyebrow>Pricing</Eyebrow>
               <h2 className="font-heading text-[2.2rem] font-semibold leading-[1.08] tracking-[-0.02em] sm:text-5xl">Free to use. Pay only when you download.</h2>
               <p className="mt-5 text-base leading-7 text-muted-foreground">No subscription, ever. Credits only for downloads and AI, from $1.</p>
+              <ChristmasGift className="mx-auto mt-6 max-w-xl" />
             </div>
             <Deck className="mx-auto mt-12 flex max-w-7xl snap-x snap-mandatory gap-4 overflow-x-auto px-[8vw] pb-3 pt-2 md:mt-14 md:grid md:pt-0 md:grid-cols-2 md:overflow-visible md:px-0 md:pb-0 xl:grid-cols-4">
               <PricingCard name="Spyda" price="Free" detail="Always. No subscription." desc="Every editor and tool, as much as you like." features={['Spyda AI chat and voice', 'Canvas mode flyer editor and Magic Layers', 'Video editor with effects and transitions', 'Templates and the marketplace']} texture="free" cta="Start free" />

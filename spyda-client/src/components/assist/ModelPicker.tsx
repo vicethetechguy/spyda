@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { aiModel, modelsFor, useAiModel, type AiModel, type ModelScope } from '../../lib/ai-models'
 import { Check, ChevronDown } from '../ui/icons'
 import { MakerMark, ModelMarks } from './ModelMark'
+import { creditLabel, isFreePeriod } from '../../lib/free-period'
 
 /**
  * The model choice inside a Spyda AI chat: one model, or GPT and Claude
@@ -12,7 +13,7 @@ import { MakerMark, ModelMarks } from './ModelMark'
 
 const WIDTH = 324
 const COPY: Record<ModelScope, { together: string; note: string }> = {
-  chat: { together: 'GPT drafts the answer, Claude sharpens it', note: 'Replies are free. The credits are for each new picture.' },
+  chat: { together: 'GPT drafts the answer, Claude sharpens it', note: isFreePeriod() ? 'Replies and new pictures are free until January 1.' : 'Replies are free. The credits are for each new picture.' },
   tools: { together: 'Claude writes and designs, GPT checks every change', note: 'Edits are free. A whole ebook or deck shows its price before it starts.' },
 }
 
@@ -70,7 +71,7 @@ export default function ModelPicker({ scope, compact = false, disabled = false }
     if (to !== undefined) { event.preventDefault(); rows[(to + rows.length) % rows.length]?.focus() }
   }
 
-  const price = (item: AiModel) => (scope === 'chat' ? <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">{item.imageCredits ? `${item.imageCredits} credits` : 'Free'}</span> : null)
+  const price = (item: AiModel) => (scope === 'chat' ? <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">{creditLabel(item.imageCredits)}</span> : null)
 
   return (
     <>

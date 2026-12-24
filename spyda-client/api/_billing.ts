@@ -7,6 +7,7 @@
  * so an image costs credits exactly once whatever the browser does afterwards.
  */
 import { createClient } from '@supabase/supabase-js';
+import { FREE_AI_PER_DAY, isFreePeriod } from '../src/lib/free-period.js';
 
 declare const process: {
   env: Record<string, string | undefined>;
@@ -95,8 +96,57 @@ export function isByok(req: any): boolean {
   return Boolean(String(req?.headers?.['x-spyda-openai-key'] || '').trim());
 }
 
+/**
+ * What each AI job is worth, only to count free use against the daily limit
+ * while Spyda is free. The database keeps the real prices.
+ */
+const FREE_WORTH: Record<string, number> = {
+  motion: 1500, 'video-cut': 700, 'video-assist': 250, 'motion-plan': 10,
+  'magic-claude': 150, 'magic-gpt': 300, 'magic-ultra': 700, 'magic-repair': 100,
+  'openai-astra': 60, openai: 30, groq: 20,
+};
+const FREE_ID = 'free:';
+
+/**
+ * The charge for AI work while Spyda is free (src/lib/free-period.ts): nothing
+ * leaves the wallet and no SPYDA is earned. `worth` is what the work normally
+ * costs, noted in generation_charges as an already settled row so one account
+ * cannot run up an unlimited bill; 0 is work on the person's own key.
+ */
+export async function reserveFree(userId: string, modelMode: string, worth: number): Promise<GenerationCharge> {
+  const db = billingDb() as any;
+  const since = new Date(Date.now() - 86_400_000).toISOString();
+  const [wallet, used] = await Promise.all([
+    db.from('profiles').select('wallet_balance').eq('id', userId).maybeSingle(),
+    worth ? db.from('generation_charges').select('amount').eq('user_id', userId).like('model_mode', `${FREE_ID}%`).gte('created_at', since) : { data: [] },
+  ]);
+  if (wallet.error) throw new HttpError(500, 'Spyda could not open your wallet. Try again in a moment.');
+  if (!wallet.data) throw new HttpError(402, 'No Spyda wallet was found for this account.');
+  if (used.error) console.error('Spyda could not read free AI use', used.error);
+  const total = ((used.data ?? []) as Array<{ amount: number }>).reduce((sum, row) => sum + Number(row.amount || 0), 0);
+  if (total + worth > FREE_AI_PER_DAY) {
+    throw new HttpError(429, "You have used today's free Spyda AI. It opens again within 24 hours. Your downloads and all the editors stay free.");
+  }
+  let chargeId = '';
+  if (worth) {
+    const { data, error } = await db.from('generation_charges')
+      .insert({ user_id: userId, model_mode: FREE_ID + modelMode, amount: worth, status: 'refunded' }).select('id').single();
+    // The gift still works if the note cannot be saved.
+    if (error) console.error('Spyda could not note free AI use', error);
+    else chargeId = FREE_ID + data.id;
+  }
+  return { chargeId, creditsCharged: 0, tokensAwarded: 0, walletBalance: Number(wallet.data.wallet_balance || 0) };
+}
+
 /** Takes the credits now; the database decides the price and awards SPYDA. */
 export async function reserveGenerationCredits(userId: string, modelMode: string, byok: boolean): Promise<GenerationCharge> {
+  if (isFreePeriod()) {
+    // Magic Layers, motion and video always run on Spyda's keys, so a personal key does not make them free of cost.
+    const ownKey = modelMode === 'claude-key' || (byok && /^(groq|openai|openai-astra)$/.test(modelMode));
+    const worth = ownKey ? 0 : FREE_WORTH[modelMode];
+    if (worth === undefined) throw new HttpError(400, 'Unknown generation model.');
+    return reserveFree(userId, modelMode, worth);
+  }
   const { data, error } = await billingDb().rpc('reserve_generation_credits', {
     p_user_id: userId,
     p_model_mode: modelMode,
@@ -126,7 +176,14 @@ export async function reserveGenerationCredits(userId: string, modelMode: string
 
 /** Gives the credits back. Never throws: a failed refund must not hide the original error. */
 export async function refundGenerationCredits(chargeId: string): Promise<boolean> {
+  // Free work on the person's own key has nothing to give back.
+  if (!chargeId) return false;
   try {
+    if (chargeId.startsWith(FREE_ID)) {
+      const { error } = await (billingDb() as any).from('generation_charges').delete().eq('id', chargeId.slice(FREE_ID.length));
+      if (error) console.error('Spyda could not give back free AI use', chargeId, error);
+      return !error;
+    }
     const { data, error } = await billingDb().rpc('refund_generation_credits', { p_charge_id: chargeId });
     if (error) {
       console.error('Spyda could not refund generation charge', chargeId, error);
@@ -195,6 +252,7 @@ export async function withMotionStageCharge<T>(
   /** Claude runs this stage on the person's own key: Spyda's 10-credit fee instead of the stage price. */
   ownKey = false,
 ): Promise<{ result: T; charge: GenerationCharge & { freeReworks: number } }> {
+  if (isFreePeriod()) return withFreeMotionStage(userId, pipelineId, stage, run, succeeded, ownKey);
   const { data, error } = await billingDb().rpc('reserve_motion_stage', { p_user_id: userId, p_pipeline_id: pipelineId, p_stage: stage, ...(ownKey ? { p_own_key: true } : {}) });
   if (error) {
     const message = String(error.message || '');
@@ -240,6 +298,32 @@ export async function withMotionStageCharge<T>(
       freeReworks: Number(row.free_reworks || 0),
     },
   };
+}
+
+/**
+ * A motion stage while Spyda is free. The run is still written down, so the
+ * review gate holds and a project started now carries on after the gift ends.
+ */
+async function withFreeMotionStage<T>(userId: string, pipelineId: string, stage: MotionChargedStage, run: () => Promise<T>, succeeded: (result: T) => boolean, ownKey: boolean) {
+  const runs = () => (billingDb() as any).from('motion_pipeline_runs');
+  const { data, error } = await runs().select('stage').eq('user_id', userId).eq('pipeline_id', pipelineId).eq('status', 'active');
+  if (error) console.error('Spyda could not read the motion project', pipelineId, error);
+  const done = ((data ?? []) as Array<{ stage: string }>).map(row => row.stage);
+  if (!error && stage === 'production' && !['direction', 'storyboard', 'spec'].every(needed => done.includes(needed))) {
+    throw new HttpError(409, 'Approve the concept, storyboard and motion specification before production.');
+  }
+  const charge = await reserveFree(userId, `motion-${stage}`, ownKey ? 0 : MOTION_STAGE_PRICES[stage]);
+  let result: T;
+  try {
+    result = await run();
+    if (!succeeded(result)) throw new HttpError(502, 'Claude returned no animation. Please try again.');
+  } catch (runError) {
+    await refundGenerationCredits(charge.chargeId);
+    throw runError;
+  }
+  const { error: noteError } = await runs().insert({ user_id: userId, pipeline_id: pipelineId, stage });
+  if (noteError) console.error('Spyda could not note the motion stage', pipelineId, stage, noteError);
+  return { result, charge: { ...charge, freeReworks: ownKey ? 0 : 2 - (done.filter(name => name === stage).length % 3) } };
 }
 
 /** The pipeline project id the page sends, checked. */

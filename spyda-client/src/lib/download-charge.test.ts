@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const rpc = vi.hoisted(() => vi.fn())
 vi.mock('./supabase', () => ({ supabase: { rpc } }))
 import { chargeForDownload, isProjectPaid } from './download-charge'
+import { FREE_UNTIL, setFreeClock } from './free-period'
+import { generationCreditCost } from './spyda-api'
 
 beforeEach(() => rpc.mockReset())
 const row = (credits_charged: number) => ({ data: [{ wallet_balance: 500, credits_charged }], error: null })
@@ -39,5 +41,18 @@ describe('paying for a download', () => {
     expect(await isProjectPaid('flyer:1', 'a.png')).toBe(false)
     rpc.mockRejectedValueOnce(new Error('offline'))
     expect(await isProjectPaid('flyer:1', 'a.png')).toBe(false)
+  })
+})
+
+describe('downloads over Christmas', () => {
+  it('leaves the wallet alone until January 1 is over, then charges again', async () => {
+    setFreeClock(() => FREE_UNTIL - 1)
+    expect(await chargeForDownload('image', true, 'a.png', 'flyer:1')).toEqual({ balance: null, charged: 0 })
+    expect(generationCreditCost('openai', false)).toBe(0)
+    expect(rpc).not.toHaveBeenCalled()
+    setFreeClock(() => FREE_UNTIL)
+    rpc.mockResolvedValueOnce(row(100))
+    expect((await chargeForDownload('image', false, 'a.png', 'flyer:1')).charged).toBe(100)
+    expect(generationCreditCost('openai', false)).toBe(30)
   })
 })

@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import { makeCaption, parseSubtitles, subtitles, subtitleTime, type Cue } from '../../lib/video/captions'
 import type { Title, VideoProject } from '../../lib/video/timeline'
 import { CUT_AI_CREDITS } from '../../lib/video/cut-ai'
+import { creditLabel } from '../../lib/free-period'
 
 const field = 'w-full rounded-lg border border-white/10 bg-black/20 px-2 py-1.5 text-[11px] outline-none focus:border-primary'
 const button = 'rounded-lg bg-white/[0.07] px-2 py-2 text-[11px] font-semibold hover:bg-white/10 disabled:opacity-40'
@@ -77,7 +78,7 @@ export default function CaptionStudio({ project, name, time, selected, change, s
   return <div className="space-y-3 text-[11px]">
     <div className="flex items-center justify-between"><h3 className="text-[13px] font-semibold">Caption Studio</h3><span className="text-muted-foreground">{lines.length} lines</span></div>
     <button type="button" disabled={aiOpen} className="w-full rounded-lg bg-primary py-2 font-semibold text-primary-foreground disabled:opacity-60" onClick={generate}>
-      {aiOpen ? 'Continue in Spyda AI' : 'Set up AI captions · ' + CUT_AI_CREDITS + ' credits'}
+      {aiOpen ? 'Continue in Spyda AI' : 'Set up AI captions · ' + creditLabel(CUT_AI_CREDITS)}
     </button>
     <div className="grid grid-cols-2 gap-1">
       <button type="button" className={button} onClick={add}>+ At playhead</button>

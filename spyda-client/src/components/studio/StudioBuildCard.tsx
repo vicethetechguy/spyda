@@ -5,6 +5,7 @@ import type { Build, BuildPlan } from '../../lib/studio/session'
 import { useAiModel, type AiMaker, type AiModelId } from '../../lib/ai-models'
 import { claudeKeyHeaders } from '../../lib/spyda-api'
 import { ModelMarks } from '../assist/ModelMark'
+import { creditLabel, isFreePeriod } from '../../lib/free-period'
 
 /**
  * Asked before Spyda AI builds a whole ebook or deck: who builds it (GPT,
@@ -75,10 +76,10 @@ export default function StudioBuildCard({ build, kind, existing, onStart, onCont
           <div className="h-full rounded-full bg-primary transition-[width] duration-500" style={{ width: `${progress.stage === 'finished' && !progress.stopped ? 100 : share}%` }} />
         </div>
         <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
-          {progress.stage === 'outline' ? 'Planning is free. Each batch is charged only when it is written. You can leave this page; it keeps going while Spyda is open.'
-            : progress.stage === 'finished' && progress.stopped ? `${progress.stopped} The ${noun} here cost ${progress.spent.toLocaleString()} credits.`
-              : progress.stage === 'writing' ? `${progress.spent.toLocaleString()} credits so far. Every batch is saved as it lands, and you can leave this page while it works.`
-                : `${progress.spent.toLocaleString()} credits.`}
+          {progress.stage === 'outline' ? `${isFreePeriod() ? '' : 'Planning is free. Each batch is charged only when it is written. '}You can leave this page; it keeps going while Spyda is open.`
+            : progress.stage === 'finished' && progress.stopped ? `${progress.stopped}${isFreePeriod() ? '' : ` The ${noun} here cost ${progress.spent.toLocaleString()} credits.`}`
+              : progress.stage === 'writing' ? `${isFreePeriod() ? 'Free until January 1.' : `${progress.spent.toLocaleString()} credits so far.`} Every batch is saved as it lands, and you can leave this page while it works.`
+                : isFreePeriod() ? 'No credits used.' : `${progress.spent.toLocaleString()} credits.`}
         </p>
         {progress.stage === 'writing' || progress.stage === 'outline' ? (
           <button type="button" onClick={onStop} className="spyda-glass mt-2.5 inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-[11px] text-muted-foreground transition-colors hover:text-foreground">
@@ -88,7 +89,7 @@ export default function StudioBuildCard({ build, kind, existing, onStart, onCont
         {remaining && plan ? (
           <div className="mt-3 flex gap-2">
             <button type="button" onClick={onContinue} className="h-9 flex-1 rounded-full bg-primary text-[12px] font-semibold text-primary-foreground transition-transform active:scale-[0.98]">
-              Continue · {buildPrice(remaining, plan.level, plan.engine, ownKey).toLocaleString()} credits
+              Continue · {creditLabel(buildPrice(remaining, plan.level, plan.engine, ownKey))}
             </button>
             <button type="button" onClick={onCancel} className="spyda-glass h-9 rounded-full px-3.5 text-[12px] text-muted-foreground transition-colors hover:text-foreground">Done</button>
           </div>
@@ -154,9 +155,9 @@ export default function StudioBuildCard({ build, kind, existing, onStart, onCont
 
       <div className="mt-3 flex items-center justify-between rounded-xl bg-black/30 px-3 py-2">
         <span className="text-[11px] text-muted-foreground">{count} {noun} · {BUILD_LEVELS.find(item => item.id === level)?.label}</span>
-        <span className="text-[13px] font-semibold">{price.toLocaleString()} credits</span>
+        <span className="text-[13px] font-semibold">{creditLabel(price)}</span>
       </div>
-      <p className="mt-1.5 text-[10.5px] leading-4 text-muted-foreground">Charged a few {noun} at a time as they are written. Anything that fails is refunded, and stopping early costs only what was written.{ownKey && engine !== 'gpt' ? ' Claude runs on your own key, so Spyda only takes its small fee for that part.' : ''}</p>
+      <p className="mt-1.5 text-[10.5px] leading-4 text-muted-foreground">{isFreePeriod() ? 'Free until January 1. No credits are taken.' : `Charged a few ${noun} at a time as they are written. Anything that fails is refunded, and stopping early costs only what was written.`}{!isFreePeriod() && ownKey && engine !== 'gpt' ? ' Claude runs on your own key, so Spyda only takes its small fee for that part.' : ''}</p>
 
       <div className="mt-3 flex gap-2">
         <button type="button" onClick={() => onStart({ pages: count, level, engine, replace: Boolean(existing) && replace })} className="h-9 flex-1 rounded-full bg-primary text-[12px] font-semibold text-primary-foreground transition-transform active:scale-[0.98]">

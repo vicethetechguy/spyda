@@ -8,6 +8,7 @@ import { TITLE_STYLE_LABEL, editClipList, requestEditPlan, type EditPlan } from 
 import { TRANSITIONS } from '../../lib/video/renderer'
 import { formatTime, type MediaItem, type VideoProject } from '../../lib/video/timeline'
 import { supabase } from '../../lib/supabase'
+import { creditLabel, isFreePeriod } from '../../lib/free-period'
 
 const QUICK = [
   { label: 'Add captions', request: 'Add captions for all the speech.' },
@@ -180,11 +181,11 @@ export default function EditAssistant({ initialRequest, project, media, captureS
             ) : (
               <button type="button" onClick={() => void run()} disabled={!request.trim() || !signedIn}
                 className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-primary text-[12px] font-semibold text-primary-foreground transition-opacity disabled:opacity-40">
-                <Sparkles className="h-4 w-4" /> Plan the edit · {CUT_AI_CREDITS} credits
+                <Sparkles className="h-4 w-4" /> Plan the edit · {creditLabel(CUT_AI_CREDITS)}
               </button>
             )}
             <p className="text-[10px] leading-4 text-muted-foreground">
-              {signedIn ? 'Nothing changes until you apply it. Credits are taken only when the plan is ready; if it fails, nothing is charged.' : 'Sign in to use Spyda AI.'}
+              {signedIn ? `Nothing changes until you apply it.${isFreePeriod() ? '' : ' Credits are taken only when the plan is ready; if it fails, nothing is charged.'}` : 'Sign in to use Spyda AI.'}
             </p>
           </div>
         ) : plan ? (

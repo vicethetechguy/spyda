@@ -1,7 +1,7 @@
 import { unlock, watermarkImage, watermarkVideo } from '../lib/watermark'
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Check, Coins, Download, Gauge, Loader2, X } from './ui/icons'
+import { Check, Coins, Download, Gift, Gauge, Loader2, X } from './ui/icons'
 import { useAuth } from '../lib/AuthContext'
 import { supabase } from '../lib/supabase'
 import { COMPRESS_PRICE, DOWNLOAD_PRICE, chargeForDownload, isProjectPaid, type DownloadKind } from '../lib/download-charge'
@@ -9,6 +9,7 @@ import { canCompressVideo, compressImage, compressVideo, formatBytes } from '../
 import { devPreviewEnabled } from '../lib/dev-preview'
 import { IMAGE_FORMATS, canWriteWebp, convertImage, formatOfName, type ImageFormat } from '../lib/image-format'
 import { MOTION_FORMATS, isMotion, type MotionFormat } from '../lib/animation-export'
+import { isFreePeriod } from '../lib/free-period'
 
 /**
  * Every download in Spyda goes through here. A Spyda card shows the price
@@ -91,6 +92,7 @@ const previewWithoutAccount = () => devPreviewEnabled()
 
 async function chargeDownload(request: DownloadRequest, compressed: boolean, name: string, signedIn: boolean) {
   if (!signedIn && previewWithoutAccount()) return { balance: null, charged: 0 }
+  if (!signedIn) throw new Error('Sign in to download.')
   const charge = await chargeForDownload(request.kind, compressed, name, request.project)
   if (charge.balance != null) window.dispatchEvent(new CustomEvent('spyda:wallet', { detail: { balance: charge.balance } }))
   return charge
@@ -105,8 +107,11 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
     try { return window.localStorage.getItem('spyda.compressDownloads') === 'true' } catch { return false }
   })
   const [balance, setBalance] = useState<number | null>(null)
+  // Over Christmas every download is free and clean, paid for before or not.
+  const gift = isFreePeriod()
   // null while the server is asked whether this project is already paid for.
-  const [paid, setPaid] = useState<boolean | null>(false)
+  const [paidBefore, setPaid] = useState<boolean | null>(false)
+  const paid = gift || paidBefore
   const [format, setFormat] = useState<ImageFormat | MotionFormat>('png')
   const [rounded, setRounded] = useState(() => {
     try { return window.localStorage.getItem('spyda.downloadRounded') !== 'false' } catch { return true }
@@ -293,15 +298,16 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
                     <Gauge className={`mt-0.5 h-4 w-4 shrink-0 ${compress ? 'text-primary' : 'text-muted-foreground'}`} />
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center justify-between text-[12px] font-semibold">{request.kind === 'video' ? 'Video compressor' : 'Graphics compressor'}<span className="text-[11px] font-medium text-primary">{paid ? 'Free' : `+${COMPRESS_PRICE} credits`}</span></span>
-                      <span className="mt-0.5 block text-[10px] leading-4 text-muted-foreground">{request.kind === 'video' ? 'Makes the file smaller, then checks it frame by frame against the original. If any detail would be lost, it keeps your original instead. Charged only if it saves space.' : 'Cuts the file size by up to 90% while keeping it visually identical. Charged only if it saves space.'}</span>
+                      <span className="mt-0.5 block text-[10px] leading-4 text-muted-foreground">{request.kind === 'video' ? 'Makes the file smaller, then checks it frame by frame against the original. If any detail would be lost, it keeps your original instead.' + (gift ? '' : ' Charged only if it saves space.') : 'Cuts the file size by up to 90% while keeping it visually identical.' + (gift ? '' : ' Charged only if it saves space.')}</span>
                     </span>
                     <span className={`relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors ${compress ? 'bg-primary' : 'bg-white/15'}`}><span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-[left] ${compress ? 'left-[18px]' : 'left-0.5'}`} /></span>
                   </button>
                 ) : null}
                 {paid ? (
                   <p className="mt-4 flex items-start gap-2.5 rounded-xl border border-primary/30 bg-primary/[0.07] p-3 text-[12px] leading-5">
-                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-                    <span><b className="block font-semibold text-primary">Already paid for</b>You have downloaded this project before, so it is free now, on every device you sign in to.</span>
+                    {gift ? <Gift className="mt-0.5 h-4 w-4 shrink-0 text-primary" /> : <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" />}
+                    {gift ? <span><b className="block font-semibold text-primary">Free for Christmas</b>Every download is free until January 1, with no watermark. No credits are taken.</span>
+                      : <span><b className="block font-semibold text-primary">Already paid for</b>You have downloaded this project before, so it is free now, on every device you sign in to.</span>}
                   </p>
                 ) : <dl className="mt-4 space-y-1.5 rounded-xl bg-white/[0.03] p-3 text-[12px]">
                   <div className="flex justify-between"><dt className="text-muted-foreground">Download</dt><dd>{DOWNLOAD_PRICE} credits</dd></div>
@@ -332,7 +338,7 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
               <div className="mt-5">
                 <p className="flex items-center gap-2 text-[12px]"><Loader2 className="h-3.5 w-3.5 animate-spin text-primary" /> {phase.label}</p>
                 <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-primary transition-[width] duration-300" style={{ width: `${Math.round(phase.progress * 100)}%` }} /></div>
-                <p className="mt-2 text-[10px] text-muted-foreground">Keep this tab open. Nothing is charged until the file is ready.</p>
+                <p className="mt-2 text-[10px] text-muted-foreground">Keep this tab open.{gift ? '' : ' Nothing is charged until the file is ready.'}</p>
               </div>
             ) : phase.step === 'done' ? (
               <div className="mt-4 space-y-3">
@@ -342,9 +348,9 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
                     <p className="text-[11px] text-muted-foreground">{formatBytes(phase.before)} → {formatBytes(phase.after)}, same quality</p>
                   </div>
                 ) : useCompressor ? (
-                  <p className="rounded-xl bg-white/[0.03] p-3 text-[11px] text-muted-foreground">This file was already as small as it can be without losing quality, so it was kept as it is and the compressor was not charged.</p>
+                  <p className="rounded-xl bg-white/[0.03] p-3 text-[11px] text-muted-foreground">This file was already as small as it can be without losing quality, so it was kept as it is{gift ? '' : ' and the compressor was not charged'}.</p>
                 ) : null}
-                <p className="flex items-center gap-2 text-[12px]"><Check className="h-4 w-4 text-primary" /> {phase.free ? 'Saved with the Spyda watermark · no credits used' : phase.repeat ? 'Free: you already paid for this project' : phase.charged ? `${phase.charged} credits used` : 'Saved (preview: no credits charged)'}{phase.balance != null ? ` · ${phase.balance.toLocaleString()} left` : ''}</p>
+                <p className="flex items-center gap-2 text-[12px]"><Check className="h-4 w-4 text-primary" /> {phase.free ? 'Saved with the Spyda watermark · no credits used' : gift ? 'Free for Christmas · no credits used' : phase.repeat ? 'Free: you already paid for this project' : phase.charged ? `${phase.charged} credits used` : 'Saved (preview: no credits charged)'}{phase.balance != null ? ` · ${phase.balance.toLocaleString()} left` : ''}</p>
               </div>
             ) : (
               <div className="mt-4 space-y-3">

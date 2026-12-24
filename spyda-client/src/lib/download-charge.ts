@@ -1,4 +1,5 @@
 import { supabase } from './supabase'
+import { isFreePeriod } from './free-period'
 
 /**
  * Paying for a download. Each project is paid for once per account: after
@@ -28,6 +29,8 @@ export async function isProjectPaid(project: string, name: string): Promise<bool
 
 /** Debits the download on the server, which sets the price: 0 for a project already paid for. */
 export async function chargeForDownload(kind: DownloadKind, compressed: boolean, name: string, project?: string): Promise<{ balance: number | null; charged: number }> {
+  // The Christmas gift: nothing is taken, and the project is not marked as paid for.
+  if (isFreePeriod()) return { balance: null, charged: 0 }
   const price = DOWNLOAD_PRICE + (compressed ? COMPRESS_PRICE : 0)
   const call = { p_kind: kind, p_compressed: compressed, p_file_name: name }
   const key = projectKey(project)

@@ -8,6 +8,7 @@ import {
 } from '../../lib/video/cut-ai'
 import { formatTime, layout, type MediaItem, type VideoProject } from '../../lib/video/timeline'
 import { supabase } from '../../lib/supabase'
+import { creditLabel, isFreePeriod } from '../../lib/free-period'
 
 const QUICK = [
   { label: 'Remove pauses and filler words', request: 'Remove the long pauses and the filler words (um, uh, you know). Keep a natural rhythm.' },
@@ -150,11 +151,11 @@ export default function CutAssistant({ project, media, selected, captureStills, 
             ) : (
               <button type="button" onClick={() => void run()} disabled={!request.trim() || !signedIn}
                 className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-primary text-[12px] font-semibold text-primary-foreground transition-opacity disabled:opacity-40">
-                <Sparkles className="h-4 w-4" /> Plan the cuts · {CUT_AI_CREDITS} credits
+                <Sparkles className="h-4 w-4" /> Plan the cuts · {creditLabel(CUT_AI_CREDITS)}
               </button>
             )}
             <p className="text-[10px] leading-4 text-muted-foreground">
-              {signedIn ? 'Nothing changes until you apply the cuts. Credits are taken only when the plan is ready; if it fails, nothing is charged.' : 'Sign in to use Spyda AI.'}
+              {signedIn ? `Nothing changes until you apply the cuts.${isFreePeriod() ? '' : ' Credits are taken only when the plan is ready; if it fails, nothing is charged.'}` : 'Sign in to use Spyda AI.'}
             </p>
           </div>
         ) : phase.step === 'review' ? (

@@ -7,6 +7,7 @@ import { devPreviewEnabled } from '../../lib/dev-preview'
 import { formatTime } from '../../lib/video/timeline'
 import { denoiseBuffer } from '../../lib/video/denoise'
 import { FREE_VOICES, PAID_VOICES, VOICE_BUNDLE_PRICE, VOICE_PRICE, VOICE_STYLES, applyVoice, toWav, type VoiceMood, type VoiceStyle } from '../../lib/video/voice-styles'
+import { isFreePeriod } from '../../lib/free-period'
 
 /**
  * Record a voice-over and drop it on the Voice track at the playhead. After
@@ -66,7 +67,7 @@ function useUnlocks() {
     }
   }, [preview, unlocked, user])
 
-  const owns = (voice: VoiceStyle) => voice.tier === 'free' || unlocked.has(voice.id)
+  const owns = (voice: VoiceStyle) => isFreePeriod() || voice.tier === 'free' || unlocked.has(voice.id)
   return { owns, unlock, balance, signedIn: Boolean(user) || preview, preview, ownedCount: PAID_VOICES.filter(id => unlocked.has(id)).length }
 }
 
@@ -437,7 +438,7 @@ export default function VoiceStudio({ at, onClose, onAdd, onPlayVideo, onStopVid
                       <span className="flex w-full items-center gap-1.5">
                         <span className={`truncate text-[12px] font-semibold ${active ? 'text-primary' : ''}`}>{item.name}</span>
                         <span className={`ml-auto shrink-0 rounded-full px-1.5 py-px text-[9px] font-semibold ${item.tier === 'free' ? 'bg-white/[0.08] text-muted-foreground' : mine ? 'bg-primary/20 text-primary' : 'bg-amber-300/15 text-amber-200'}`}>
-                          {item.tier === 'free' ? 'Free' : mine ? 'Unlocked' : <span className="inline-flex items-center gap-0.5"><Lock className="h-2.5 w-2.5" />{VOICE_PRICE}</span>}
+                          {item.tier === 'free' ? 'Free' : isFreePeriod() ? 'Free' : mine ? 'Unlocked' : <span className="inline-flex items-center gap-0.5"><Lock className="h-2.5 w-2.5" />{VOICE_PRICE}</span>}
                         </span>
                       </span>
                       <span className="line-clamp-2 text-[10.5px] leading-4 text-muted-foreground">{item.blurb}</span>
@@ -449,7 +450,7 @@ export default function VoiceStudio({ at, onClose, onAdd, onPlayVideo, onStopVid
             </section>
           ))}
 
-          {ownedCount < PAID_VOICES.length ? (
+          {!isFreePeriod() && ownedCount < PAID_VOICES.length ? (
             <button type="button" onClick={() => setConfirm('all')} className="flex w-full items-center justify-between gap-3 rounded-2xl bg-[linear-gradient(120deg,rgba(157,250,176,0.12),rgba(157,250,176,0.03))] p-3 text-left ring-1 ring-primary/25 hover:ring-primary/45">
               <span>
                 <span className="block text-[12px] font-semibold">Unlock every voice</span>

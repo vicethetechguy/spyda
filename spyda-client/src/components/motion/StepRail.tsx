@@ -1,3 +1,4 @@
+import { isFreePeriod } from '../../lib/free-period'
 import {
   Check, ChevronRight, Clapperboard, Coins, Lock, Palette, Pen, Rocket, ScanSearch, Shapes, ShieldCheck,
   SlidersHorizontal, Checklist, LayoutTemplate, VideoLibrary, type LucideIcon,
@@ -110,7 +111,7 @@ export default function StepRail({ p, stage, list, expanded, spent, onStage, onO
                   <span className="pill-label min-w-0 flex-1 text-left">
                     <span className={`block truncate text-[13px] ${active ? 'font-semibold' : 'font-medium'}`}><span className="mr-1 tabular-nums text-white/45">{item.n}</span>{item.title}</span>
                     <span className="block truncate text-[10.5px] text-white/55">
-                      {item.model}{price == null ? '' : price ? ` · ${price.toLocaleString()} cr` : ' · free rework'}
+                      {item.model}{price == null ? '' : isFreePeriod() ? ' · free' : price ? ` · ${price.toLocaleString()} cr` : ' · free rework'}
                     </span>
                   </span>
                 ) : null}
@@ -128,14 +129,14 @@ export default function StepRail({ p, stage, list, expanded, spent, onStage, onO
       <div className={`relative mt-2 flex flex-col gap-2 border-t border-white/10 pt-2.5 ${expanded ? 'px-3' : 'items-center px-1'}`}>
         {expanded ? (
           <div className="pill-label rounded-2xl bg-black/25 p-3 ring-1 ring-white/10">
-            <p className="flex items-center gap-1.5 text-[11.5px] font-semibold text-white"><Coins className="h-3.5 w-3.5 text-[#9dfab0]" /> {MOTION_TOTAL_CREDITS.toLocaleString()} credits a video</p>
+            <p className="flex items-center gap-1.5 text-[11.5px] font-semibold text-white"><Coins className="h-3.5 w-3.5 text-[#9dfab0]" /> {isFreePeriod() ? 'Free until January 1' : `${MOTION_TOTAL_CREDITS.toLocaleString()} credits a video`}</p>
             <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10">
               <div className="h-full rounded-full bg-[#9dfab0] transition-[width] duration-500" style={{ width: `${used * 100}%` }} />
             </div>
-            <p className="mt-1.5 text-[10.5px] text-white/60">{spent.toLocaleString()} used · two free reworks per stage</p>
+            <p className="mt-1.5 text-[10.5px] text-white/60">{isFreePeriod() ? 'No credits used' : `${spent.toLocaleString()} used · two free reworks per stage`}</p>
           </div>
         ) : (
-          <span title={`${spent.toLocaleString()} of ${MOTION_TOTAL_CREDITS.toLocaleString()} credits used`} className="grid h-10 w-10 place-items-center rounded-full bg-black/25 text-[#9dfab0] ring-1 ring-white/10"><Coins className="h-4 w-4" /></span>
+          <span title={isFreePeriod() ? 'Free until January 1' : `${spent.toLocaleString()} of ${MOTION_TOTAL_CREDITS.toLocaleString()} credits used`} className="grid h-10 w-10 place-items-center rounded-full bg-black/25 text-[#9dfab0] ring-1 ring-white/10"><Coins className="h-4 w-4" /></span>
         )}
         <button type="button" onClick={onToggle} aria-label={expanded ? 'Show icons only' : 'Show names'} title={expanded ? 'Show icons only' : 'Show names'}
           className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-white/60 transition-colors hover:bg-white/[0.08] hover:text-white ${expanded ? 'self-end' : ''}`}>

@@ -6,6 +6,7 @@ import { artDirection, collectionZip, serial, styles, traitValue, validBatch, ty
 import { DOWNLOAD_PRICE, useDownload } from './DownloadProvider'
 import { SecureImage } from './secure/SecureMedia'
 import { Download, ImagePlus, Loader2, Plus, RefreshCw, Sparkles } from './ui/icons'
+import { isFreePeriod } from '../lib/free-period'
 
 const blank = (): Collection => ({
   id: '', name: '', reference: '', description: '', style: 'Sculpture', supply: 6, editions: 1, art: [],
@@ -333,7 +334,7 @@ export default function NftMaker({ userId, provider }: { userId?: string; provid
                 <p className="pb-1 text-right text-xs text-muted-foreground">{supply} pieces × {editions} edition{editions === 1 ? '' : 's'}</p>
               </div>
             ) : <p role="alert" className="text-sm text-amber-300">Use whole numbers within the limits above.</p>}
-            {valid && apiKeys && <p className="mt-3 border-t border-white/[0.06] pt-3 text-xs text-muted-foreground">{cost} credits a piece · {supply * cost} for the set · {DOWNLOAD_PRICE} to download a piece or the ZIP</p>}
+            {valid && apiKeys && <p className="mt-3 border-t border-white/[0.06] pt-3 text-xs text-muted-foreground">{isFreePeriod() ? 'Free to make and download until January 1' : `${cost} credits a piece · ${supply * cost} for the set · ${DOWNLOAD_PRICE} to download a piece or the ZIP`}</p>}
           </div>
 
           {error && <p role="alert" className="mt-4 rounded-2xl border border-amber-300/25 bg-amber-300/[0.07] px-4 py-3 text-sm text-amber-200 [overflow-wrap:anywhere]">{error}</p>}
@@ -406,7 +407,7 @@ export default function NftMaker({ userId, provider }: { userId?: string; provid
                     </div>
                     <div className="mt-4 space-y-2 xl:mt-auto xl:pt-4">
                       <button className={primary + ' h-11'} disabled={showcaseBusy} onClick={() => void downloadPiece(selected)}><Download className="size-4" /> Download this NFT</button>
-                      <button className={ghost + ' w-full'} disabled={!canCreate} onClick={() => void generate(true)}><RefreshCw className="size-4" /> Regenerate · {cost} credits</button>
+                      <button className={ghost + ' w-full'} disabled={!canCreate} onClick={() => void generate(true)}><RefreshCw className="size-4" /> Regenerate{cost ? ` · ${cost} credits` : ''}</button>
                     </div>
                   </>
                 ) : (

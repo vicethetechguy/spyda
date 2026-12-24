@@ -70,6 +70,8 @@ import ReferenceMentionMenu, { ReferenceKindMark } from '../assist/ReferenceMent
 import { DOCUMENT_ACCEPT, fileKind, readDeviceFile, type Reference } from '../../lib/references'
 import SpydaSelect from '../ui/SpydaSelect'
 import { fetchBlob, useDownload } from '../DownloadProvider'
+import { creditLabel, isFreePeriod } from '../../lib/free-period'
+import ChristmasGift, { useChristmasGift } from '../ChristmasGift'
 
 /**
  * The workspace home: bring a reference design and say what to change. In
@@ -195,9 +197,9 @@ function RewardsStrip({ standing, onOpenWallet, mode }: { standing: RewardStandi
     >
       <BrandMark size={18} animated />
       <span className="min-w-0 flex-1 truncate">
-        {mode === 'motion' ? `Motion by Claude Opus 5.5 · ${SPYDA_MOTION_CREDITS} credits a video · ` : ''}
-        Join early: the first 1,000 users earn 10,000 SPYDA per 1,000 credits
-        {standing ? <span className="text-white/50"> · {standing.toNextSpyda.toLocaleString()} credits to your next</span> : null}
+        {mode === 'motion' ? `Motion by Claude Opus 5.5 · ${creditLabel(SPYDA_MOTION_CREDITS)} a video · ` : ''}
+        {isFreePeriod() ? 'Merry Christmas: everything here is free until January 1' : 'Join early: the first 1,000 users earn 10,000 SPYDA per 1,000 credits'}
+        {standing && !isFreePeriod() ? <span className="text-white/50"> · {standing.toNextSpyda.toLocaleString()} credits to your next</span> : null}
       </span>
       {standing ? (
         <span className="hidden shrink-0 items-center gap-1 rounded-full bg-black/30 px-2 py-0.5 font-semibold text-primary sm:inline-flex">
@@ -338,7 +340,7 @@ function Composer({
           </button>
         ) : motionMention ? (
           <p className="mx-1 mb-1 flex items-center gap-2 rounded-2xl bg-primary/[0.07] px-3 py-2 text-[12px] text-primary">
-            <Clapperboard className="h-3.5 w-3.5 shrink-0" /> Send to open Motion studio: your message and pictures start the 10-stage pipeline ({MOTION_TOTAL_CREDITS.toLocaleString()} credits for the whole video, charged stage by stage).
+            <Clapperboard className="h-3.5 w-3.5 shrink-0" /> Send to open Motion studio: your message and pictures start the 10-stage pipeline ({isFreePeriod() ? 'free until January 1' : `${MOTION_TOTAL_CREDITS.toLocaleString()} credits for the whole video, charged stage by stage`}).
           </p>
         ) : null}
         <ReferenceMentionMenu draft={draft} setDraft={setDraft} onPicked={() => textareaRef.current?.focus()} />
@@ -510,7 +512,7 @@ function EditCard({ edit, project, cost, imagesOff, canAfford, onGenerate, onDec
             <Layers className="h-3.5 w-3.5" /> Edit in canvas
           </button>
           <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
-            <Coins className="h-3 w-3 text-primary" /> {edit.cost} credits used
+            <Coins className="h-3 w-3 text-primary" /> {edit.cost ? `${edit.cost} credits used` : 'Free'}
             {edit.tokensAwarded ? <span className="font-semibold text-primary"> · +{edit.tokensAwarded} SPYDA</span> : null}
           </span>
         </div>
@@ -528,7 +530,7 @@ function EditCard({ edit, project, cost, imagesOff, canAfford, onGenerate, onDec
           <p className="mt-1 text-[11px] text-muted-foreground">
             {imagesOff
               ? 'Qwen 3.8 on its own cannot make pictures. Pick another model beside the message box to generate this.'
-              : `Uses ${cost} credits · counts toward your SPYDA rewards`}
+              : cost ? `Uses ${cost} credits · counts toward your SPYDA rewards` : 'Free until January 1'}
           </p>
         </div>
       </div>
@@ -658,6 +660,7 @@ export default function ChatView({ modelProvider, headerSlot, seed, onOpenWallet
   const [standing, setStanding] = useState<RewardStanding | null>(null)
   /** Credits given at sign-up, while the welcome card has not been closed. */
   const [welcomeCredits, setWelcomeCredits] = useState(0)
+  const christmas = useChristmasGift()
   const [name, setName] = useState('')
   const [keys, setKeys] = useState<SpydaApiKeys>({ openai: '', groq: '' })
   const [mode, setMode] = useState<ComposerMode>('flyer')
@@ -904,7 +907,7 @@ export default function ChatView({ modelProvider, headerSlot, seed, onOpenWallet
         return
       }
       // On their own Claude key the motion runs even without enough credits.
-      if (standing && standing.credits < SPYDA_MOTION_CREDITS && !Object.keys(await claudeKeyHeaders()).length) {
+      if (!isFreePeriod() && standing && standing.credits < SPYDA_MOTION_CREDITS && !Object.keys(await claudeKeyHeaders()).length) {
         setNotice(`A motion design uses ${SPYDA_MOTION_CREDITS} credits and you have ${standing.credits}. Fund your wallet to continue.`)
         return
       }
@@ -916,7 +919,7 @@ export default function ChatView({ modelProvider, headerSlot, seed, onOpenWallet
         format: previous?.format ?? format,
         duration: previous?.duration ?? MOTION_DURATION,
         sourceImage: previous?.sourceImage ?? source,
-        cost: SPYDA_MOTION_CREDITS,
+        cost: isFreePeriod() ? 0 : SPYDA_MOTION_CREDITS,
       }
       const userMessage: ChatMessage = { id: newId(), role: 'user', text, images: attachments.map(item => item.dataUrl), createdAt: new Date().toISOString() }
       const reply: ChatMessage = { id: newId(), role: 'assistant', text: '', motion, createdAt: new Date().toISOString() }
@@ -1200,9 +1203,9 @@ export default function ChatView({ modelProvider, headerSlot, seed, onOpenWallet
               How can I help today?
             </h1>
             <p className="mx-auto mt-3 max-w-md text-sm leading-6 text-muted-foreground">
-              Import a design you like and tell me what to change. I will make it yours, or animate it with Claude. Every credit you use builds your SPYDA rewards.
+              Import a design you like and tell me what to change. I will make it yours, or animate it with Claude.{isFreePeriod() ? '' : ' Every credit you use builds your SPYDA rewards.'}
             </p>
-            {welcomeCredits > 0 ? <WelcomeCreditsCard credits={welcomeCredits} onOpenWallet={onOpenWallet} onClose={closeWelcome} /> : null}
+            {christmas.open ? <ChristmasGift onClose={christmas.close} /> : welcomeCredits > 0 ? <WelcomeCreditsCard credits={welcomeCredits} onOpenWallet={onOpenWallet} onClose={closeWelcome} /> : null}
             <div className="mt-8 text-left">{composer}</div>
             {notice ? <p className="mt-3 text-xs text-red-200 [overflow-wrap:anywhere]">{notice}</p> : null}
             <div className="mt-5 grid gap-3 text-left sm:grid-cols-3">

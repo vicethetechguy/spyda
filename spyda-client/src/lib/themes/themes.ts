@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { supabase } from '../supabase'
 import { devPreviewEnabled } from '../dev-preview'
 import { hexToRgb, recolor, type PaletteId } from './palette.js'
+import { isFreePeriod } from '../free-period'
 
 export type ThemeId = 'spyda' | PaletteId
 export type Theme = { id: ThemeId; name: string; price: number; line: string; perks: string[] }
@@ -122,7 +123,9 @@ export async function loadThemes(userId: string | null) {
     return
   }
   const row = rowOf(data), owned = ownedOf(row)
-  keep(isTheme(row?.active) && owned.has(row.active) ? row.active : 'spyda', { owned, balance: row?.wallet_balance ?? null, shop: 'open' })
+  // Over Christmas any theme can be worn, on this device, without owning it.
+  const borrowed = isFreePeriod() && !owned.has(state.chosen)
+  keep(borrowed ? state.chosen : isTheme(row?.active) && owned.has(row.active) ? row.active : 'spyda', { owned, balance: row?.wallet_balance ?? null, shop: 'open' })
 }
 
 /** Pays for a theme once and puts it on. */
@@ -153,7 +156,7 @@ export async function buyTheme(id: ThemeId) {
 export async function wearTheme(id: ThemeId) {
   const before = state.chosen
   keep(id, { trying: null })
-  if (devPreviewEnabled()) return
+  if (devPreviewEnabled() || (isFreePeriod() && !state.owned.has(id))) return
   const { error } = await supabase.rpc('use_theme', { p_theme: id })
   if (error) { keep(before); throw new Error('That theme could not be saved to your account. Check your connection and try again.') }
 }

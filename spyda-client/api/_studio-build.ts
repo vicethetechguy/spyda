@@ -2,7 +2,8 @@ import type Anthropic from '@anthropic-ai/sdk';
 import { claudeClientFor, claudeKeyFrom, explainClaudeKeyError } from './_claude.js';
 import { askClaude, claudeProblem } from './_claude-text.js';
 import { reviewOperations } from './_review.js';
-import { HttpError, billingDb, refundGenerationCredits, reserveGenerationCredits, type GenerationCharge } from './_billing.js';
+import { HttpError, billingDb, refundGenerationCredits, reserveFree, reserveGenerationCredits, type GenerationCharge } from './_billing.js';
+import { isFreePeriod } from '../src/lib/free-period.js';
 import { buildAssistMessages, readAssistReply, userContent, type AssistResult } from './_assist.js';
 import { DEFAULT_OPENAI_TEXT_MODEL, flagshipTextModel, samplingFor } from './_models.js';
 import { readReferences, referencesBlock, type Reference } from './_references.js';
@@ -230,8 +231,16 @@ export async function planOutline(input: OutlineInput, key: string, readSites = 
   return { outline, model };
 }
 
+/** What a page is worth, to count free use against the daily limit while Spyda is free. The database keeps the real prices. */
+const PAGE_WORTH: Record<string, number> = {
+  standard: 5, advanced: 20, expert: 35,
+  'claude-standard': 40, 'claude-advanced': 55, 'claude-expert': 85,
+  'review-standard': 10, 'review-advanced': 15, 'review-expert': 60,
+};
+
 /** `price`: 'standard' for GPT, 'claude-standard' for Claude, 'review-standard' for GPT checking Claude's pages. */
 export async function reserveStudioCredits(userId: string, price: string, pages: number): Promise<GenerationCharge> {
+  if (isFreePeriod()) return reserveFree(userId, `studio-${price}`, (PAGE_WORTH[price] ?? 85) * pages);
   const { data, error } = await billingDb().rpc('reserve_studio_build_credits', { p_user_id: userId, p_level: price, p_pages: pages });
   if (error) {
     const message = String(error.message || '');

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Check, Loader2 } from '../ui/icons'
 import { THEMES, buyTheme, loadThemeFonts, tryTheme, useThemes, wearTheme, type Theme } from '../../lib/themes/themes'
 import { spydaConfirm } from '../SpydaDialog'
+import { isFreePeriod } from '../../lib/free-period'
 
 /**
  * A small Spyda in the theme's own colours. The same classes as the app, inside
@@ -40,6 +41,7 @@ function ThemePicture({ theme, wide }: { theme: Theme; wide?: boolean }) {
 /** The theme shop: one free look and six to buy once, from the simplest to the richest. */
 export default function ThemesView({ onOpenWallet }: { onOpenWallet: () => void }) {
   const { chosen, trying, owned, balance, shop } = useThemes()
+  const gift = isFreePeriod()
   const [busy, setBusy] = useState<string | null>(null)
   const [problem, setProblem] = useState<{ id: string; text: string; wallet?: boolean } | null>(null)
 
@@ -72,7 +74,7 @@ export default function ThemesView({ onOpenWallet }: { onOpenWallet: () => void 
       <header className="flex flex-wrap items-end justify-between gap-4 border-b border-white/[0.06] pb-6">
         <div>
           <h2 className="font-heading text-3xl font-bold text-foreground">Themes</h2>
-          <p className="mt-2 max-w-xl text-sm leading-6 text-muted-foreground">Change how all of Spyda looks. Try any theme free, then pay once to keep it on every device. Your designs keep their own colours.</p>
+          <p className="mt-2 max-w-xl text-sm leading-6 text-muted-foreground">Change how all of Spyda looks. {gift ? 'Merry Christmas: use any theme free until January 1. Buy one to keep it after that, on every device.' : 'Try any theme free, then pay once to keep it on every device.'} Your designs keep their own colours.</p>
         </div>
         {balance !== null ? <p className="text-sm text-muted-foreground">Your wallet: <b className="font-semibold text-foreground">{balance.toLocaleString()} credits</b></p> : null}
       </header>
@@ -106,7 +108,8 @@ export default function ThemesView({ onOpenWallet }: { onOpenWallet: () => void 
                     <button type="button" disabled={busy !== null} onClick={() => void run(theme, () => wearTheme(theme.id))} className="inline-flex h-11 flex-1 items-center justify-center rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-60">Use this theme</button>
                   ) : (
                     <>
-                      <button type="button" aria-pressed={tried} onClick={() => tryTheme(tried ? null : theme.id)} className="spyda-glass inline-flex h-11 flex-1 items-center justify-center rounded-xl px-4 text-sm font-semibold">{tried ? 'Stop trying' : 'Try it'}</button>
+                      {gift ? <button type="button" disabled={busy !== null} onClick={() => void run(theme, () => wearTheme(theme.id))} className="spyda-glass inline-flex h-11 flex-1 items-center justify-center rounded-xl px-4 text-sm font-semibold">Use it free</button>
+                        : <button type="button" aria-pressed={tried} onClick={() => tryTheme(tried ? null : theme.id)} className="spyda-glass inline-flex h-11 flex-1 items-center justify-center rounded-xl px-4 text-sm font-semibold">{tried ? 'Stop trying' : 'Try it'}</button>}
                       {shop === 'open' ? (
                         <button type="button" disabled={busy !== null} aria-label={`Buy ${theme.name} for ${theme.price.toLocaleString()} credits`} onClick={() => void buy(theme)} className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-60">
                           {busy === theme.id ? <Loader2 aria-hidden className="h-4 w-4 animate-spin" /> : null} Buy

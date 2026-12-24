@@ -16,6 +16,7 @@ import {
 } from '../ui/icons'
 import { useAuth } from '../../lib/AuthContext'
 import { supabase } from '../../lib/supabase'
+import ChristmasGift from '../ChristmasGift'
 
 /** What Spyda costs: free to use, credits for downloads and AI, recharge from $1, never a subscription. */
 const PRICING = [
@@ -58,6 +59,8 @@ export function SubscriptionView({ onBack, onOpenWallet, onOpenSettings }: { onB
         <div><p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-primary">Pricing</p><h2 className="font-heading text-2xl font-semibold sm:text-3xl">Pricing & credits</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">Spyda is free to use, with no subscriptions now or ever. You spend Spyda credits only when you download your work or run AI, and new features will use credits too. Recharge from just $1.</p></div>
         <div className="rounded-lg border border-primary/20 bg-primary/[0.05] px-5 py-4"><p className="text-[10px] font-semibold uppercase text-muted-foreground">Your access</p><div className="mt-1 flex items-center gap-3"><span className="font-heading text-xl font-semibold">Free, forever</span><span className="rounded bg-primary/10 px-2 py-1 text-[10px] font-semibold uppercase text-primary">No subscription</span></div>{hasApiKey ? <p className="mt-2 text-xs text-muted-foreground">Your own OpenAI key is connected: generations cost 5 credits.</p> : null}</div>
       </div>
+
+      <ChristmasGift className="mt-5" />
 
       <div className="mt-5 flex snap-x snap-mandatory gap-4 overflow-x-auto px-[8vw] pb-3 pt-2 sm:px-0 lg:grid lg:pt-0 lg:grid-cols-2 lg:overflow-visible lg:pb-0 xl:grid-cols-4">
         {PRICING.map(option => (

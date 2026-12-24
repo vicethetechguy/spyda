@@ -10,6 +10,7 @@ import PipelinePlayer from '../components/motion/PipelinePlayer'
 import StepRail from '../components/motion/StepRail'
 import BrandMentionMenu from '../components/brand/BrandMentionMenu'
 import { motionMarkKey } from '../lib/watermark'
+import { isFreePeriod } from '../lib/free-period'
 import AmbientField from '../components/AmbientField'
 import SpydaSelect from '../components/ui/SpydaSelect'
 import { WalletNotificationCenter } from '../components/workspace/WalletNotificationCenter'
@@ -70,7 +71,7 @@ function RunButton({ onClick, busy, disabled, children, cost, model }: { onClick
       className="group inline-flex h-11 items-center gap-2.5 whitespace-nowrap rounded-full bg-primary pl-5 pr-1.5 font-heading text-[13px] font-semibold text-primary-foreground shadow-[0_12px_34px_rgba(157,250,176,0.2)] transition-all hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] disabled:translate-y-0 disabled:opacity-40 disabled:shadow-none">
       {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
       {children}
-      <span className="whitespace-nowrap rounded-full bg-black/15 px-2.5 py-1 text-[11px]"><span className="hidden sm:inline">{model} · </span>{cost ? `${cost.toLocaleString()} credits` : 'Free rework'}</span>
+      <span className="whitespace-nowrap rounded-full bg-black/15 px-2.5 py-1 text-[11px]"><span className="hidden sm:inline">{model} · </span>{isFreePeriod() ? 'Free' : cost ? `${cost.toLocaleString()} credits` : 'Free rework'}</span>
     </button>
   )
 }
@@ -261,7 +262,7 @@ export default function MotionPipeline() {
               {charged ? (
                 <span className="ml-auto inline-flex h-9 items-center gap-1.5 rounded-full border border-primary/20 bg-primary/[0.07] px-3 text-[12px] font-semibold text-primary">
                   <Coins className="h-3.5 w-3.5" />
-                  {stageCost(p, charged) ? `${STAGE_PRICES[charged].toLocaleString()} credits this stage` : `Free rework · ${freeReworksLeft(p, charged)} left`}
+                  {isFreePeriod() ? 'Free until January 1' : stageCost(p, charged) ? `${STAGE_PRICES[charged].toLocaleString()} credits this stage` : `Free rework · ${freeReworksLeft(p, charged)} left`}
                 </span>
               ) : null}
             </div>

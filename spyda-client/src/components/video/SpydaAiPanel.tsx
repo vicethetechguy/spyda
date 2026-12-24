@@ -3,6 +3,7 @@ import BrandMark from '../brand/BrandMark'
 import BrandMentionMenu from '../brand/BrandMentionMenu'
 import { ArrowUp, Check, CheckCheck, Undo2, X } from '../ui/icons'
 import { supabase } from '../../lib/supabase'
+import { isFreePeriod } from '../../lib/free-period'
 
 /**
  * Spyda AI's chat, shared by every page of the video studio: a messenger
@@ -344,7 +345,7 @@ export default function SpydaAiChat({ page, subtitle, intro, suggestions, placeh
             </button>
           </div>
         </div>
-        <p className="mt-1.5 pl-10 text-[9.5px] text-muted-foreground/65">{credits} credits a message · refunded if it fails · Enter to send</p>
+        <p className="mt-1.5 pl-10 text-[9.5px] text-muted-foreground/65">{isFreePeriod() ? 'Free until January 1' : `${credits} credits a message · refunded if it fails`} · Enter to send</p>
         <BrandMentionMenu draft={draft} setDraft={setDraft} className="mt-1.5" />
       </div>
     </div>

@@ -3,6 +3,7 @@ import type { DesignDocument, DesignObject } from '../../core/design-document'
 import { MAGIC_PRICES, magicPrice, type LayerMode, type ProModel } from '../../core/layer-plan'
 import { compose, previewLayers, repairReview, saveReview, type Review } from '../../lib/layer-review'
 import { loadDrawable } from '../../lib/image-4k'
+import { creditLabel, isFreePeriod } from '../../lib/free-period'
 
 const modes = [
   ['standard','Standard','Local text recognition and cut-outs'],
@@ -13,7 +14,7 @@ const button = 'rounded-lg bg-white/10 px-3 py-2 hover:bg-white/15 disabled:opac
 const primary = 'rounded-lg bg-primary px-4 py-2 font-semibold text-primary-foreground disabled:opacity-50'
 const priceLabel = (mode: LayerMode, model: ProModel) => {
   const { credits, upTo } = magicPrice(mode,model)
-  return credits ? `${upTo ? 'up to ' : ''}${credits} credits` : 'Free'
+  return credits && !isFreePeriod() ? `${upTo ? 'up to ' : ''}${credits} credits` : 'Free'
 }
 type Props = {
   design: DesignDocument
@@ -104,7 +105,7 @@ export default function MagicLayersStudio({ design,target,flyer,pictureBlob,clos
         <button key={id} disabled={!!busy} aria-pressed={mode===id} onClick={()=>{setMode(id);warn('')}}
           className="rounded-xl border border-white/15 p-4 text-left aria-pressed:border-primary aria-pressed:bg-primary/10">
           <strong className="block text-base">{name}</strong><span className="text-xs text-white/70">{description}</span>
-          <span className="mt-2 block text-xs font-semibold text-primary">{id==='standard' ? 'Free' : id==='pro' ? `${MAGIC_PRICES.claude}–${MAGIC_PRICES.gpt} credits` : `${MAGIC_PRICES.ultra} credits`}</span>
+          <span className="mt-2 block text-xs font-semibold text-primary">{id==='standard' || isFreePeriod() ? 'Free' : id==='pro' ? `${MAGIC_PRICES.claude}–${MAGIC_PRICES.gpt} credits` : `${MAGIC_PRICES.ultra} credits`}</span>
         </button>)}</div>
       {mode==='pro' && <fieldset disabled={!!busy} className="mt-4 flex flex-wrap gap-2">
         <legend className="mb-2 font-semibold">Analysis model</legend>
@@ -115,7 +116,7 @@ export default function MagicLayersStudio({ design,target,flyer,pictureBlob,clos
       <p className="my-4 text-xs text-white/70">{mode==='standard' ? 'Processing stays on this device. Cut-out models may download on first use.' :
         mode==='ultra' ? 'A reduced copy goes to both Anthropic and OpenAI. Spyda combines their maps and asks GPT to recheck disputed or missed areas. Both maps are required.' :
         model==='auto' ? 'Auto sends a reduced copy to OpenAI if configured, otherwise to Anthropic. Only one model runs.' :
-        'Only '+(model==='claude'?'Anthropic':'OpenAI')+' receives a reduced copy for analysis.'} Review the result before applying.{mode!=='standard' && ' Credits are refunded if the analysis fails.'}</p>
+        'Only '+(model==='claude'?'Anthropic':'OpenAI')+' receives a reduced copy for analysis.'} Review the result before applying.{mode!=='standard' && !isFreePeriod() && ' Credits are refunded if the analysis fails.'}</p>
       <button disabled={!!busy} onClick={run} className={primary}>Separate layers{mode!=='standard' && ` · ${priceLabel(mode,model)}`}</button>
     </> : <div className="grid min-w-0 gap-4 md:grid-cols-[1fr_290px]">
       <section className="min-w-0">
@@ -138,8 +139,8 @@ export default function MagicLayersStudio({ design,target,flyer,pictureBlob,clos
             </button>
           </div>)}</div>
         {mode!=='standard' && (repaired ? <label className="block"><input type="checkbox" checked={useRepair} onChange={e=>chooseRepair(e.target.checked)} /> Use AI background repair</label> :
-          <div className="text-xs"><p className="mb-2 text-white/65">Optional repair sends a masked backdrop to OpenAI. Hidden detail is generated. Charged on success even if discarded.</p>
-            <button disabled={!!busy} onClick={repair} className={button}>Repair background · {MAGIC_PRICES.repair} credits</button></div>)}
+          <div className="text-xs"><p className="mb-2 text-white/65">Optional repair sends a masked backdrop to OpenAI. Hidden detail is generated.{isFreePeriod() ? '' : ' Charged on success even if discarded.'}</p>
+            <button disabled={!!busy} onClick={repair} className={button}>Repair background · {creditLabel(MAGIC_PRICES.repair)}</button></div>)}
         <div className="flex gap-2"><button disabled={!!busy} onClick={()=>{setLocal(undefined);setRepaired(undefined);chooseRepair(false);warn('')}} className={button}>Start over</button>
           <button disabled={!!busy} onClick={commit} className={primary}>Apply layers</button></div>
       </section>

@@ -5,6 +5,8 @@ import { Clapperboard, Coins, Download, FileCode2, Loader2, RefreshCw, RotateCcw
 import { MOTION_FORMATS, motionDocument, playerConfig, type MotionPlayerMessage } from '../../lib/motion-harness'
 import type { ChatMotion } from '../../lib/chat'
 import { useDownload } from '../DownloadProvider'
+import { creditLabel } from '../../lib/free-period'
+import { SPYDA_MOTION_CREDITS } from '../../lib/spyda-api'
 
 /**
  * One motion design in the chat: progress while Claude writes it, then the
@@ -103,7 +105,7 @@ function Player({ motion, project, onFix }: { motion: ChatMotion & { code: strin
             onClick={() => onFix(error)}
             className="mt-2.5 inline-flex h-8 items-center gap-1.5 rounded-full bg-primary px-3.5 text-xs font-semibold text-primary-foreground"
           >
-            <Wrench className="h-3.5 w-3.5" /> Ask Claude to fix it · {motion.cost} credits
+            <Wrench className="h-3.5 w-3.5" /> Ask Claude to fix it · {creditLabel(SPYDA_MOTION_CREDITS)}
           </button>
         </div>
       ) : (
@@ -178,7 +180,7 @@ export default function MotionCard({ motion, project, onRetry, onFix }: MotionCa
       </p>
       <Player motion={{ ...motion, code: motion.code }} project={project} onFix={onFix} />
       <p className="mt-2 inline-flex items-center gap-1 text-[11px] text-muted-foreground">
-        <Coins className="h-3 w-3 text-primary" /> {motion.cost} credits used
+        <Coins className="h-3 w-3 text-primary" /> {motion.cost ? `${motion.cost} credits used` : 'Free'}
         {motion.tokensAwarded ? <span className="font-semibold text-primary"> · +{motion.tokensAwarded} SPYDA</span> : null}
       </p>
     </div>

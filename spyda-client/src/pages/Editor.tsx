@@ -26,6 +26,7 @@ import { ARTBOARD_MAX, ARTBOARD_MIN, type DesignEditIntent } from '../core/const
 import { putAsset } from '../lib/asset-store'
 import { canCombine, makeLayer, pathFromPoints, shapeLayer, type NewLayerKind } from '../lib/editor-objects'
 import { MAGIC_PRICES } from '../core/layer-plan'
+import { creditLabel } from '../lib/free-period'
 import { describeCanvas, isBackdrop, translateOperations } from '../lib/canvas-assist'
 import MagicLayersStudio from '../components/editor/MagicLayersStudio'
 import { requestCanvasAssist } from '../lib/chat'
@@ -238,7 +239,7 @@ function readEditorState(projectId: string | undefined): BootState {
 }
 
 const BACKGROUND_CHOICES = [
-  { id: 'ai', label: `Rebuild with AI · ${MAGIC_PRICES.repair} credits` },
+  { id: 'ai', label: `Rebuild with AI · ${creditLabel(MAGIC_PRICES.repair)}` },
   { id: 'local', label: 'Free quick version' },
 ]
 

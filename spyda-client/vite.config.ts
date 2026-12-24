@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import path from 'path'
@@ -73,6 +74,7 @@ function localVercelApi(): Plugin {
 export default defineConfig({
   plugins: [react(), localVercelApi()],
   worker: { format: 'es' },
+  test: { setupFiles: ['./tests/setup.ts'] },
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
