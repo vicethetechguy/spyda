@@ -1336,6 +1336,36 @@
 @media (prefers-reduced-motion: reduce) { .pill-label { animation: none; } }
 
 /* Beta page (pages/Beta.tsx). */
+/* The download sheet: up from the bottom on phones, a card on computers. */
+@keyframes download-up { from { transform: translateY(100%); } }
+@keyframes download-down { to { transform: translateY(100%); } }
+@keyframes download-in { from { opacity: 0; transform: translateY(14px) scale(0.97); } }
+@keyframes download-out { to { opacity: 0; transform: translateY(8px) scale(0.98); } }
+@keyframes download-fade { from { opacity: 0; } }
+@keyframes download-sparkle { to { background-position: 120px 0, 90px 0, 200% 0; } }
+.download-sheet__shade { animation: download-fade 200ms ease-out both; transition: opacity 200ms ease; }
+.download-sheet__card { animation: download-up 320ms cubic-bezier(0.32, 0.72, 0, 1) backwards; }
+.download-sheet[data-closing] { pointer-events: none; }
+.download-sheet[data-closing] .download-sheet__shade { opacity: 0; }
+.download-sheet[data-closing] .download-sheet__card { animation: download-down 220ms cubic-bezier(0.4, 0, 1, 1) forwards; }
+.download-bar {
+  transition: width 350ms ease-out;
+  background-image:
+    radial-gradient(circle at 20px 3px, rgba(255, 255, 255, 0.75) 0 1.2px, transparent 1.8px),
+    radial-gradient(circle at 60px 7px, rgba(255, 255, 255, 0.55) 0 1.4px, transparent 2px),
+    linear-gradient(90deg, currentColor, color-mix(in srgb, currentColor 45%, #0e7490) 50%, currentColor);
+  background-size: 120px 100%, 90px 100%, 200% 100%;
+  animation: download-sparkle 2.6s linear infinite;
+}
+@media (min-width: 640px) {
+  .download-sheet__card { animation: download-in 260ms cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+  .download-sheet[data-closing] .download-sheet__card { animation: download-out 180ms ease-in forwards; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .download-sheet__card, .download-sheet__shade, .download-sheet[data-closing] .download-sheet__card { animation-duration: 1ms; }
+  .download-bar { animation: none; }
+}
+
 @keyframes beta-rise { from { opacity: 0; transform: translateY(16px); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
 @keyframes beta-orb { 0%, 100% { transform: translate(0, 0) scale(1); } 50% { transform: translate(40px, 30px) scale(1.08); } }
 @keyframes beta-step { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }

@@ -31,6 +31,8 @@ type PropertiesPanelProps = {
   canvas: { width: number; height: number }
   onIntent: (intent: DesignEditIntent) => void
   onReplaceImage: (file: File) => void
+  /** Phones open the gallery drawer here; returns false when the file window should open instead. */
+  onBrowsePictures?: () => boolean
   onRemoveBackground: () => void
   onMagicLayers: () => void
   onDuplicate: () => void
@@ -240,7 +242,7 @@ function Glyph({ name }: { name: string }) {
 }
 
 export default function PropertiesPanel({
-  object, image, canvas, onIntent, onReplaceImage, onRemoveBackground, onMagicLayers, onDuplicate, onDelete, onReorder, pictureBusy, onPreview, onIntents, onFillWithPhoto, onEnhance, onVectorize, onGlowBehind, onSendTo, onSaveElement,
+  object, image, canvas, onIntent, onReplaceImage, onBrowsePictures, onRemoveBackground, onMagicLayers, onDuplicate, onDelete, onReorder, pictureBusy, onPreview, onIntents, onFillWithPhoto, onEnhance, onVectorize, onGlowBehind, onSendTo, onSaveElement,
 }: PropertiesPanelProps) {
   const fileRef = useRef<HTMLInputElement | null>(null)
   const fontFileRef = useRef<HTMLInputElement | null>(null)
@@ -328,7 +330,7 @@ export default function PropertiesPanel({
         // Replace photo comes first: the new picture takes this one's place, frame, crop and focal point.
         <div className="pb-2.5">
           <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={event => { const file = event.target.files?.[0]; if (file) onReplaceImage(file); event.target.value = '' }} />
-          <button type="button" onClick={() => fileRef.current?.click()} disabled={!can('assetRef')} className="group flex w-full items-center gap-2.5 rounded-xl bg-primary/[0.1] p-1.5 pr-3 text-left ring-1 ring-primary/25 transition-colors hover:bg-primary/[0.16] disabled:opacity-40">
+          <button type="button" onClick={() => { if (!onBrowsePictures?.()) fileRef.current?.click() }} disabled={!can('assetRef')} className="group flex w-full items-center gap-2.5 rounded-xl bg-primary/[0.1] p-1.5 pr-3 text-left ring-1 ring-primary/25 transition-colors hover:bg-primary/[0.16] disabled:opacity-40">
             <span className="relative h-10 w-10 shrink-0 overflow-hidden rounded-lg bg-black/30 ring-1 ring-white/10">
               {image ? <img src={image.src} alt="" className="h-full w-full object-cover" /> : null}
               <span className="absolute inset-0 flex items-center justify-center bg-black/45 opacity-0 transition-opacity group-hover:opacity-100"><ImagePlus className="h-4 w-4 text-white" /></span>

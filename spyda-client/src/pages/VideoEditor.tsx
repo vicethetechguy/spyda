@@ -1,3 +1,4 @@
+import ElementsButton from '../components/editor/ElementsButton'
 import AiDirector from '../components/video/AiDirector'
 import { PanelHead, StudioDock, useStudioPanels, type DockItem } from '../components/video/StudioShell'
 import Waveform from '../components/video/Waveform'
@@ -13,11 +14,11 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { useNavigate } from 'react-router-dom'
 import {
   Clapperboard, Copy, Download, ImagePlus, Layers, Loader2, LogOut, Maximize2, Palette, Pause, Play, Plus, Redo2, Sparkles, Trash2, Type, Undo2, Upload, Wand2, X,
-  Library, ListCheck, Mic, MusicNote, SlidersHorizontal, Store, Transition, Zap,
+  Library, ListCheck, Mic, MusicNote, Shapes, SlidersHorizontal, Store, Transition, Zap,
 } from '../components/ui/icons'
 import SpydaSelect from '../components/ui/SpydaSelect'
 import ZoomViewport from '../components/ui/ZoomViewport'
-import { useDownload } from '../components/DownloadProvider'
+import { DownloadCancelled, useDownload } from '../components/DownloadProvider'
 import WindowControls from '../components/editor/WindowControls'
 import {
   EFFECTS, IDENTITY_TRANSFORM, NEUTRAL_GRADE, TRANSITIONS, VideoRenderer,
@@ -1703,6 +1704,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
       kind: 'image',
       project: `video:${projectId}`,
       title: 'Download this frame',
+      preview: () => output.toDataURL('image/jpeg', 0.8),
       produce: async () => {
         stop()
         exportingRef.current = true
@@ -1747,11 +1749,13 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
     setSelection({ kind: 'clip', id: clip.id })
   }
   /** Puts footage on the first overlay track free at the playhead. */
-  const placeOnTop = (item: MediaItem) => {
+  const freeTrack = () => {
     const busy = (track: number) => overlays.some(entry => (entry.clip.track ?? 2) === track && time >= entry.start - 0.05 && time < entry.end)
-    const track = OVERLAY_TRACKS.find(candidate => !busy(candidate)) ?? OVERLAY_TRACKS[OVERLAY_TRACKS.length - 1]
-    placeMedia(item, { track, at: time })
+    return OVERLAY_TRACKS.find(candidate => !busy(candidate)) ?? OVERLAY_TRACKS[OVERLAY_TRACKS.length - 1]
   }
+  const placeOnTop = (item: MediaItem) => placeMedia(item, { track: freeTrack(), at: time })
+  /** An element or a picture from the Browser: on top at the playhead, or the first clip of an empty edit. */
+  const addElementPicture = (file: File) => importFiles([file], projectRef.current.clips.length ? { track: freeTrack(), at: time } : undefined)
   /**
    * Pictures and videos start where the playhead is, in order. Inside a clip, it is cut there and they go
    * in between; past the end of the main track they go on V2 from the playhead, full frame.
@@ -1899,7 +1903,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
       recorder.start(250)
       const startedAt = performance.now()
       await sync(from, true)
-      await new Promise<void>(resolve => {
+      await new Promise<void>((resolve, reject) => {
         const frame = () => {
           const t = from + (performance.now() - startedAt) / 1000
           if (t >= to) { resolve(); return }
@@ -1907,7 +1911,8 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
           draw(t)
           const done = (t - from) / length
           setExporting(done)
-          report(done, 'Rendering your video…')
+          // Cancelled: the recording stops with it.
+          try { report(done, 'Rendering your video…') } catch (error) { recorder.stop(); for (const track of recorderAudio) stream.removeTrack(track); reject(error); return }
           setTime(t)
           requestAnimationFrame(frame)
         }
@@ -1925,6 +1930,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
       kind: 'video',
       project: `video:${projectId}`,
       title: 'Download your video',
+      preview: () => output.toDataURL('image/jpeg', 0.8),
       produce: async report => {
         stop()
         setSelection(null)
@@ -1938,6 +1944,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
             try {
               result = await renderFast(report)
             } catch (error) {
+              if (error instanceof DownloadCancelled) throw error
               // Only if the fast render fails, and the recorder can make the same kind of file.
               if (!recordType || (recordType.includes('mp4') ? 'mp4' : 'webm') !== extension) throw error
               console.warn('[export] fast render failed, recording instead', error)
@@ -2857,6 +2864,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
                 </>
               ) : null}
               <button type="button" onClick={removeSelected} disabled={!selection} title="Delete what is selected (Del)" aria-label="Delete the selection" className={toolButton}><Trash2 className="h-3.5 w-3.5 shrink-0" /><span className="transport-label">Delete</span></button>
+              <ElementsButton onPicture={addElementPicture} label="Elements and Browser" className={toolButton}><Shapes className="h-3.5 w-3.5 shrink-0" /><span className="transport-label">Elements</span></ElementsButton>
               <button type="button" onClick={() => addTitle()} title="Add a title at the playhead" aria-label="Add a title" className={toolButton}><Type className="h-3.5 w-3.5 shrink-0" /><span className="transport-label">Title</span></button>
               <button type="button" onClick={() => fileRef.current?.click()} title="Import media" aria-label="Import media" className={toolButton}><Plus className="h-3.5 w-3.5 shrink-0" /><span className="transport-label">Media</span></button>
               <button type="button" onClick={() => { stop(); setRecordingVoice(timeRef.current) }} title="Record a voice-over at the playhead" aria-label="Record a voice-over" className={toolButton}><Mic className="h-3.5 w-3.5 shrink-0" /><span className="transport-label">Voice</span></button>

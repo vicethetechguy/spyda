@@ -1,10 +1,11 @@
+import ElementsButton from '../components/editor/ElementsButton'
 import { SecureImage } from '../components/secure/SecureMedia'
 import { lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   AlertTriangle, ArrowLeft, AtSign, Check, Globe2, ChevronRight, Clapperboard, Download, FileCode2, ImagePlus, Loader2, Lock, LogOut,
-  Coins, Mic, PanelLeftClose, PanelLeftOpen, Play, Plus, Search, ShieldCheck, Sparkles, Trash2, Type, Upload, Wand2, Wrench, X,
+  Coins, Mic, PanelLeftClose, PanelLeftOpen, Play, Plus, Search, Shapes, ShieldCheck, Sparkles, Trash2, Type, Upload, Wand2, Wrench, X,
 } from '../components/ui/icons'
 import PipelinePlayer from '../components/motion/PipelinePlayer'
 import StepRail, { type AnimatorTab } from '../components/motion/StepRail'
@@ -869,6 +870,7 @@ function AssetsStage(props: StageProps) {
     <>
       <Panel>
         <p className="text-[13.5px] leading-relaxed text-muted-foreground">Upload what must appear in the video. Claude Opus 5.5 takes care of the effects, sound effects and transitions from the motion spec, so you only bring your own material.</p>
+        <ElementsButton onPicture={file => addFiles([file], 'illustration')} className="mt-3 inline-flex h-11 items-center gap-2 rounded-full bg-primary/15 px-4 text-[13px] font-semibold text-primary transition-transform active:scale-[0.97] lg:h-10"><Shapes className="h-4 w-4" /> Elements and Browser</ElementsButton>
       </Panel>
       {ASSET_ZONES.map(zone => (
         <Panel key={zone.kind} className="!p-4 sm:!p-5">

@@ -204,7 +204,9 @@ vec3 hueShift(vec3 c, float degrees) {
 vec4 raw(sampler2D tex, vec4 fit, vec2 uv) {
   vec2 s = uv * fit.xy + fit.zw;
   if (s.x < 0.0 || s.y < 0.0 || s.x > 1.0 || s.y > 1.0) return vec4(0.0, 0.0, 0.0, 1.0);
-  return vec4(texture(tex, s).rgb, 1.0);
+  // Clear pictures arrive with their colour already multiplied by their alpha.
+  vec4 t = texture(tex, s);
+  return vec4(uOverlay == 1 && t.a > 0.0 ? t.rgb / t.a : t.rgb, 1.0);
 }
 
 // A soft blur: 25 taps, weighted toward the centre, spread over radius pixels
@@ -409,7 +411,8 @@ void main() {
     if (body <= 0.0 && shadow <= 0.0) { outColor = vec4(0.0); return; }
     vec3 o = body > 0.0 ? look(colour(grade(spatial(uTex, uFit, q, uFx, uAmt, uTime), uGrade, vUv)), vUv, uFx, uAmt, uTime) : vec3(0.0);
     float rim = uRound.y > 0.0 ? smoothstep(-uRound.y - aa, -uRound.y + aa, dist) : 0.0;
-    float a = body * clamp(uOpacity, 0.0, 1.0);
+    // A picture with a clear background (an element, a logo) stays clear.
+    float a = body * clamp(uOpacity, 0.0, 1.0) * mix(texture(uTex, clamp(s, 0.0, 1.0)).a, 1.0, rim);
     if (uCutout == 1) { a *= subject; shadow = 0.0; rim = 0.0; }
     if (uCutout == 2) o = mix(uFill, o, subject);
     if (uCutout == 3) o = mix(textureLod(uTex, s, 5.0).rgb, o, subject);
@@ -721,12 +724,14 @@ export class VideoRenderer {
     gl.useProgram(program)
     gl.activeTexture(gl.TEXTURE0)
     gl.bindTexture(gl.TEXTURE_2D, this.source)
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
     try {
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, layer.source)
       gl.generateMipmap(gl.TEXTURE_2D)
     } catch {
       // A frame not decoded yet keeps the previous one.
     }
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.layers[slot].framebuffer)
     gl.viewport(0, 0, this.canvas.width, this.canvas.height)
     gl.uniform2f(this.u(program, 'uRes'), this.canvas.width, this.canvas.height)

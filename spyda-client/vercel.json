@@ -13,6 +13,9 @@
     "api/validate-generation.ts": {
       "maxDuration": 60
     },
+    "api/grab.ts": {
+      "maxDuration": 30
+    },
     "api/health.ts": {
       "maxDuration": 10
     }
@@ -34,6 +37,7 @@
     }
   ],
   "rewrites": [
+    { "source": "/beta", "destination": "/beta.html" },
     {
       "source": "/((?!api/|assets/|favicon.ico|manifest.webmanifest|sw.js|icons.svg).*)",
       "destination": "/index.html"

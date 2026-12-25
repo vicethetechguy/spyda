@@ -58,6 +58,7 @@ import { PROJECTS_UPDATED_EVENT, MAX_PROJECTS, readProjects, saveProject, patchP
 import { addDesignPage, deleteDesignPage, designBaseName, designFileName, designPages, renameDesign } from '../lib/canvas-launch'
 import DesignNameField from '../components/editor/DesignNameField'
 import RefineCutout from '../components/editor/RefineCutout'
+import GalleryDrawer from '../components/editor/GalleryDrawer'
 import ShapesPanel from '../components/editor/ShapesPanel'
 import type { ElementIcon } from '../lib/element-icons.generated'
 import { gridCells, type PhotoGrid } from '../lib/photo-grids'
@@ -275,6 +276,13 @@ export default function Editor() {
   const [layerTarget,setLayerTarget] = useState<DesignObject | 'flyer' | null>(null)
   const autoMagic = useRef(false)
   const imageInputRef = useRef<HTMLInputElement | null>(null)
+  /** Phones: the gallery drawer, with the picture it replaces when there is one. */
+  const [gallery, setGallery] = useState<{ replaceId?: string } | null>(null)
+  /** Asks for a picture: the gallery drawer on a phone, the file window on a computer. */
+  const openPictures = useCallback(() => {
+    if (window.matchMedia?.('(min-width: 1024px)').matches) imageInputRef.current?.click()
+    else setGallery({})
+  }, [])
   // View: zoom is a multiple of "fit"; displayScale is screen pixels per design pixel.
   const [zoom, setZoom] = useState(1)
   const [displayScale, setDisplayScale] = useState(1)
@@ -665,7 +673,7 @@ export default function Editor() {
     if (!design) return
     if (kind === 'image' && !options.assetRef) {
       pendingFrame.current = null
-      imageInputRef.current?.click()
+      openPictures()
       return
     }
     // New text contrasts with the background it lands on.
@@ -674,14 +682,17 @@ export default function Editor() {
     const layer = makeLayer(design, kind, { ...options, fill: textFill })
     applyStep([{ objectId: layer.id, property: 'create', value: layer }], `Add ${layer.name.toLowerCase()}`)
     setSelectedId(layer.id)
-  }, [applyStep, design, setSelectedId])
+  }, [applyStep, design, openPictures, setSelectedId])
 
   // The shape library: any shape, or a ready-made flyer piece (a shape and its words, grouped).
   const [layoutsOpen,setLayoutsOpen]=useState(false)
   const [smartResize,setSmartResize] = useState(false)
   const [refining, setRefining] = useState(false)
   const [merging, setMerging] = useState(false)
-  const [shapesOpen, setShapesOpen] = useState(false)
+  // Back from another app's Share menu (/shared): the Browser opens with what was shared.
+  const browserFirst = useRef(new URLSearchParams(window.location.search).has('browser'))
+  const [shapesOpen, setShapesOpen] = useState(browserFirst.current)
+  useEffect(() => { if (browserFirst.current) window.history.replaceState(window.history.state, '', window.location.pathname) }, [])
   const [myElements, setMyElements] = useState<MyElement[]>([])
   // How an element upload is going: in the Elements panel, or over the canvas if that was closed meanwhile.
   const [elementUpload, setElementUpload] = useState<Notice & { busy: boolean } | null>(null)
@@ -744,8 +755,8 @@ export default function Editor() {
   const pendingFrame = useRef<{ mask: PhotoMask; bounds: PercentBox; replace?: DesignObject } | null>(null)
   const choosePhotoFor = useCallback((frame: { mask: PhotoMask; bounds: PercentBox; replace?: DesignObject }) => {
     pendingFrame.current = frame
-    imageInputRef.current?.click()
-  }, [])
+    openPictures()
+  }, [openPictures])
   const openPhotoFrame = useCallback((item: LibraryShape) => {
     if (!design) return
     const bounds = shapeLayer(design, item, { size: 0.45, center: nextCenter() }).transform.bounds!
@@ -802,6 +813,16 @@ export default function Editor() {
         : newMask(rounded ? 'rounded-square' : 'square')
     choosePhotoFor({ mask, bounds: object.transform.bounds, replace: object })
   }, [choosePhotoFor])
+
+  const galleryPictures = useMemo(() => {
+    if (!gallery) return []
+    const seen = new Map<string, { ref: string; name: string; src: string }>()
+    for (const object of design?.objects ?? []) {
+      const ref = object.content.assetRef, src = ref ? images[ref]?.src : undefined
+      if (ref?.startsWith('asset:') && src && !object.status.removed && !seen.has(ref)) seen.set(ref, { ref, name: object.name || 'Picture', src })
+    }
+    return [...seen.values()]
+  }, [design, gallery, images])
 
   const handleImageFile = useCallback(async (file: File) => {
     if (!design) return
@@ -911,6 +932,11 @@ export default function Editor() {
         format: isMotion(options.format) ? options.format : options.format === 'jpeg' ? 'jpg' : 'png',
         animation: { moving: hasMotion(design.objects), seconds: playLength(design.objects), produce: renderAnimation },
         title: 'Download your design',
+        preview: () => {
+          const handles = stage.find('Transformer').filter(node => node.visible())
+          handles.forEach(node => node.hide())
+          try { return stage.toDataURL({ pixelRatio: Math.min(2, 640 / stage.width()) }) } finally { handles.forEach(node => node.show()) }
+        },
         project: projectId ? `flyer:${projectId}` : undefined,
         unlocks: projectId ? [`project:${projectId}`] : undefined,
         produce: async () => {
@@ -1095,13 +1121,14 @@ export default function Editor() {
 
       if (output === 'svg') {
         const size = { width: Math.round((bounds.width / 100) * (design.canvas.width || 1080)), height: Math.round((bounds.height / 100) * (design.canvas.height || 1350)) }
-        const url = URL.createObjectURL(new Blob([vectorToSvg(result, size)], { type: 'image/svg+xml' }))
-        const link = window.document.createElement('a')
-        link.href = url
-        link.download = `${(object.name || 'vector').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || 'vector'}.svg`
-        link.click()
-        window.setTimeout(() => URL.revokeObjectURL(url), 2000)
-        setNotice({ tone: 'info', text: `SVG downloaded: ${result.shapes.length} shapes in ${result.palette.length} colours.` })
+        const file = new Blob([vectorToSvg(result, size)], { type: 'image/svg+xml' })
+        const saved = await download({
+          kind: 'file',
+          gratis: true,
+          produce: async () => file,
+          name: `${(object.name || 'vector').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || 'vector'}.svg`,
+        })
+        if (saved) setNotice({ tone: 'info', text: `SVG downloaded: ${result.shapes.length} shapes in ${result.palette.length} colours.` })
         return
       }
 
@@ -1868,6 +1895,11 @@ export default function Editor() {
       canvas={{ width: design?.canvas.width || 1080, height: design?.canvas.height || 1350 }}
       onIntent={applyIntent}
       onReplaceImage={file => handleReplaceImage(selectedObject.id, file)}
+      onBrowsePictures={() => {
+        if (window.matchMedia?.('(min-width: 1024px)').matches) return false
+        setGallery({ replaceId: selectedObject.id })
+        return true
+      }}
       onRemoveBackground={() => handleRemoveBackground(selectedObject)}
       onEnhance={strength => handleEnhance(selectedObject, strength)}
       onVectorize={(options, output) => handleVectorize(selectedObject, options, output)}
@@ -2276,7 +2308,7 @@ export default function Editor() {
       items: [
         { label: 'New design…', onSelect: openCreate },
         { label: 'Rename design…', onSelect: () => setRenaming(true) },
-        { label: 'Place image…', shortcut: 'I', onSelect: () => imageInputRef.current?.click() },
+        { label: 'Place image…', shortcut: 'I', onSelect: openPictures },
         { separator: true },
         { label: 'Export PNG', onSelect: () => exportAs('png'), disabled: !design || exporting },
         { label: 'Export JPEG', onSelect: () => exportAs('jpeg'), disabled: !design || exporting },
@@ -2836,7 +2868,7 @@ export default function Editor() {
                   </>
                 ) : (
                   <div className="max-h-[40vh] min-h-0 flex-1 overflow-y-auto lg:max-h-none">
-                    <AssetsPanel objects={objects} images={images} selectedIds={selection} onSelect={selectMany} onAddPicture={() => imageInputRef.current?.click()} />
+                    <AssetsPanel objects={objects} images={images} selectedIds={selection} onSelect={selectMany} onAddPicture={openPictures} />
                   </div>
                 )}
               </div>
@@ -3007,6 +3039,14 @@ export default function Editor() {
             applyStep(changes, part ? 'Split cutout' : 'Refine cutout')
           }} />
       )}
+      {gallery ? (
+        <GalleryDrawer
+          title={gallery.replaceId ? 'Replace photo' : 'Gallery'}
+          designPictures={galleryPictures}
+          onPick={file => { if (gallery.replaceId) void handleReplaceImage(gallery.replaceId, file); else void handleImageFile(file) }}
+          onClose={() => { pendingFrame.current = null; setGallery(null) }}
+        />
+      ) : null}
       {shapesOpen ? (
         <ShapesPanel
           onInsert={insertShape}
@@ -3014,13 +3054,15 @@ export default function Editor() {
           onPhotoFrame={item => { setShapesOpen(false); openPhotoFrame(item) }}
           onInsertIcon={(icon, color) => void insertIcon(icon, color)}
           onInsertGrid={insertGrid}
+          onPicture={file => { pendingFrame.current = null; return handleImageFile(file) }}
+          startOn={browserFirst.current ? 'browser' : 'elements'}
           onInsertGlow={insertGlow}
           myElements={myElements}
           onInsertMine={element => insertMyElement(element)}
           uploadStatus={elementUpload}
           onUploadMine={files => void uploadMyElements(files)}
           onRemoveMine={element => { void removeMyElement(element.id).then(listMyElements).then(setMyElements) }}
-          onClose={() => setShapesOpen(false)}
+          onClose={() => { browserFirst.current = false; setShapesOpen(false) }}
         />
       ) : null}
       {pageToDelete ? (

@@ -1,4 +1,5 @@
 const CACHE_NAME = "spyda-shell-v7";
+const SHARED_CACHE = "spyda-shared";
 const APP_SHELL = [
   "/",
   "/workspace",
@@ -26,7 +27,7 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))))
+      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE_NAME && key !== SHARED_CACHE).map((key) => caches.delete(key))))
       .then(() => self.clients.claim())
   );
 });
@@ -38,6 +39,12 @@ self.addEventListener("fetch", (event) => {
   // Supabase and every other external service must always reach the network.
   // Caching those responses leaves balances, transactions, and auth state stale.
   if (url.origin !== self.location.origin) return;
+
+  // "Share to Spyda" from another app: keep it here, then open the page that collects it.
+  if (request.method === "POST" && url.pathname === "/shared") {
+    event.respondWith(keepShared(request).catch(() => undefined).then(() => Response.redirect("/shared", 303)));
+    return;
+  }
 
   if (request.method !== "GET" || url.pathname.startsWith("/api/")) return;
 
@@ -72,3 +79,15 @@ self.addEventListener("fetch", (event) => {
     })
   );
 });
+
+async function keepShared(request) {
+  const form = await request.formData();
+  await caches.delete(SHARED_CACHE);
+  const cache = await caches.open(SHARED_CACHE);
+  const pictures = form.getAll("pictures").filter((file) => typeof file !== "string" && file.type.startsWith("image/")).slice(0, 10);
+  await Promise.all(pictures.map((file, index) => cache.put(`/shared/${index}`, new Response(file, {
+    headers: { "Content-Type": file.type, "X-Name": encodeURIComponent(file.name || "Shared picture") }
+  }))));
+  const text = ["url", "text", "title"].map((key) => form.get(key)).filter((value) => typeof value === "string").join(" ").trim();
+  if (text && !pictures.length) await cache.put("/shared/text", new Response(text));
+}

@@ -14,6 +14,7 @@ export const pages = {
   admin: () => import('../pages/Admin'),
   notifications: () => import('../pages/Notifications'),
   editor: () => withProjects(() => import('../pages/Editor')),
+  shared: () => withProjects(() => import('../pages/Shared')),
   newCanvas: () => withProjects(() => import('../pages/NewCanvas')),
   canvas: () => withProjects(() => import('../pages/CanvasHome')),
   motion: () => import('../pages/MotionPipeline'),

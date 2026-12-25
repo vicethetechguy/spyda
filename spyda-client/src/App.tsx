@@ -51,6 +51,7 @@ const Beta = lazyRoute(pages.beta)
 const Admin = lazyRoute(pages.admin)
 const Notifications = lazyRoute(pages.notifications)
 const Editor = lazyRoute(pages.editor)
+const Shared = lazyRoute(pages.shared)
 const NewCanvas = lazyRoute(pages.newCanvas)
 const CanvasHome = lazyRoute(pages.canvas)
 const MotionPipeline = lazyRoute(pages.motion)
@@ -231,6 +232,7 @@ function App() {
               </ProtectedRoute>
             } />
           ))}
+          <Route path="/shared" element={<ProtectedRoute><Shared /></ProtectedRoute>} />
           <Route path="/latest" element={<ProtectedRoute><OpenLatest /></ProtectedRoute>} />
           <Route path="/video" element={
             <ProtectedRoute>

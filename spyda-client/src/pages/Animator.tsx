@@ -1,3 +1,4 @@
+import ElementsButton from '../components/editor/ElementsButton'
 import { useMotionPlans } from '../lib/animator/useMotionPlans'
 import { AnimatorDirector } from './AnimatorDirector'
 import { visibleLayers } from '../lib/animator/direction'
@@ -170,6 +171,11 @@ export default function Animator({tab,show:showTab,easy:focused,simplify,menu,fr
     if(l.keys.length>=120&&!l.keys.some(k=>Math.abs(k.at-t)<=0.001)){warn("Remove a keyframe before adding more.");return}
     modify(l.keys.length?{keys:putKey(l,t,{...pose,...patch})}:patch,true)
   }
+  /** A flat picture layer: an uploaded overlay, or something from Elements and the Browser. */
+  const addArt=(file:File)=>task('Adding layer…',async()=>{
+    const a=await readImage(file);const width=Math.min(60,60*a.width*s.height/(s.width*a.height))
+    append([{...item('art',file.name.replace(/\.[a-z]+$/i,''),a.src),width,height:width*s.width*a.height/(s.height*a.width)}])
+  })
   function append(items:Item[]){
     if(s.layers.length+items.length>80){warn('Use up to 80 layers per project.');return}
     change({layers:[...s.layers,...items]});select(items.at(-1)?.id??'')
@@ -339,7 +345,7 @@ export default function Animator({tab,show:showTab,easy:focused,simplify,menu,fr
       const {frameZip,sceneZip}=await import('../lib/animator/batch')
       await download({kind:'file',compressible:false,project:'animator:'+s.id,
         name:(s.name.trim()||'Animation')+(range?'-frames':'-scenes')+'.zip',
-        title:range?'PNG sequence':'Scene videos',
+        title:range?'PNG sequence':'Scene videos',preview:()=>canvas.current?.toDataURL('image/jpeg',0.8)??null,
         produce:report=>range?frameZip(s,range,report):sceneZip(s,report)})
     })
   }
@@ -349,7 +355,7 @@ export default function Animator({tab,show:showTab,easy:focused,simplify,menu,fr
       if(kind==='project'&&new Blob([JSON.stringify(s)]).size>150000000)throw new Error('This project exceeds 150 MB. Reduce the imported media before saving a portable copy.')
       await download({kind:kind==='video'?'video':kind==='png'?'image':'file',project:'animator:'+s.id,
         ...(transparent?{format:'png' as const,rounded:false,compressible:false}:{}),
-        name:(s.name.trim()||'Animation')+(all?'-sequence':transparent?'-transparent':'')+'.'+ext,title:'Download '+ext.toUpperCase(),
+        name:(s.name.trim()||'Animation')+(all?'-sequence':transparent?'-transparent':'')+'.'+ext,title:'Download '+ext.toUpperCase(),preview:()=>canvas.current?.toDataURL('image/jpeg',0.8)??null,
         produce:async report=>kind==='project'?new Blob([JSON.stringify(s)],{type:'application/json'}):exportReel(s,ext,time,report,all,transparent)})
     })
   }
@@ -521,10 +527,8 @@ export default function Animator({tab,show:showTab,easy:focused,simplify,menu,fr
             <button key={kind} onClick={()=>{append([{...item(kind,kind==='title3d'?'SPYDA':kind),width:kind==='title3d'?80:30,yaw:kind==='cube'?25:0,material:'Gold'}]);pickPart('Layers','Edit')}}>+ {kind==='title3d'?'3D text':kind}</button>)}</div>
           <strong>Flat layers</strong>
           <div className="sa-styles">{(['text','circle','bar','star'] as const).map(kind=><button key={kind} onClick={()=>{append([item(kind,kind==='text'?'Your headline':kind)]);pickPart('Layers','Edit')}}>+ {kind}</button>)}</div>
-          <Upload types="image/*" onFiles={files=>void task('Adding layer…',async()=>{
-            const a=await readImage(files[0]);const width=Math.min(60,60*a.width*s.height/(s.width*a.height))
-            append([{...item('art',files[0].name,a.src),width,height:width*s.width*a.height/(s.height*a.width)}])
-          })}>Add image overlay</Upload>
+          <Upload types="image/*" onFiles={files=>void addArt(files[0])}>Add image overlay</Upload>
+          <ElementsButton onPicture={addArt}>Elements and Browser</ElementsButton>
           </Part>
           <Part name="Motion" now={phone?part:null}>
           <details>

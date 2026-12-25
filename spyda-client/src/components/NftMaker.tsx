@@ -1,3 +1,4 @@
+import ElementsButton from './editor/ElementsButton'
 import { useEffect, useRef, useState } from 'react'
 import { get, keys, set } from 'idb-keyval'
 import { prepareImage, requestEdit, toJpegDataUrl } from '../lib/chat'
@@ -5,7 +6,7 @@ import { generationCreditCost, loadSpydaApiKeys, spydaRequestHeaders, type Spyda
 import { artDirection, collectionZip, serial, styles, traitValue, validBatch, type Artwork, type Collection } from '../lib/nft'
 import { DOWNLOAD_PRICE, useDownload } from './DownloadProvider'
 import { SecureImage } from './secure/SecureMedia'
-import { Download, ImagePlus, Loader2, Plus, RefreshCw, Sparkles } from './ui/icons'
+import { Download, ImagePlus, Loader2, Plus, RefreshCw, Shapes, Sparkles } from './ui/icons'
 import { isFreePeriod } from '../lib/free-period'
 
 const blank = (): Collection => ({
@@ -204,6 +205,7 @@ export default function NftMaker({ userId, provider }: { userId?: string; provid
         // Marketplaces show NFTs square, so the corners stay square.
         rounded: false,
         unlocks: [item.image],
+        preview: item.image,
         produce: async () => (await fetch(item.image)).blob(),
       })
     } catch (err) { setError(message(err)) }
@@ -219,6 +221,7 @@ export default function NftMaker({ userId, provider }: { userId?: string; provid
         kind: 'file',
         project: projectKey,
         unlocks: art.map(item => item.image),
+        preview: art[0]?.image,
         produce: report => collectionZip(collection, report),
       })
     } catch (err) { setError(message(err)) }
@@ -280,6 +283,7 @@ export default function NftMaker({ userId, provider }: { userId?: string; provid
                   <span className="mt-1 block text-xs text-muted-foreground">The character to build the collection around · PNG, JPG or WebP up to 20 MB</span>
                 </span>
               </label>
+              <ElementsButton once onPicture={upload} disabled={locked} className="mt-2.5 inline-flex h-11 items-center gap-2 rounded-full bg-primary/15 px-4 text-[13px] font-semibold text-primary transition-transform active:scale-[0.97] disabled:opacity-50 lg:h-10"><Shapes className="h-4 w-4" /> Elements and Browser</ElementsButton>
             </Step>
 
             <Step n={2} title="The story">

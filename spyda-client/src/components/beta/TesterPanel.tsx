@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, Check, Copy, Rocket } from '../ui/icons'
-import { betaInviteLink, fetchFeatures, rankName, type BetaMe, type BetaProgram, type EarlyFeature } from '../../lib/beta'
+import { ArrowRight, Check, Copy, ExternalLink, Rocket } from '../ui/icons'
+import BetaPost from './BetaPost'
+import { GROUPS, betaInviteLink, fetchFeatures, rankName, type BetaMe, type BetaProgram, type EarlyFeature } from '../../lib/beta'
 import { fetchMyReferral } from '../../lib/referral'
 
 /** A tester's own standing on the beta page: rank, phases, invite link, new features. */
-export default function TesterPanel({ me, program, preview = false }: { me: BetaMe; program: BetaProgram; preview?: boolean }) {
+export default function TesterPanel({ me, program, preview = false, onChange, onEdit }: { me: BetaMe; program: BetaProgram; preview?: boolean; onChange: (me: BetaMe) => void; onEdit: () => void }) {
   const [code, setCode] = useState<string | null>(preview ? 'AB12CD34' : null)
   const [features, setFeatures] = useState<EarlyFeature[]>([])
   const [copied, setCopied] = useState(false)
@@ -21,6 +22,16 @@ export default function TesterPanel({ me, program, preview = false }: { me: Beta
 
   if (me.removed) {
     return <section className="mx-auto max-w-4xl px-5 pb-16 sm:px-8"><p className="rounded-[24px] bg-white/[0.045] p-6 text-center text-[14px] text-muted-foreground">This account is no longer in the beta program.</p></section>
+  }
+
+  if (me.status !== 'accepted') {
+    return (
+      <section id="my-beta" aria-label="Your beta application" className="mx-auto max-w-[540px] scroll-mt-6 px-5 pb-20 sm:px-8">
+        <div className="rounded-[28px] bg-[linear-gradient(150deg,rgba(157,250,176,0.13),rgba(255,255,255,0.045)_55%)] p-5 sm:p-7">
+          <BetaPost me={me} credits={program.phases[0]?.credits ?? 0} preview={preview} onChange={onChange} onEdit={onEdit} />
+        </div>
+      </section>
+    )
   }
 
   const link = code ? betaInviteLink(code) : ''
@@ -65,9 +76,11 @@ export default function TesterPanel({ me, program, preview = false }: { me: Beta
                 {copied ? <Check className="h-4 w-4" aria-hidden /> : <Copy className="h-4 w-4" aria-hidden />} <span aria-live="polite">{copied ? 'Copied' : 'Copy link'}</span>
               </button>
             </div>
-            <p className="mt-2 text-[12px] text-muted-foreground">{me.invited.toLocaleString()} {me.invited === 1 ? 'tester' : 'testers'} joined through you so far.</p>
+            <p className="mt-2 text-[12px] text-muted-foreground">{me.invited.toLocaleString()} {me.invited === 1 ? 'tester' : 'testers'} accepted through you so far.</p>
           </div>
         ) : null}
+
+        <a href={GROUPS[me.track].url} target="_blank" rel="noreferrer" className="spyda-glass mt-6 inline-flex h-11 items-center gap-2 rounded-full px-5 text-[13px] font-semibold">Open {GROUPS[me.track].name} on WhatsApp <ExternalLink className="h-4 w-4" aria-hidden /></a>
 
         {features.length ? (
           <div className="mt-6">

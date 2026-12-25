@@ -3,13 +3,16 @@ import { readCode } from './referral'
 
 /**
  * The Spyda Beta program: joining, phases, invites, ranks and early features.
- * The database decides and pays everything (`20270104000000_beta_program.sql`).
+ * The database decides and pays everything (`20270104000000_beta_program.sql`,
+ * and `20270105000000_beta_post_review.sql` for the post that gets a tester accepted).
  */
 export type BetaRank = 'basic' | 'junior' | 'senior'
 export type BetaTrack = 'graphics' | 'motion' | 'video'
 export type BetaPhase = { phase: number; credits: number | null; open: boolean }
 export type BetaProgram = { open: boolean; referral: number; phases: BetaPhase[] }
-export type BetaMe = { handle: string; track: BetaTrack; rank: BetaRank | null; removed: boolean; awards: { phase: number; credits: number }[]; invited: number; invite_credits: number }
+/** posting: still has to share their post on X. review: sent it, waiting for the admin. */
+export type BetaStatus = 'posting' | 'review' | 'accepted' | 'declined'
+export type BetaMe = { status: BetaStatus; post_url: string | null; note: string; handle: string; track: BetaTrack; rank: BetaRank | null; removed: boolean; awards: { phase: number; credits: number }[]; invited: number; invite_credits: number }
 export type FeatureStage = 'hidden' | 'senior' | 'everyone'
 export type EarlyFeature = { key: string; title: string; note: string; path: string; stage: FeatureStage }
 
@@ -19,6 +22,12 @@ export const RANKS: { id: BetaRank; name: string; line: string }[] = [
   { id: 'senior', name: 'Senior Tester', line: 'You test in depth and help shape Spyda. You get new features before anyone else.' },
 ]
 export const rankName = (rank: BetaRank | null) => RANKS.find(item => item.id === rank)?.name ?? 'Not ranked yet'
+
+export const GROUPS: Record<BetaTrack, { name: string; url: string }> = {
+  graphics: { name: 'Spyda Graphics Designers', url: 'https://chat.whatsapp.com/F3NJn9QsmDl8dkiqx64dH8' },
+  motion: { name: 'Spyda Motion Designers', url: 'https://chat.whatsapp.com/KJk733SBg6h2oVu5PLG3SD' },
+  video: { name: 'Spyda Video Editors', url: 'https://chat.whatsapp.com/Bkx48fAXXmkEEhqQJbpckY' },
+}
 
 /** What the page shows until the database answers. */
 export const DEFAULT_PROGRAM: BetaProgram = {
@@ -37,12 +46,14 @@ async function call<T>(name: string, args?: Record<string, unknown>): Promise<T>
 export const fetchProgram = () => call<BetaProgram>('beta_program')
 export const fetchMyBeta = () => call<BetaMe | null>('my_beta')
 export const joinBeta = (handle: string, track: BetaTrack, code: string | null) => call<BetaMe>('join_beta', { p_handle: handle, p_track: track, p_code: code })
+export const submitBetaPost = (link: string) => call<BetaMe>('submit_beta_post', { p_url: link })
 export const fetchFeatures = () => call<EarlyFeature[]>('my_features')
 
-export type BetaTester = { user_id: string; email: string; x_handle: string; track: BetaTrack; rank: BetaRank | null; removed: boolean; joined_at: string; phases: number[]; credits: number; invited: number; referred_by: string | null; feedback: number }
+export type BetaTester = { status: BetaStatus; post_url: string | null; posted_at: string | null; user_id: string; email: string; x_handle: string; track: BetaTrack; rank: BetaRank | null; removed: boolean; joined_at: string; phases: number[]; credits: number; invited: number; referred_by: string | null; feedback: number }
 export const adminBeta = {
   testers: () => call<BetaTester[]>('admin_list_beta_testers'),
   setRank: (user: string, rank: BetaRank | null) => call<void>('admin_set_beta_rank', { p_user: user, p_rank: rank ?? '' }),
+  review: (user: string, accept: boolean, note = '') => call<void>('admin_review_beta', { p_user: user, p_accept: accept, p_note: note }),
   award: (user: string, phase: number) => call<number>('admin_award_beta_phase', { p_user: user, p_phase: phase }),
   setRemoved: (user: string, removed: boolean) => call<void>('admin_set_beta_removed', { p_user: user, p_removed: removed }),
   savePhase: (phase: BetaPhase) => call<void>('admin_save_beta_phase', { p_phase: phase.phase, p_credits: phase.credits, p_open: phase.open }),

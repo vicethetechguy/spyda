@@ -10,6 +10,7 @@ import { PHOTO_GRIDS, type PhotoGrid } from '../../lib/photo-grids'
 import { GLOW_PRESETS } from '../../lib/color-glow'
 import { GlowSwatch } from './GlowPanel'
 import type { MyElement } from '../../lib/my-elements'
+import DesignBrowser from './DesignBrowser'
 import { ELEMENT_ACCEPT } from '../../lib/element-zip'
 
 const RECENT_KEY = 'spyda.recentShapes'
@@ -71,7 +72,7 @@ function ElementGlyph({ element }: { element: FlyerElement }) {
 }
 
 type ShapesPanelProps = {
-  onInsert: (item: LibraryShape) => void
+  onInsert: (item: LibraryShape, color: string) => void
   onInsertElement: (element: FlyerElement) => void
   /** A photo frame: choose a picture, which goes in cut to this shape. */
   onPhotoFrame?: (item: LibraryShape) => void
@@ -86,6 +87,12 @@ type ShapesPanelProps = {
   /** How the latest upload is going, or how it went. */
   uploadStatus?: { tone: string; text: string } | null
   onRemoveMine?: (element: MyElement) => void
+  /** Adds the Browser beside Elements: pictures brought in from design sites go here. */
+  onPicture?: (file: File) => void | Promise<void>
+  startOn?: 'elements' | 'browser'
+  /** Outside the canvas editor: above everything, with a colour for shapes, and how the last pick went. */
+  floating?: boolean
+  result?: { text: string; bad?: boolean } | null
   onClose: () => void
 }
 
@@ -170,12 +177,13 @@ function GridGlyph({ grid }: { grid: PhotoGrid }) {
  * ready-made flyer pieces in one searchable library. Star anything to keep
  * it under Favourites.
  */
-export default function ShapesPanel({ onInsert, onInsertElement, onPhotoFrame, onInsertIcon, onInsertGrid, onInsertGlow, myElements = [], onInsertMine, onUploadMine, uploadStatus, onRemoveMine, onClose }: ShapesPanelProps) {
+export default function ShapesPanel({ onInsert, onInsertElement, onPhotoFrame, onInsertIcon, onInsertGrid, onInsertGlow, myElements = [], onInsertMine, onUploadMine, uploadStatus, onRemoveMine, onPicture, startOn = 'elements', floating = false, result, onClose }: ShapesPanelProps) {
   const [query, setQuery] = useState('')
+  const [view, setView] = useState(startOn)
   const [kind, setKind] = useState<Kind | 'all' | 'favourites'>('all')
   const [favourites, setFavourites] = useState<string[]>(() => (typeof window === 'undefined' ? [] : readFavourites()))
   const [recent, setRecent] = useState<string[]>(() => (typeof window === 'undefined' ? [] : readRecent()))
-  const [iconColour, setIconColour] = useState<string>(ICON_COLOURS[0][0])
+  const [iconColour, setIconColour] = useState<string>(floating ? '#7cf08a' : ICON_COLOURS[0][0])
   const panelRef = useRef<HTMLDivElement | null>(null)
   const searchRef = useRef<HTMLInputElement | null>(null)
   const uploadRef = useRef<HTMLInputElement | null>(null)
@@ -184,7 +192,7 @@ export default function ShapesPanel({ onInsert, onInsertElement, onPhotoFrame, o
   // On desktop the library opens just right of the tool rail, however wide the rail is.
   const [left, setLeft] = useState<number | null>(null)
   useEffect(() => {
-    const rail = document.querySelector('[data-shapes-toggle]')?.closest('nav')
+    const rail = floating ? null : document.querySelector('[data-shapes-toggle]')?.closest('nav')
     const update = () => {
       const box = rail?.getBoundingClientRect()
       setLeft(window.innerWidth >= 1024 && box && box.width > 0 ? Math.round(box.right + 8) : null)
@@ -194,7 +202,7 @@ export default function ShapesPanel({ onInsert, onInsertElement, onPhotoFrame, o
     if (rail) observer?.observe(rail)
     window.addEventListener('resize', update)
     return () => { observer?.disconnect(); window.removeEventListener('resize', update) }
-  }, [])
+  }, [floating])
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
     const onDown = (event: PointerEvent) => {
@@ -210,7 +218,7 @@ export default function ShapesPanel({ onInsert, onInsertElement, onPhotoFrame, o
     const next = [item.id, ...recent.filter(id => id !== item.id)].slice(0, 8)
     setRecent(next)
     try { window.localStorage.setItem(RECENT_KEY, JSON.stringify(next)) } catch { /* a full store just forgets recents */ }
-    onInsert(item)
+    onInsert(item, iconColour)
   }
   const toggleFavourite = (key: string) => setFavourites(current => {
     const next = current.includes(key) ? current.filter(item => item !== key) : [key, ...current]
@@ -271,7 +279,7 @@ export default function ShapesPanel({ onInsert, onInsertElement, onPhotoFrame, o
   const favouriteEntries = favourites.map(key => byKey.get(key)).filter((entry): entry is Entry => Boolean(entry))
   const recentEntries = recent.map(id => byKey.get(`shape:${id}`)).filter((entry): entry is Entry => Boolean(entry))
   const kinds = KINDS.filter(item => entries.some(entry => entry.kind === item.id))
-  const showIcons = kind === 'icons' || (kind === 'all' && (words.length ? matching.some(entry => entry.kind === 'icons') : false))
+  const showIcons = floating ? !['glows', 'flyer', 'mine'].includes(kind) : kind === 'icons' || (kind === 'all' && (words.length ? matching.some(entry => entry.kind === 'icons') : false))
 
   const tile = (entry: Entry) => {
     const starred = favourites.includes(entry.key)
@@ -358,19 +366,28 @@ export default function ShapesPanel({ onInsert, onInsertElement, onPhotoFrame, o
     <div
       ref={panelRef}
       role="dialog"
-      aria-label="Elements"
+      aria-label={view === 'browser' ? 'Browser' : 'Elements'}
       style={left !== null ? { left } : undefined}
       onKeyDown={event => { event.stopPropagation(); if (event.key === 'Escape') onClose() }}
-      className="fixed inset-x-2 bottom-16 z-40 flex max-h-[70dvh] flex-col overflow-hidden rounded-[20px] bg-[#0f1012]/[0.97] shadow-[0_24px_70px_rgba(0,0,0,0.6)] ring-1 ring-white/[0.08] backdrop-blur-xl lg:inset-x-auto lg:bottom-auto lg:left-14 lg:top-[92px] lg:max-h-[calc(100vh-120px)] lg:w-[360px]"
+      className={`fixed inset-x-2 flex max-h-[70dvh] flex-col overflow-hidden rounded-[20px] bg-[#0f1012]/[0.97] shadow-[0_24px_70px_rgba(0,0,0,0.6)] ring-1 ring-white/[0.08] backdrop-blur-xl lg:inset-x-auto lg:bottom-auto lg:top-[92px] lg:max-h-[calc(100vh-120px)] lg:w-[360px] ${floating ? 'bottom-2 z-[140] lg:right-6' : 'bottom-16 z-40 lg:left-14'} ${view === 'browser' ? 'h-[70dvh] lg:h-[calc(100vh-120px)]' : ''}`}
     >
-      <div className="space-y-2.5 border-b border-white/[0.06] p-3 pb-2.5">
+      <div className={view === 'browser' ? 'px-3 pt-3' : 'space-y-2.5 border-b border-white/[0.06] p-3 pb-2.5'}>
         <div className="flex items-center gap-2">
-          <h2 className="font-heading text-[14px] font-semibold">Elements</h2>
-          <span className="text-[10.5px] text-muted-foreground">{entries.length} items</span>
-          <button type="button" onClick={onClose} aria-label="Close elements" className="ml-auto grid h-7 w-7 place-items-center rounded-full bg-white/[0.05] text-muted-foreground hover:bg-white/[0.1] hover:text-foreground">
+          {onPicture ? (
+            <div role="tablist" aria-label="Elements or Browser" className="flex rounded-full bg-white/[0.06] p-1">
+              {(['elements', 'browser'] as const).map(id => (
+                <button key={id} type="button" role="tab" aria-selected={view === id} onClick={() => setView(id)}
+                  className={`h-8 rounded-full px-3.5 font-heading text-[13px] font-semibold transition-colors ${view === id ? 'bg-primary/20 text-foreground' : 'text-muted-foreground hover:text-foreground'}`}>{id === 'elements' ? 'Elements' : 'Browser'}</button>
+              ))}
+            </div>
+          ) : <h2 className="font-heading text-[14px] font-semibold">Elements</h2>}
+          {view === 'elements' ? <span className="text-[10.5px] text-muted-foreground">{entries.length} items</span> : null}
+          <button type="button" onClick={onClose} aria-label="Close" className="ml-auto grid h-7 w-7 place-items-center rounded-full bg-white/[0.05] text-muted-foreground hover:bg-white/[0.1] hover:text-foreground">
             <X className="h-3.5 w-3.5" />
           </button>
         </div>
+        {view === 'browser' ? null : <>
+        {result ? <p role="status" className={`rounded-lg px-3 py-2 text-[11.5px] ${result.bad ? 'bg-red-500/10 text-red-200' : 'bg-primary/10'}`}>{result.text}</p> : null}
         <label className="relative block">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
           <input
@@ -389,14 +406,16 @@ export default function ShapesPanel({ onInsert, onInsertElement, onPhotoFrame, o
         </div>
         {showIcons && onInsertIcon ? (
           <div className="flex items-center gap-1.5">
-            <span className="text-[10.5px] text-muted-foreground">Icon colour</span>
+            <span className="text-[10.5px] text-muted-foreground">{floating ? 'Colour' : 'Icon colour'}</span>
             {ICON_COLOURS.map(([value, label]) => (
               <button key={value} type="button" onClick={() => setIconColour(value)} aria-pressed={iconColour === value} aria-label={`${label} icons`} title={label}
                 className="h-5 w-5 rounded-full ring-1 ring-white/25 transition-transform hover:scale-110 aria-pressed:ring-2 aria-pressed:ring-primary aria-pressed:ring-offset-2 aria-pressed:ring-offset-[#0f1012]" style={{ backgroundColor: value }} />
             ))}
           </div>
         ) : null}
+        </>}
       </div>
+      {view === 'browser' && onPicture ? <DesignBrowser onPicture={onPicture} /> : <>
       <input ref={uploadRef} type="file" multiple accept={ELEMENT_ACCEPT} className="hidden" onChange={event => {
         const files = [...(event.target.files ?? [])]
         event.target.value = ''
@@ -405,7 +424,8 @@ export default function ShapesPanel({ onInsert, onInsertElement, onPhotoFrame, o
         setKind('mine')
         onUploadMine?.(files)
       }} />
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] [scrollbar-width:thin]">{content}</div>
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] [scrollbar-color:rgba(255,255,255,0.22)_transparent] [scrollbar-width:thin]">{content}</div>
+      </>}
     </div>
   )
 }

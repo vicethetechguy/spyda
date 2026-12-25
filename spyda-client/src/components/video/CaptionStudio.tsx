@@ -3,6 +3,7 @@ import { makeCaption, parseSubtitles, subtitles, subtitleTime, type Cue } from '
 import type { Title, VideoProject } from '../../lib/video/timeline'
 import { CUT_AI_CREDITS } from '../../lib/video/cut-ai'
 import { creditLabel } from '../../lib/free-period'
+import { useDownload } from '../DownloadProvider'
 
 const field = 'w-full rounded-lg border border-white/10 bg-black/20 px-2 py-1.5 text-[11px] outline-none focus:border-primary'
 const button = 'rounded-lg bg-white/[0.07] px-2 py-2 text-[11px] font-semibold hover:bg-white/10 disabled:opacity-40'
@@ -20,6 +21,7 @@ export default function CaptionStudio({ project, name, time, selected, change, s
 }) {
   const upload = useRef<HTMLInputElement>(null)
   const [pending, setPending] = useState<Cue[]>([])
+  const download = useDownload()
   const [error, setError] = useState('')
   const [search, setSearch] = useState('')
   const lines = useMemo(() => project.titles.filter(t => t.caption).sort((a,b) => a.start-b.start), [project.titles])
@@ -68,12 +70,8 @@ export default function CaptionStudio({ project, name, time, selected, change, s
   }
   const save = (format: 'srt' | 'vtt') => {
     if (lines.some(t => !t.text.trim())) { setError('Fill in empty captions before downloading.'); return }
-    const a = document.createElement('a')
-    const url = URL.createObjectURL(new Blob([subtitles(lines, format)], { type: format === 'vtt' ? 'text/vtt;charset=utf-8' : 'application/x-subrip' }))
-    a.href = url
-    a.download = (name.trim() || 'Spyda') + '.' + format
-    a.click()
-    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    const file = new Blob([subtitles(lines, format)], { type: format === 'vtt' ? 'text/vtt;charset=utf-8' : 'application/x-subrip' })
+    void download({ name: (name.trim() || 'Spyda') + '.' + format, kind: 'file', gratis: true, produce: async () => file })
   }
   return <div className="space-y-3 text-[11px]">
     <div className="flex items-center justify-between"><h3 className="text-[13px] font-semibold">Caption Studio</h3><span className="text-muted-foreground">{lines.length} lines</span></div>

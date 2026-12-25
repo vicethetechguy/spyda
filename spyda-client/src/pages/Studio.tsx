@@ -1,3 +1,4 @@
+import ElementsButton from '../components/editor/ElementsButton'
 import { spydaConfirm } from '../components/SpydaDialog'
 import type { Reference } from '../lib/references'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
@@ -23,6 +24,7 @@ import { STUDIO_CSS, animationStyle, elementBoxStyle, elementContentStyle, pageB
 import { EXPORT_FORMATS, exportDoc, type ExportFormat } from '../lib/studio/export'
 import { videoStill } from '../lib/studio/render'
 import { STUDIO_TEMPLATES } from '../lib/studio/templates'
+import { TemplateStack, toneFor } from '../components/templates/TemplateTile'
 import SliderValue from '../components/ui/SliderValue'
 import AssistPanel, { type AssistCopy } from '../components/editor/AssistPanel'
 import { asksForWholeDocument } from '../lib/studio/build'
@@ -291,20 +293,13 @@ function TemplateGallery({ onUse }: { onUse: (id: string) => void }) {
       <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <AnimatePresence mode="popLayout" initial={false}>
         {previews.filter(({ template }) => filter === 'all' || template.kind === filter).map(({ template, doc }) => (
-          <m.button layout="position" exit={{ opacity: 0, scale: 0.97, transition: LEAVE }} key={template.id} type="button" onClick={() => onUse(template.id)} className="spyda-glass group overflow-hidden rounded-2xl bg-[#111214] text-left">
-            <span className="flex h-44 items-center justify-center gap-2 overflow-hidden bg-[#0c0d0f] p-3">
-              {doc.pages.slice(0, doc.size.width / doc.size.height < 0.8 ? 3 : 2).map((pageItem, index) => {
-                const ratio = doc.size.width / doc.size.height
-                // Every preview keeps its true shape: tall pages by height, square and wide ones by width.
-                const style = ratio < 0.8 ? { height: '100%' } : ratio <= 1.1 ? { height: '62%' } : { width: '46%' }
-                return (
-                <span key={pageItem.id} className={`block flex-none overflow-hidden rounded-md shadow-[0_8px_24px_rgba(0,0,0,0.45)] ring-1 ring-white/10 ${index ? 'hidden sm:block' : ''}`} style={{ aspectRatio: `${doc.size.width} / ${doc.size.height}`, ...style }}>
-                  <PageView doc={doc} page={pageItem} urls={empty} mode="thumb" />
-                </span>
-                )
-              })}
-            </span>
-            <span className="block p-3.5">
+          <m.button layout="position" exit={{ opacity: 0, scale: 0.97, transition: LEAVE }} key={template.id} type="button" onClick={() => onUse(template.id)} className="group block text-left">
+            <TemplateStack tone={toneFor(template.name)} className="aspect-[4/3]">
+              <span className="block overflow-hidden" style={{ aspectRatio: `${doc.size.width} / ${doc.size.height}`, width: `min(100cqw, calc(100cqh * ${doc.size.width / doc.size.height}))` }}>
+                <PageView doc={doc} page={doc.pages[0]} urls={empty} mode="thumb" />
+              </span>
+            </TemplateStack>
+            <span className="block px-1 pt-3">
               <span className="flex items-center gap-2">
                 <span className="text-[13px] font-semibold">{template.name}</span>
                 <span className="rounded bg-white/[0.06] px-1.5 py-0.5 text-[9px] font-semibold uppercase text-muted-foreground">{template.kind === 'ebook' ? 'Ebook' : 'Slides'} · {doc.pages.length}</span>
@@ -733,7 +728,8 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
         return
       }
       const pageAspect = doc.size.width / doc.size.height
-      const w = target.type === 'audio' ? 56 : 60
+      // As wide as 60% of the page, or narrower when that would be too tall: never cropped.
+      const w = target.type === 'audio' ? 56 : Math.min(60, (80 * aspect) / pageAspect)
       const h = target.type === 'audio' ? clamp((90 / doc.size.height) * 100, 5, 12) : clamp((w / aspect) * pageAspect, 5, 90)
       addElement(makeElement(target.type as ElementType, { src: ref, poster, name, w, h, x: (100 - w) / 2, y: clamp((100 - h) / 2, 0, 100 - h) }))
     } catch (error) {
@@ -947,6 +943,7 @@ function StudioEditor({ initial }: { initial: StudioDoc }) {
             {insertButtons.map(button => (
               <button key={button.label} type="button" onClick={button.onClick} className="spyda-glass inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-3 text-[11px] font-semibold hover:bg-primary/10"><button.icon className="h-3.5 w-3.5 text-primary" /> {button.label}</button>
             ))}
+            <ElementsButton onPicture={file => { pendingInsert.current = { type: 'image' }; return onFile(file) }} className="spyda-glass inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-3 text-[11px] font-semibold hover:bg-primary/10"><Shapes className="h-3.5 w-3.5 text-primary" /> Elements</ElementsButton>
             <span className="mx-1 h-5 w-px shrink-0 bg-white/10" />
             <button type="button" onClick={() => { setPlayKey(key => key + 1) }} className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-3 text-[11px] font-semibold text-muted-foreground hover:bg-white/[0.06] hover:text-foreground" title="Play this page's effects"><Sparkles className="h-3.5 w-3.5" /> Preview effects</button>
             {importing ? <span className="ml-auto inline-flex shrink-0 items-center gap-1.5 text-[11px] text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Adding…</span> : null}

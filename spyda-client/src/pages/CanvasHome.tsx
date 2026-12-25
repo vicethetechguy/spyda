@@ -8,6 +8,8 @@ import { useEnter } from '../lib/use-enter'
 import CreateDesignDialog from '../components/CreateDesignDialog'
 import { useAuth } from '../lib/AuthContext'
 import { createBlankCanvasProject } from '../lib/canvas-launch'
+import { EXPLORE } from '../lib/design-formats'
+import TemplateTile from '../components/templates/TemplateTile'
 import SyncStatus from '../components/SyncStatus'
 import { PROJECTS_UPDATED_EVENT, deleteProject, readProjects, saveProject, type StoredProject } from '../lib/project-store'
 import { ArrowLeft, BookOpen, FolderOpen, Layers3, LayoutTemplate, MoreHorizontal, Plus, Search, Shapes, Sparkles, Star, Trash2, Type, WandSparkles, X, Clapperboard, ImagePlus } from '../components/ui/icons'
@@ -351,18 +353,11 @@ export default function CanvasHome() {
                 {essentials}
               </section>
               <section>
-                <SectionHeading title="Start something new" />
-                <div className="flex flex-wrap gap-2.5">
-                  {[
-                    { label: 'Blank Instagram post', run: () => navigate(`/editor/${encodeURIComponent(createBlankCanvasProject())}`) },
-                    { label: 'More sizes…', run: () => setCreating(true) },
-                    { label: 'Make one with Spyda AI', run: () => navigate('/workspace'), icon: true },
-                  ].map(item => (
-                    <button key={item.label} type="button" onClick={item.run} className="inline-flex h-9 items-center gap-2 rounded-full bg-white/[0.05] px-4 text-[12px] font-medium text-foreground/90 ring-1 ring-white/[0.06] transition-colors hover:bg-white/[0.09]">
-                      {item.icon ? <Sparkles className="h-3.5 w-3.5 text-primary" /> : <Plus className="h-3.5 w-3.5" />} {item.label}
-                    </button>
-                  ))}
+                <SectionHeading title="Start something new" onMore={() => setCreating(true)} />
+                <div className="-mx-5 flex gap-4 overflow-x-auto px-5 pb-1 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden">
+                  {EXPLORE.slice(0, 10).map(item => <TemplateTile key={item.id} id={item.id} name={item.name} width={item.width} height={item.height} onClick={() => navigate('path' in item.open ? item.open.path : `/editor/${encodeURIComponent(createBlankCanvasProject(item.open.canvas))}`)} className="w-[150px] shrink-0 sm:w-[168px]" />)}
                 </div>
+                <button type="button" onClick={() => navigate('/workspace')} className="mt-5 inline-flex h-10 items-center gap-2 rounded-full bg-white/[0.06] px-4 text-[12px] font-medium text-foreground/90 transition-colors hover:bg-white/[0.1]"><Sparkles className="h-3.5 w-3.5 text-primary" /> Make one with Spyda AI</button>
               </section>
             </>
           ) : tab === 'recent' ? (

@@ -1,3 +1,4 @@
+import ElementsButton from '../editor/ElementsButton'
 import { blankBreakdown } from '../../lib/editor-objects'
 import { SecureImage } from '../secure/SecureMedia'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from 'react'
@@ -18,6 +19,7 @@ import {
   Paperclip,
   Plus,
   RefreshCw,
+  Shapes,
   Square,
   WandSparkles,
   X,
@@ -345,7 +347,7 @@ function Composer({
         ) : null}
         <ReferenceMentionMenu draft={draft} setDraft={setDraft} onPicked={() => textareaRef.current?.focus()} />
         <BrandMentionMenu draft={draft} setDraft={setDraft} onPicked={() => textareaRef.current?.focus()} />
-        <div className="mt-1 flex items-center gap-2">
+        <div className="mt-1 flex items-center gap-1 sm:gap-2">
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
@@ -356,6 +358,7 @@ function Composer({
           >
             <Paperclip className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Import file</span>
           </button>
+          <ElementsButton onPicture={file => { if (attachments.length >= MAX_ATTACHMENTS) throw new Error(`Spyda AI takes up to ${MAX_ATTACHMENTS} pictures at a time. Remove one first.`); onAttach([file]) }} disabled={attachments.length >= MAX_ATTACHMENTS} label="Elements and Browser" className="spyda-glass inline-flex h-9 shrink-0 items-center gap-2 rounded-full bg-surface-raised px-3 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40 sm:px-3.5"><Shapes className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Elements</span></ElementsButton>
           <input
             ref={fileInputRef}
             type="file"
@@ -499,7 +502,7 @@ function EditCard({ edit, project, cost, imagesOff, canAfford, onGenerate, onDec
         <div className="mt-2.5 flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => { void saveFile({ name: 'spyda-version.jpg', kind: 'image', project, title: 'Download this design', produce: () => fetchBlob(edit.resultImage!), unlocks: [edit.resultImage] }) }}
+            onClick={() => { void saveFile({ name: 'spyda-version.jpg', kind: 'image', project, title: 'Download this design', preview: edit.resultImage, produce: () => fetchBlob(edit.resultImage!), unlocks: [edit.resultImage] }) }}
             className="spyda-glass inline-flex h-9 items-center gap-1.5 rounded-full bg-surface-raised px-3.5 text-xs font-semibold transition-colors"
           >
             <Download className="h-3.5 w-3.5" /> Download

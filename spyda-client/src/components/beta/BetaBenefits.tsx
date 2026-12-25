@@ -17,14 +17,14 @@ export default function BetaBenefits({ program }: { program: BetaProgram }) {
           <article className="relative overflow-hidden rounded-[24px] bg-[linear-gradient(135deg,#0f7a59_0%,#0b3d2e_60%,#0c1a15_100%)] p-6 sm:p-8 md:col-span-2">
             <Coins className="h-6 w-6 text-primary" aria-hidden />
             <p className="mt-6 font-heading text-[44px] font-semibold leading-none tracking-tight tabular-nums sm:text-[60px]">{first.toLocaleString()}</p>
-            <h3 className="mt-2 font-heading text-[18px] font-semibold">Spyda Credits the moment you join</h3>
-            <p className="mt-1.5 max-w-md text-[13.5px] leading-relaxed text-white/75">They land in your wallet by themselves, ready for your phase 1 test.</p>
+            <h3 className="mt-2 font-heading text-[18px] font-semibold">Spyda Credits when you're accepted</h3>
+            <p className="mt-1.5 max-w-md text-[13.5px] leading-relaxed text-white/75">Join, share one post on X, and they land in your wallet once we accept you, ready for your phase 1 test.</p>
           </article>
           <article className={`${card} flex flex-col justify-end sm:p-8 md:p-6`}>
             <Users className="mb-auto h-6 w-6 text-primary" aria-hidden />
             <p className="mt-6 font-heading text-[36px] font-semibold leading-none tabular-nums">+{program.referral.toLocaleString()}</p>
             <h3 className="mt-2 font-heading text-[16px] font-semibold">For each tester you bring</h3>
-            <p className="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">Share your link. When someone new joins the program, you get {program.referral.toLocaleString()} Spyda Credits.</p>
+            <p className="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">Share your link. When someone you invite is accepted, you get {program.referral.toLocaleString()} Spyda Credits.</p>
           </article>
         </div>
 

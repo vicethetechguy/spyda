@@ -2,6 +2,7 @@
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import path from 'path'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 
 // Serves the Vercel serverless functions in api/ during local `vite` dev,
 // so /api/* works without deploying or running `vercel dev`.
@@ -70,9 +71,35 @@ function localVercelApi(): Plugin {
   }
 }
 
+/**
+ * X, WhatsApp and the others read a link's preview from the page's HTML, so
+ * /beta gets its own copy of index.html that shows the beta flyer.
+ */
+function betaPreviewPage(): Plugin {
+  return {
+    name: 'spyda-beta-preview',
+    apply: 'build',
+    writeBundle(options) {
+      const dir = options.dir ?? 'dist'
+      const page = path.join(dir, 'index.html')
+      if (!existsSync(page)) return
+      let html = readFileSync(page, 'utf8')
+      const set = (find: RegExp, value: string) => {
+        if (!find.test(html)) throw new Error(`The beta preview page could not find ${find} in index.html.`)
+        html = html.replace(find, (_match, before: string, after: string) => before + value + after)
+      }
+      set(/(property="og:title" content=")[^"]*(")/, 'Join the Spyda beta: testing in progress')
+      set(/(property="og:description" content=")[^"]*(")/, 'Test Spyda before everyone else. Accepted testers get 5,000 Spyda Credits.')
+      set(/(property="og:image" content="[^"]*\/assets\/)[^"]*(")/, 'spyda-beta-share.jpg')
+      set(/(property="og:image:alt" content=")[^"]*(")/, 'Spyda open beta: testing in progress, join the next round')
+      writeFileSync(path.join(dir, 'beta.html'), html)
+    },
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), localVercelApi()],
+  plugins: [react(), localVercelApi(), betaPreviewPage()],
   worker: { format: 'es' },
   test: { setupFiles: ['./tests/setup.ts'] },
   resolve: {

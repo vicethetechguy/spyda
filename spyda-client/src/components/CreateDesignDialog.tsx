@@ -18,9 +18,12 @@ import {
   type LucideIcon,
   BookOpen,
   Monitor,
+  Briefcase,
 } from './ui/icons'
 import { blankBreakdown, type CanvasPreset } from '../lib/editor-objects'
 import { saveProject } from '../lib/project-store'
+import { FORMATS, type DesignFormat } from '../lib/design-formats'
+import TemplateTile from './templates/TemplateTile'
 
 /**
  * "Create a design": what Canvas mode opens over the blurred workspace. Search,
@@ -29,34 +32,12 @@ import { saveProject } from '../lib/project-store'
  * canvas instead of starting blank.
  */
 
-type Art = 'post' | 'story' | 'square' | 'wide' | 'flyer' | 'poster' | 'card' | 'banner' | 'thumbnail' | 'logo' | 'motion'
-type Category = 'for-you' | 'social' | 'print' | 'ads' | 'motion' | 'custom'
+type Category = 'for-you' | 'social' | 'print' | 'business' | 'ads' | 'motion' | 'custom'
 
-type Format = CanvasPreset & { category: Exclude<Category, 'for-you' | 'custom' | 'motion'>; art: Art }
+type Format = DesignFormat
 
-const FORMATS: Format[] = [
-  { id: 'ig-post', name: 'Instagram post', detail: '4:5 · 1080 × 1350', width: 1080, height: 1350, category: 'social', art: 'post' },
-  { id: 'story', name: 'Story or reel', detail: '9:16 · 1080 × 1920', width: 1080, height: 1920, category: 'social', art: 'story' },
-  { id: 'square', name: 'Square post', detail: '1:1 · 1080 × 1080', width: 1080, height: 1080, category: 'social', art: 'square' },
-  { id: 'fb-post', name: 'Facebook post', detail: '1200 × 630', width: 1200, height: 630, category: 'social', art: 'wide' },
-  { id: 'x-post', name: 'X post', detail: '16:9 · 1600 × 900', width: 1600, height: 900, category: 'social', art: 'wide' },
-  { id: 'yt-thumb', name: 'YouTube thumbnail', detail: '1280 × 720', width: 1280, height: 720, category: 'social', art: 'thumbnail' },
-  { id: 'fb-cover', name: 'Facebook cover', detail: '1640 × 624', width: 1640, height: 624, category: 'social', art: 'banner' },
-  { id: 'a4', name: 'A4 flyer', detail: 'Portrait · 1240 × 1754', width: 1240, height: 1754, category: 'print', art: 'flyer' },
-  { id: 'a5', name: 'A5 flyer', detail: 'Portrait · 874 × 1240', width: 874, height: 1240, category: 'print', art: 'flyer' },
-  { id: 'letter', name: 'US Letter flyer', detail: '8.5 × 11 in · 1275 × 1650', width: 1275, height: 1650, category: 'print', art: 'flyer' },
-  { id: 'poster', name: 'Poster', detail: '18 × 24 in · 1800 × 2400', width: 1800, height: 2400, category: 'print', art: 'poster' },
-  { id: 'invite', name: 'Invitation', detail: '5 × 7 in · 1500 × 2100', width: 1500, height: 2100, category: 'print', art: 'card' },
-  { id: 'biz-card', name: 'Business card', detail: '3.5 × 2 in · 1050 × 600', width: 1050, height: 600, category: 'print', art: 'card' },
-  { id: 'web-banner', name: 'Web banner', detail: '16:9 · 1920 × 1080', width: 1920, height: 1080, category: 'ads', art: 'wide' },
-  { id: 'leaderboard', name: 'Leaderboard ad', detail: '728 × 90 @2x · 1456 × 180', width: 1456, height: 180, category: 'ads', art: 'banner' },
-  { id: 'email-header', name: 'Email header', detail: '1200 × 400', width: 1200, height: 400, category: 'ads', art: 'banner' },
-  { id: 'square-ad', name: 'Square ad', detail: '1200 × 1200', width: 1200, height: 1200, category: 'ads', art: 'square' },
-  { id: 'logo', name: 'Logo', detail: '1000 × 1000', width: 1000, height: 1000, category: 'ads', art: 'logo' },
-]
-
-const FREQUENT = ['ig-post', 'a4', 'story', 'square', 'yt-thumb', 'web-banner', 'poster']
-const POPULAR_FLYERS = ['a4', 'letter', 'a5', 'poster', 'invite', 'fb-post', 'leaderboard']
+const FREQUENT = ['ig-post', 'a4', 'story', 'biz-card', 'square', 'yt-thumb', 'web-banner', 'poster']
+const POPULAR_FLYERS = ['a4', 'letter', 'a5', 'poster', 'invite', 'menu', 'fb-post', 'leaderboard']
 
 const MOTION: { id: 'portrait' | 'story' | 'square'; name: string; detail: string; width: number; height: number }[] = [
   { id: 'story', name: 'Motion story', detail: '9:16 · animated by Claude', width: 1080, height: 1920 },
@@ -68,6 +49,7 @@ const CATEGORIES: { id: Category; label: string; icon: LucideIcon; tint: string 
   { id: 'for-you', label: 'For you', icon: Sparkles, tint: 'text-primary' },
   { id: 'social', label: 'Social media', icon: Smartphone, tint: 'text-[#ff7aa8]' },
   { id: 'print', label: 'Flyers & print', icon: FileImage, tint: 'text-[#8bd3ff]' },
+  { id: 'business', label: 'Business', icon: Briefcase, tint: 'text-[#5fe0d0]' },
   { id: 'ads', label: 'Banners & ads', icon: Rocket, tint: 'text-[#ffb36b]' },
   { id: 'motion', label: 'Motion designs', icon: Clapperboard, tint: 'text-[#c4a3ff]' },
   { id: 'custom', label: 'Custom size', icon: Maximize2, tint: 'text-foreground/80' },
@@ -93,69 +75,8 @@ function newProjectId() {
     : `spyda-${Date.now().toString(36)}`
 }
 
-/* ── Card art: a lit frame of the format's shape with a hint of a layout ── */
-
-const ART_HEIGHT = 156
-/** The format's true shape, fitted into one box so every template reads at the same weight. */
-function artSize(width: number, height: number) {
-  const fit = Math.min(160 / width, ART_HEIGHT / height)
-  return { w: width * fit, h: Math.max(22, height * fit) }
-}
-
-function FormatArt({ art, width, height }: { art: Art; width: number; height: number }) {
-  const { w, h } = artSize(width, height)
-  const accent = { post: '#9dfab0', story: '#ff7aa8', square: '#8bd3ff', wide: '#ffb36b', flyer: '#9dfab0', poster: '#c4a3ff', card: '#ffd36b', banner: '#8bd3ff', thumbnail: '#ff6b6b', logo: '#9dfab0', motion: '#c4a3ff' }[art]
-
-  return (
-    <span
-      className="relative flex flex-col overflow-hidden rounded-[10px] bg-[#f4f6f5] shadow-[0_10px_20px_rgba(0,0,0,0.45)] transition-transform duration-200 ease-out group-hover:-translate-y-1 group-focus-visible:ring-2 group-focus-visible:ring-primary group-focus-visible:ring-offset-4 group-focus-visible:ring-offset-[#0f1012] motion-reduce:transition-none"
-      style={{ width: w, height: h }}
-    >
-      {art === 'logo' ? (
-        <span className="m-auto flex h-1/2 w-1/2 items-center justify-center rounded-full" style={{ background: accent }}>
-          <span className="h-1/2 w-1/2 rounded-sm bg-[#0b1210]" />
-        </span>
-      ) : art === 'banner' ? (
-        <span className="flex h-full items-center gap-[6%] px-[6%]">
-          <span className="h-[56%] w-[16%] shrink-0 rounded-sm" style={{ background: accent }} />
-          <span className="flex flex-1 flex-col gap-[3px]">
-            <span className="h-[5px] w-3/4 rounded-full bg-[#0b1210]/80" />
-            <span className="h-[3px] w-1/2 rounded-full bg-[#0b1210]/30" />
-          </span>
-        </span>
-      ) : (
-        <>
-          <span className="relative flex-[1.3]" style={{ background: `linear-gradient(135deg, ${accent}, ${accent}88)` }}>
-            {art === 'motion' || art === 'thumbnail' ? (
-              <span className="absolute left-1/2 top-1/2 flex h-6 w-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-black/55">
-                <span className="ml-0.5 h-0 w-0 border-y-[5px] border-l-[8px] border-y-transparent border-l-white" />
-              </span>
-            ) : (
-              <span className="absolute bottom-[12%] right-[12%] aspect-square h-[38%] rounded-full bg-white/45" />
-            )}
-          </span>
-          <span className="flex flex-1 flex-col justify-center gap-[3px] px-[10%]">
-            <span className="h-[5px] w-4/5 rounded-full bg-[#0b1210]/80" />
-            <span className="h-[3px] w-3/5 rounded-full bg-[#0b1210]/30" />
-            {h > 60 ? <span className="mt-[3px] h-[7px] w-2/5 rounded-full" style={{ background: accent }} /> : null}
-          </span>
-        </>
-      )}
-    </span>
-  )
-}
-
-function FormatCard({ name, detail, art, width, height, onClick }: { name: string; detail: string; art: Art; width: number; height: number; onClick: () => void }) {
-  return (
-    <button type="button" onClick={onClick} style={{ width: Math.max(136, artSize(width, height).w) }} className="group shrink-0 snap-start text-left outline-none">
-      {/* Templates stand on one line, whatever their shape. */}
-      <span className="block">
-        <FormatArt art={art} width={width} height={height} />
-      </span>
-      <span className="mt-3 block truncate text-[14px] text-foreground">{name}</span>
-      <span className="block truncate text-[11px] text-muted-foreground">{detail}</span>
-    </button>
-  )
+function FormatCard({ id, name, detail, width, height, onClick }: { id: string; name: string; detail: string; width: number; height: number; onClick: () => void }) {
+  return <TemplateTile id={id} name={name} detail={detail} width={width} height={height} onClick={onClick} className="w-[150px] shrink-0 snap-start sm:w-[172px]" />
 }
 
 /** A horizontal row of cards with a round arrow, scrolling a page at a time. */
@@ -175,18 +96,18 @@ function Carousel({ title, children }: { title: string; children: React.ReactNod
       <h3 className="font-heading text-[18px] font-semibold">{title}</h3>
       <div className="relative mt-2">
         {/* The padding leaves room for the lift and the shadow, which a scrolling row would cut. */}
-        <div ref={rowRef} onScroll={update} className="-mx-2 flex snap-x items-end scroll-px-2 gap-6 overflow-x-auto px-2 pb-1 pt-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div ref={rowRef} onScroll={update} className="-mx-2 flex snap-x scroll-px-2 gap-4 overflow-x-auto px-2 pb-1 pt-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {children}
         </div>
         {!edges.start ? (
-          <button type="button" onClick={() => page(-1)} aria-label={`Scroll ${title} back`} className="spyda-glass absolute left-0 top-[86px] flex h-10 w-10 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-[#202226] text-foreground shadow-[0_6px_18px_rgba(0,0,0,0.45)] transition-colors hover:bg-[#2a2d31]">
+          <button type="button" onClick={() => page(-1)} aria-label={`Scroll ${title} back`} className="spyda-glass absolute left-0 top-[68px] flex h-10 w-10 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-[#202226] text-foreground shadow-[0_6px_18px_rgba(0,0,0,0.45)] transition-colors hover:bg-[#2a2d31]">
             <ChevronRight className="h-4 w-4 rotate-180" />
           </button>
         ) : null}
         {!edges.end ? (
           <>
             <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 -right-2 w-20 bg-gradient-to-l from-[#0f1012] to-transparent" />
-            <button type="button" onClick={() => page(1)} aria-label={`Scroll ${title} forward`} className="spyda-glass absolute right-0 top-[86px] flex h-10 w-10 -translate-y-1/2 translate-x-1/3 items-center justify-center rounded-full bg-[#202226] text-foreground shadow-[0_6px_18px_rgba(0,0,0,0.45)] transition-colors hover:bg-[#2a2d31]">
+            <button type="button" onClick={() => page(1)} aria-label={`Scroll ${title} forward`} className="spyda-glass absolute right-0 top-[68px] flex h-10 w-10 -translate-y-1/2 translate-x-1/3 items-center justify-center rounded-full bg-[#202226] text-foreground shadow-[0_6px_18px_rgba(0,0,0,0.45)] transition-colors hover:bg-[#2a2d31]">
               <ChevronRight className="h-4 w-4" />
             </button>
           </>
@@ -265,7 +186,7 @@ export default function CreateDesignDialog({ open, onClose, current, onContinue,
   const customValid = customWidth >= 100 && customHeight >= 100 && customWidth <= 8000 && customHeight <= 8000
 
   const grid = (formats: Format[]) => (
-    <div className="mt-5 grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] items-end gap-x-4 gap-y-8">
+    <div className="mt-5 grid grid-cols-2 gap-x-4 gap-y-6 [&>button]:w-full sm:grid-cols-[repeat(auto-fill,minmax(160px,1fr))]">
       {formats.map(format => <FormatCard key={format.id} {...format} onClick={() => start(format)} />)}
     </div>
   )
@@ -304,7 +225,7 @@ export default function CreateDesignDialog({ open, onClose, current, onContinue,
   )
 
   const motionRow = MOTION.map(item => (
-    <FormatCard key={item.id} name={item.name} detail={item.detail} art="motion" width={item.width} height={item.height} onClick={() => toChat('motion')} />
+    <FormatCard key={item.id} id={{ story: 'video', portrait: 'motion', square: 'square-ad' }[item.id]} name={item.name} detail={item.detail} width={item.width} height={item.height} onClick={() => toChat('motion')} />
   ))
 
   const forYou = (
@@ -371,7 +292,7 @@ export default function CreateDesignDialog({ open, onClose, current, onContinue,
             <section>
               <h3 className="font-heading text-[18px] font-semibold">{heading}</h3>
               <p className="mt-1 text-[13px] text-muted-foreground">Claude Opus 5.5 animates your flyer in Spyda AI. Pick a shape and say what should move.</p>
-              <div className="mt-5 grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] items-end gap-x-4 gap-y-8">{motionRow}</div>
+              <div className="mt-5 grid grid-cols-2 gap-x-4 gap-y-6 [&>button]:w-full sm:grid-cols-[repeat(auto-fill,minmax(160px,1fr))]">{motionRow}</div>
             </section>
           )
           : (

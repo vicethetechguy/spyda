@@ -92,7 +92,7 @@ async function checkHost(url: URL) {
 }
 
 /** Fetches a public URL, following up to three redirects, each checked again. */
-async function fetchPublic(start: URL, accept: string, maxBytes: number) {
+export async function fetchPublic(start: URL, accept: string, maxBytes: number) {
   let url = start;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
     url = websiteUrl(url.href);
@@ -153,12 +153,12 @@ const decodeEntities = (value: string) => value
   .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)));
 const squash = (value: string) => decodeEntities(value).replace(/\s+/g, ' ').trim();
 
-function attr(tag: string, name: string) {
+export function attr(tag: string, name: string) {
   const match = new RegExp(`\\s${name}\\s*=\\s*("([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i').exec(tag);
   return match ? decodeEntities(match[2] ?? match[3] ?? match[4] ?? '').trim() : '';
 }
 
-function metaContent(html: string, key: string) {
+export function metaContent(html: string, key: string) {
   for (const tag of html.match(/<meta\b[^>]*>/gi) ?? []) {
     if ((attr(tag, 'name') || attr(tag, 'property')).toLowerCase() === key) return attr(tag, 'content');
   }

@@ -1,6 +1,9 @@
 import { PROJECTS_UPDATED_EVENT, deleteProject, patchProject, readProjects } from '../../lib/project-store'
 import { SecureImage } from '../secure/SecureMedia'
 import { TEMPLATE_LIBRARY } from '../../lib/flyer-templates'
+import { EXPLORE, exploreMatches, type ExploreGroup } from '../../lib/design-formats'
+import { createBlankCanvasProject } from '../../lib/canvas-launch'
+import TemplateTile, { TemplateStack, toneFor } from '../templates/TemplateTile'
 import { profiles, defaultProfile, assetKey, createProfile } from '../../lib/brand-kit'
 import { useDownload } from '../DownloadProvider'
 import SpydaSelect from '../ui/SpydaSelect'
@@ -33,6 +36,8 @@ import {
   Type,
   Upload,
   X,
+  Briefcase,
+  Heart,
 } from '../ui/icons'
 import type { LegacyBreakdown as BreakdownResult } from '../../core/design-document'
 import type { AtomBox } from '../../lib/design'
@@ -310,6 +315,13 @@ type DisplayTemplate = {
   template?: MarketplaceTemplate
 }
 
+const EXPLORE_PILLS: { id: ExploreGroup; label: string; icon: React.ElementType; tint: string }[] = [
+  { id: 'social', label: 'Social media', icon: Heart, tint: '#ff4256' },
+  { id: 'video', label: 'Video', icon: Clapperboard, tint: '#c667e8' },
+  { id: 'business', label: 'Business', icon: Briefcase, tint: '#0fb5b8' },
+  { id: 'print', label: 'Flyers & print', icon: FileImage, tint: '#f08a24' },
+]
+
 export function TemplatesView({ onUseTemplate }: { onUseTemplate: (source: string, name: string) => Promise<void> }) {
   const saveFile = useDownload()
   const navigate = useNavigate()
@@ -321,6 +333,10 @@ export function TemplatesView({ onUseTemplate }: { onUseTemplate: (source: strin
   const [actionError, setActionError] = useState('')
   const [showList, setShowList] = useState(false)
   const [section, setSection] = useState<MarketplaceKind>('flyer')
+  const [group, setGroup] = useState<ExploreGroup | null>(null)
+  const [allTiles, setAllTiles] = useState(false)
+  const tiles = useMemo(() => exploreMatches(search, group), [group, search])
+  const narrowed = group !== null || search.trim() !== ''
 
   const [templates, setTemplates] = useState<MarketplaceTemplate[]>([])
   const [dbCategories, setDbCategories] = useState<string[]>([])
@@ -447,18 +463,48 @@ export function TemplatesView({ onUseTemplate }: { onUseTemplate: (source: strin
 
   return (
     <div className="mx-auto w-full max-w-6xl p-5 sm:p-8">
-      <PageIntro
-        eyebrow="Template marketplace"
-        title="Templates"
-        copy="Flyers, motion designs and editable projects from Spyda and the community. Sell your own from the canvas or video editor (Sell on the marketplace), set a price in Spyda credits, and earn every time someone gets it."
-        action={(
-          <button type="button" onClick={() => setShowList(true)} className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-4 text-xs font-semibold text-primary-foreground">
-            <Plus className="h-4 w-4" /> {section === 'motion' ? 'List a motion design' : 'List a flyer'}
-          </button>
-        )}
-      />
+      <header className="relative -mx-5 -mt-5 px-5 pb-1 pt-7 sm:-mx-8 sm:-mt-8 sm:px-8 sm:pt-10">
+        <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-56 bg-[radial-gradient(45%_100%_at_28%_0%,hsl(var(--primary)/0.2),transparent_70%),radial-gradient(45%_100%_at_72%_0%,rgba(150,110,255,0.24),transparent_70%)] [mask-image:linear-gradient(#000,transparent)]" />
+        <div className="relative">
+          <h2 className="font-heading text-[30px] font-semibold tracking-[-0.02em] sm:text-[38px]">Templates</h2>
+          <label className="mt-5 flex h-14 items-center gap-3 rounded-2xl bg-white/[0.07] px-4 shadow-[0_12px_34px_rgba(0,0,0,0.22)] transition-colors focus-within:bg-white/[0.1]">
+            <Search className="h-5 w-5 shrink-0 text-muted-foreground" />
+            <input value={search} onChange={event => setSearch(event.target.value)} placeholder="Search templates" aria-label="Search templates" enterKeyHint="search" className="min-w-0 flex-1 bg-transparent text-[16px] outline-none placeholder:text-muted-foreground" />
+            {search ? <button type="button" onClick={() => setSearch('')} aria-label="Clear search" className="grid h-9 w-9 place-items-center rounded-full text-muted-foreground hover:text-foreground"><X className="h-4 w-4" /></button> : null}
+          </label>
+          <div className="-mx-5 mt-4 flex gap-2.5 overflow-x-auto px-5 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden">
+            {EXPLORE_PILLS.map(({ id, label, icon: Icon, tint }) => (
+              <button key={id} type="button" aria-pressed={group === id} onClick={() => setGroup(current => (current === id ? null : id))}
+                className={`inline-flex h-11 shrink-0 items-center gap-2.5 rounded-full px-4 text-[14px] font-medium transition-colors ${group === id ? 'bg-primary/20 text-foreground' : 'bg-white/[0.06] text-foreground/90 hover:bg-white/[0.1]'}`}>
+                <span className="grid h-6 w-6 place-items-center rounded-md text-white" style={{ background: tint }}><Icon className="h-3.5 w-3.5" /></span>{label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </header>
 
-      <div role="tablist" aria-label="Template type" className="mt-6 inline-flex rounded-xl border border-white/[0.08] bg-surface p-1">
+      {tiles.length ? (
+        <section className="mt-8">
+          <div className="flex items-baseline justify-between">
+            <h3 className="font-heading text-[18px] font-semibold">Explore templates</h3>
+            {narrowed || EXPLORE.length <= 12 ? null : <button type="button" onClick={() => setAllTiles(value => !value)} className="hidden h-9 text-[13px] text-muted-foreground hover:text-foreground sm:block">{allTiles ? 'Show fewer' : `See all ${EXPLORE.length}`}</button>}
+          </div>
+          {/* Phones: two rows to swipe through. Computers: a grid. */}
+          <div className={`-mx-5 mt-4 grid grid-flow-col gap-x-3.5 gap-y-5 overflow-x-auto px-5 [scrollbar-width:none] auto-cols-[min(38vw,168px)] sm:mx-0 sm:grid-flow-row sm:auto-cols-auto sm:grid-cols-4 sm:gap-x-5 sm:gap-y-6 sm:overflow-visible sm:px-0 lg:grid-cols-6 [&::-webkit-scrollbar]:hidden ${tiles.length > 4 ? 'grid-rows-2 sm:grid-rows-none' : ''}`}>
+            {tiles.map((item, index) => <TemplateTile key={item.id} id={item.id} name={item.name} width={item.width} height={item.height} onClick={() => navigate('path' in item.open ? item.open.path : `/editor/${encodeURIComponent(createBlankCanvasProject(item.open.canvas))}`)} className={!narrowed && !allTiles && index >= 12 ? 'sm:hidden' : ''} />)}
+          </div>
+        </section>
+      ) : null}
+
+      <div className="mt-10 flex flex-wrap items-center justify-between gap-3">
+        <h3 className="font-heading text-[18px] font-semibold">Ready-made designs</h3>
+        <button type="button" onClick={() => setShowList(true)} className="inline-flex h-10 items-center gap-2 rounded-full bg-primary px-4 text-xs font-semibold text-primary-foreground">
+          <Plus className="h-4 w-4" /> {section === 'motion' ? 'List a motion design' : 'List a flyer'}
+        </button>
+      </div>
+      <p className="mt-1 max-w-2xl text-[13px] leading-6 text-muted-foreground">From Spyda and the community. Sell your own from the canvas or video editor, and earn credits every time someone gets it.</p>
+
+      <div role="tablist" aria-label="Template type" className="mt-4 inline-flex rounded-xl bg-white/[0.05] p-1">
         {([['flyer', 'Flyers', LayoutTemplate], ['motion', 'Motion designs', Clapperboard]] as const).map(([value, label, Icon]) => (
           <button
             key={value}
@@ -477,12 +523,11 @@ export function TemplatesView({ onUseTemplate }: { onUseTemplate: (source: strin
         ))}
       </div>
 
-      <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex gap-2 overflow-x-auto pb-1">
+      <div className="mt-4">
+        <div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {user && <button type="button" onClick={() => { setOwnerOnly(value => !value); setCategory('All') }} className={`spyda-glass h-9 shrink-0 rounded-lg px-4 text-xs font-semibold ${ownerOnly ?'bg-primary/10 text-primary':'text-muted-foreground'}`}>My listings</button>}
           {categories.map(value => <button key={value} type="button" onClick={() => { setCategory(value); setOwnerOnly(false) }} className={`spyda-glass h-9 shrink-0 rounded-lg px-4 text-xs font-semibold ${!ownerOnly && category === value ?'bg-primary/10 text-primary':'text-muted-foreground'}`}>{value}</button>)}
         </div>
-        <label className="flex h-10 items-center gap-2 rounded-lg border border-white/[0.08] bg-surface px-3 sm:w-64"><Search className="h-4 w-4 text-muted-foreground" /><input value={search} onChange={event => setSearch(event.target.value)} placeholder={section === 'motion' ? 'Search motion designs' : 'Search flyers'} className="min-w-0 flex-1 bg-transparent text-sm outline-none" /></label>
       </div>
 
       {marketError && <div className="mt-4 flex items-start gap-2 rounded-lg border border-amber-500/20 bg-amber-500/[0.06] px-4 py-3 text-xs leading-5 text-amber-200"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />{marketError}</div>}
@@ -492,15 +537,17 @@ export function TemplatesView({ onUseTemplate }: { onUseTemplate: (source: strin
         <div className="mt-6 flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Loading community templates…</div>
       )}
 
-      <div className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
+      <div className="mt-6 grid grid-cols-2 gap-x-3.5 gap-y-7 sm:gap-x-5 md:grid-cols-3 xl:grid-cols-4">
         <AnimatePresence mode="popLayout" initial={false}>
         {visible.map(item => {
           const isApplying = applying === item.key
           const paid = item.kind === 'community' && item.price > 0 && !item.owned
           return (
-            <m.article layout="position" layoutDependency={`${section} ${category} ${ownerOnly}`} exit={{ opacity: 0, scale: 0.97, transition: LEAVE }} key={item.key} className="card-in group flex flex-col overflow-hidden rounded-xl bg-surface shadow-none">
-              <div className="relative aspect-[4/5] overflow-hidden bg-[#0a0a0c]">
-                <SecureImage missing={<><LayoutTemplate className="h-7 w-7" strokeWidth={1.4} /><span>Preview unavailable</span></>} clean={!!item.template} src={item.source} alt={`${item.name} template`} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]" />
+            <m.article layout="position" layoutDependency={`${section} ${category} ${ownerOnly}`} exit={{ opacity: 0, scale: 0.97, transition: LEAVE }} key={item.key} className="card-in group flex flex-col">
+              <div className="relative">
+                <TemplateStack tone={toneFor(item.name)} className="aspect-square">
+                <SecureImage missing={<span className="grid aspect-[4/5] h-[100cqh] max-h-full place-content-center justify-items-center gap-2 bg-white text-[11px] text-black/45"><LayoutTemplate className="h-7 w-7" strokeWidth={1.4} />No preview</span>} clean={!!item.template} src={item.source} alt={`${item.name} template`} className="block max-h-[100cqh] max-w-[100cqw]" />
+                </TemplateStack>
                 {item.template?.editable && (
                   <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded bg-primary/90 px-2 py-1 text-[9px] font-semibold uppercase text-primary-foreground" title={item.section === 'motion' ? 'Opens in the video editor with every clip, title and sound' : 'Opens in the canvas with every layer'}>Editable</span>
                 )}
@@ -525,9 +572,9 @@ export function TemplatesView({ onUseTemplate }: { onUseTemplate: (source: strin
                   <button type="button" onClick={() => handleDelete(item)} aria-label={`Remove ${item.name}`} title="Remove listing" className="absolute bottom-2 right-2 flex h-8 w-8 items-center justify-center rounded-lg bg-black/70 text-white/80 opacity-0 transition-opacity hover:text-red-300 group-hover:opacity-100"><Trash2 className="h-4 w-4" /></button>
                 )}
               </div>
-              <div className="flex flex-1 flex-col p-3">
-                <p className="truncate text-sm font-semibold">{item.name}</p>
-                <p className="mt-1 text-[10px] uppercase text-muted-foreground">{item.category}</p>
+              <div className="flex flex-1 flex-col pt-3 text-center">
+                <p className="truncate text-sm font-medium">{item.name}</p>
+                <p className="mt-0.5 text-[11px] text-muted-foreground">{item.category}</p>
                 <button type="button" disabled={applying !== null} onClick={() => handleUse(item)} className="mt-3 inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-primary text-xs font-semibold text-primary-foreground disabled:opacity-50">
                   {isApplying ? <Loader2 className="h-4 w-4 animate-spin" /> : item.section === 'motion' ? <Download className="h-4 w-4" /> : <LayoutTemplate className="h-4 w-4" />}
                   {item.template?.editable

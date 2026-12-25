@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, Check, Clapperboard, ExternalLink, Loader2, Palette, ShieldCheck, Sparkles, UserCog, Users, X } from '../components/ui/icons'
 import BetaBenefits from '../components/beta/BetaBenefits'
+import BetaPost from '../components/beta/BetaPost'
 import TesterPanel from '../components/beta/TesterPanel'
 import { useAuth } from '../lib/AuthContext'
 import { devPreviewEnabled } from '../lib/dev-preview'
@@ -12,15 +13,14 @@ import { DEFAULT_PROGRAM, captureBetaCode, clearBetaCode, endBetaSignUp, fetchMy
 /**
  * spydadesign.xyz/beta: invites graphic designers, motion designers and video
  * editors to test Spyda. Joining needs a Spyda account (visitors are sent to
- * sign up and brought back), then an X account, then the track. The database
- * pays the credits, and the last step opens that track's group.
+ * sign up and brought back), then an X account, then the track, then
+ * one post on X. The admin accepts them from that post, which pays the credits
+ * and opens that track's group.
  */
 
 type Track = {
   id: BetaTrack
   title: string
-  group: string
-  url: string
   icon: typeof Palette
   pitch: string
   tests: string[]
@@ -31,8 +31,6 @@ const TRACKS: Track[] = [
   {
     id: 'graphics',
     title: 'Graphics Designer',
-    group: 'Spyda Graphics Designers',
-    url: 'https://chat.whatsapp.com/F3NJn9QsmDl8dkiqx64dH8',
     icon: Palette,
     pitch: 'Flyers, posters and social posts in Canvas mode.',
     tests: ['Spyda AI flyers from a reference', 'Magic Layers on flat designs', 'Text effects, colour glows and frames', 'Your own fonts and saved elements'],
@@ -41,8 +39,6 @@ const TRACKS: Track[] = [
   {
     id: 'motion',
     title: 'Motion Design',
-    group: 'Spyda Motion Designers',
-    url: 'https://chat.whatsapp.com/KJk733SBg6h2oVu5PLG3SD',
     icon: Sparkles,
     pitch: 'Bring designs to life with animation.',
     tests: ['Animate any layer: enter and loop motion', 'Claude turns a design into motion', 'Design to video in one step', 'Exports for reels and stories'],
@@ -51,8 +47,6 @@ const TRACKS: Track[] = [
   {
     id: 'video',
     title: 'Video Editor',
-    group: 'Spyda Video Editors',
-    url: 'https://chat.whatsapp.com/Bkx48fAXXmkEEhqQJbpckY',
     icon: Clapperboard,
     pitch: 'Cut, caption and export in the Video editor.',
     tests: ['Spyda AI plans your cuts', 'Auto captions, titles and transitions', 'Fast offline export', 'Editing on your phone'],
@@ -86,7 +80,7 @@ function JoinButton({ onClick, label = 'Join the beta', disabled = false }: { on
   )
 }
 
-const PREVIEW_ME: BetaMe = { handle: 'yourname', track: 'graphics', rank: 'senior', removed: false, awards: [{ phase: 1, credits: 5000 }], invited: 2, invite_credits: 1000 }
+const PREVIEW_ME: BetaMe = { status: 'accepted', post_url: null, note: '', handle: 'yourname', track: 'graphics', rank: 'senior', removed: false, awards: [{ phase: 1, credits: 5000 }], invited: 2, invite_credits: 1000 }
 
 export default function Beta() {
   const { session, loading } = useAuth()
@@ -95,7 +89,7 @@ export default function Beta() {
   const signedIn = Boolean(session) || Boolean(preview)
   const [joining, setJoining] = useState(false)
   const [program, setProgram] = useState<BetaProgram>(DEFAULT_PROGRAM)
-  const [me, setMe] = useState<BetaMe | null>(preview === 'member' ? PREVIEW_ME : null)
+  const [me, setMe] = useState<BetaMe | null>(preview && preview !== 'new' ? { ...PREVIEW_ME, status: preview === 'member' ? 'accepted' : preview as BetaMe['status'] } : null)
   const [checked, setChecked] = useState(false)
   const [params, setParams] = useSearchParams()
   const userId = session?.user.id
@@ -114,7 +108,7 @@ export default function Beta() {
     endBetaSignUp()
     let active = true
     setChecked(false)
-    void fetchMyBeta().then(result => { if (active) setMe(result) }).catch(() => undefined).finally(() => { if (active) setChecked(true) })
+    void fetchMyBeta().then(result => { if (active) setMe(result ? { ...result, status: result.status ?? 'accepted' } : null) }).catch(() => undefined).finally(() => { if (active) setChecked(true) })
     return () => { active = false }
   }, [loading, userId])
 
@@ -169,14 +163,14 @@ export default function Beta() {
             We're inviting graphic designers, motion designers and video editors to put every part of Spyda through real work, and tell us what to fix, keep and build next.
           </p>
           <div className="beta-rise mt-8 flex flex-col items-center gap-3" style={{ animationDelay: '240ms' }}>
-            <JoinButton onClick={join} disabled={paused} label={me ? 'See my progress' : program.open ? `Join and get ${(program.phases[0]?.credits ?? 0).toLocaleString()} credits` : 'Joining is paused'} />
+            <JoinButton onClick={join} disabled={paused} label={me ? (me.status === 'posting' || me.status === 'declined' ? 'Finish joining' : 'See my progress') : program.open ? `Join and get ${(program.phases[0]?.credits ?? 0).toLocaleString()} credits` : 'Joining is paused'} />
             <p className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
-              <XLogo className="h-3.5 w-3.5 text-foreground" /> You need a Spyda account and an X account.
+              <XLogo className="h-3.5 w-3.5 text-foreground" /> You need a Spyda account and an active X account.
             </p>
           </div>
         </section>
 
-        {me ? <TesterPanel me={me} program={program} preview={Boolean(preview) && !session} /> : null}
+        {me ? <TesterPanel me={me} program={program} preview={Boolean(preview) && !session} onChange={setMe} onEdit={() => setJoining(true)} /> : null}
 
         <BetaBenefits program={program} />
 
@@ -211,9 +205,9 @@ export default function Beta() {
           <ol className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {[
               { icon: UserCog, title: 'Create your account', text: 'New to Spyda? We open the sign-up page, then bring you straight back here to join.' },
-              { icon: XLogo, title: 'Have an X account', text: 'We only accept testers with an X account, and check it before letting you into the group. Follow @spydadesign while you are there.' },
+              { icon: XLogo, title: 'Add your X account', text: 'We only accept testers with a real, active X account. Follow @spydadesign while you are there.' },
               { icon: Users, title: 'Pick your track', text: 'Graphics Designer, Motion Design or Video Editor. Choose the one closest to your work.' },
-              { icon: ShieldCheck, title: 'Join the group', text: 'Your credits land in your wallet, and you get the link to that track’s WhatsApp group. Share your X handle there and we’ll accept you.' },
+              { icon: ShieldCheck, title: 'Share one post on X', text: 'We write it and give you the flyer. Its views and likes show us your account is active. Once we accept you, your credits land and your WhatsApp group opens.' },
             ].map((step, index) => (
               <li key={step.title} className="relative rounded-[22px] border border-white/[0.08] bg-white/[0.02] p-5">
                 <span className="absolute right-5 top-4 font-heading text-[40px] font-semibold leading-none text-white/[0.06]">{index + 1}</span>
@@ -242,26 +236,23 @@ export default function Beta() {
         <a href="https://x.com/spydadesign" target="_blank" rel="noreferrer" className="hover:text-foreground">@spydadesign on X</a>
       </footer>
 
-      {joining ? <JoinFlow signedIn={signedIn} preview={Boolean(preview) && !session} program={program} onJoined={setMe} onClose={() => setJoining(false)} /> : null}
+      {joining ? <JoinFlow me={me} signedIn={signedIn} preview={Boolean(preview) && !session} program={program} onJoined={setMe} onClose={() => setJoining(false)} /> : null}
     </div>
   )
 }
 
 /**
  * Join. Without a Spyda account it offers the sign-up page first. Then the X
- * account (required), the track, and the group with a reminder to share the
- * X handle there.
+ * account (required), the track, and the post on X that gets them accepted.
  */
-function JoinFlow({ signedIn, preview, program, onJoined, onClose }: { signedIn: boolean; preview: boolean; program: BetaProgram; onJoined: (me: BetaMe) => void; onClose: () => void }) {
+function JoinFlow({ me, signedIn, preview, program, onJoined, onClose }: { me: BetaMe | null; signedIn: boolean; preview: boolean; program: BetaProgram; onJoined: (me: BetaMe) => void; onClose: () => void }) {
   const navigate = useNavigate()
-  const [step, setStep] = useState<'account' | 'x' | 'track' | 'done'>(signedIn ? 'x' : 'account')
+  const [step, setStep] = useState<'account' | 'x' | 'track' | 'post'>(signedIn ? 'x' : 'account')
   const [saving, setSaving] = useState<Track['id'] | null>(null)
   const [error, setError] = useState('')
-  const [handle, setHandle] = useState('')
+  const [handle, setHandle] = useState(me?.handle ?? '')
   const [confirmed, setConfirmed] = useState(false)
-  const [picked, setPicked] = useState<Track | null>(null)
   const [closing, setClosing] = useState(false)
-  const [copied, setCopied] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const clean = handle.trim().replace(/^@/, '')
   const valid = X_HANDLE.test(handle.trim())
@@ -281,7 +272,7 @@ function JoinFlow({ signedIn, preview, program, onJoined, onClose }: { signedIn:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const steps = ['account', 'x', 'track', 'done'] as const
+  const steps = ['account', 'x', 'track', 'post'] as const
   const first = (program.phases[0]?.credits ?? 0).toLocaleString()
 
   const toAccount = (mode: 'signup' | 'signin') => {
@@ -294,11 +285,10 @@ function JoinFlow({ signedIn, preview, program, onJoined, onClose }: { signedIn:
     setSaving(track.id)
     setError('')
     try {
-      const joined = preview ? { ...PREVIEW_ME, handle: clean, rank: null, invited: 0, invite_credits: 0 } : await joinBeta(clean, track.id, pendingBetaCode())
+      const joined = preview ? { ...PREVIEW_ME, status: 'posting' as const, handle: clean, track: track.id, rank: null, awards: [], invited: 0, invite_credits: 0 } : await joinBeta(clean, track.id, pendingBetaCode())
       clearBetaCode()
-      setPicked(track)
-      setStep('done')
-      onJoined(joined)
+      onJoined({ ...joined, status: joined.status ?? 'accepted' })
+      setStep('post')
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'We could not add you just now. Try again.')
     } finally {
@@ -311,7 +301,7 @@ function JoinFlow({ signedIn, preview, program, onJoined, onClose }: { signedIn:
       onPointerDown={event => { if (event.target === event.currentTarget) close() }}>
       <div aria-hidden="true" className="spyda-dialog__backdrop pointer-events-none absolute inset-0 bg-black/70 backdrop-blur-[6px]" />
       <div role="dialog" aria-modal="true" aria-labelledby="join-title"
-        className="spyda-dialog__card relative max-h-[92dvh] w-full max-w-[460px] overflow-y-auto rounded-[28px] border border-white/[0.1] bg-[linear-gradient(180deg,#14201b_0%,#0d1210_55%,#0a0c0b_100%)] p-6 shadow-[0_30px_80px_rgba(0,0,0,0.6)]">
+        className="spyda-dialog__card relative max-h-[92dvh] w-full max-w-[460px] overflow-y-auto overflow-x-hidden rounded-[28px] border border-white/[0.1] bg-[linear-gradient(180deg,#14201b_0%,#0d1210_55%,#0a0c0b_100%)] p-6 shadow-[0_30px_80px_rgba(0,0,0,0.6)]">
         <span aria-hidden="true" className="spyda-dialog__sheen pointer-events-none absolute inset-0" />
         <div className="relative mb-5 flex items-center gap-2">
           {step === 'track' ? (
@@ -343,7 +333,7 @@ function JoinFlow({ signedIn, preview, program, onJoined, onClose }: { signedIn:
             <span className="grid h-12 w-12 place-items-center rounded-2xl bg-white text-black"><XLogo className="h-5 w-5" /></span>
             <h2 id="join-title" className="mt-4 font-heading text-[21px] font-semibold">Next, your X account</h2>
             <p className="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
-              Testers are only accepted with an X account. We check it before letting you into the group, so have it ready before you pick a track.
+              Use your own, active account. You'll share one post from it, and we look at that post's <span className="font-semibold text-foreground">views and likes</span> to accept you.
             </p>
             <form className="mt-5 space-y-3" onSubmit={event => { event.preventDefault(); if (valid && confirmed) setStep('track') }}>
               <label className="block">
@@ -354,10 +344,11 @@ function JoinFlow({ signedIn, preview, program, onJoined, onClose }: { signedIn:
                     placeholder="yourname" aria-invalid={Boolean(handle) && !valid} className="h-full min-w-0 flex-1 bg-transparent pl-0.5 text-[16px] outline-none placeholder:text-muted-foreground/50" />
                 </span>
                 {handle && !valid ? <span className="mt-1 block text-[11px] text-red-300">Up to 15 letters, numbers or underscores.</span> : null}
+                {valid ? <a href={`https://x.com/${clean}`} target="_blank" rel="noreferrer" className="mt-1.5 inline-flex items-center gap-1 text-[12px] text-primary hover:underline">Check that @{clean} is you <ExternalLink className="h-3 w-3" /></a> : null}
               </label>
               <label className="flex cursor-pointer items-start gap-2.5 rounded-2xl bg-white/[0.03] p-3 text-[12.5px] leading-snug text-foreground/85">
                 <input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-[#9dfab0]" />
-                This is my X account, and I'll share it in the group so I can be accepted.
+                This is my own X account. I'll post once about joining, and I know its views and likes decide if I'm accepted.
               </label>
               <button type="submit" disabled={!valid || !confirmed}
                 className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-primary font-heading text-[13px] font-semibold text-primary-foreground transition-[opacity,transform] active:scale-[0.98] disabled:opacity-35">
@@ -372,7 +363,7 @@ function JoinFlow({ signedIn, preview, program, onJoined, onClose }: { signedIn:
         ) : step === 'track' ? (
           <div key="track" className="beta-step relative">
             <h2 id="join-title" className="font-heading text-[21px] font-semibold">What will you test?</h2>
-            <p className="mt-1.5 text-[13px] text-muted-foreground">Pick one to join. {first} credits go to your wallet right away.</p>
+            <p className="mt-1.5 text-[13px] text-muted-foreground">Pick one. Your post on X will say this is what you're testing.</p>
             {error ? <p role="alert" className="mt-4 rounded-2xl bg-red-500/[0.12] px-4 py-3 text-[13px] leading-snug text-red-200">{error}</p> : null}
             <div className="mt-5 space-y-2.5">
               {TRACKS.map((track, index) => (
@@ -393,24 +384,9 @@ function JoinFlow({ signedIn, preview, program, onJoined, onClose }: { signedIn:
             </div>
             <p className="mt-4 text-center text-[11.5px] text-muted-foreground">Joining as <span className="font-semibold text-foreground">@{clean}</span></p>
           </div>
-        ) : picked ? (
-          <div key="done" className="beta-step relative text-center">
-            <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-primary/15 text-primary ring-1 ring-primary/30"><Check className="h-6 w-6" /></span>
-            <h2 id="join-title" className="mt-4 font-heading text-[21px] font-semibold">You're in the beta</h2>
-            <p className="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
-              {first} Spyda Credits are in your wallet. Now join {picked.group} on WhatsApp and send your X handle there, so we can accept you.
-            </p>
-            <div className="mx-auto mt-5 flex max-w-[300px] items-center gap-2 rounded-2xl border border-white/[0.1] bg-black/30 p-1.5 pl-4">
-              <XLogo className="h-4 w-4 shrink-0" />
-              <span className="min-w-0 flex-1 truncate text-left font-semibold">@{clean}</span>
-              <button type="button" onClick={() => { void navigator.clipboard?.writeText(`@${clean}`).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1600) }) }}
-                className="h-9 rounded-xl bg-white/[0.08] px-3 text-[12px] font-semibold hover:bg-white/[0.14]">{copied ? 'Copied' : 'Copy'}</button>
-            </div>
-            <a href={picked.url} target="_blank" rel="noreferrer"
-              className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-primary font-heading text-[13px] font-semibold text-primary-foreground active:scale-[0.98]">
-              Open the WhatsApp group <ExternalLink className="h-4 w-4" />
-            </a>
-            <button type="button" onClick={close} className="mt-3 text-[12px] text-muted-foreground hover:text-foreground">See my progress and invite link</button>
+        ) : me ? (
+          <div key="post" className="beta-step relative">
+            <BetaPost me={me} credits={program.phases[0]?.credits ?? 0} preview={preview} onChange={onJoined} onEdit={() => setStep('x')} />
           </div>
         ) : null}
       </div>

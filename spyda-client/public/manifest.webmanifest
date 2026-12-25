@@ -9,6 +9,17 @@
   "background_color": "#050606",
   "theme_color": "#050606",
   "prefer_related_applications": false,
+  "share_target": {
+    "action": "/shared",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url",
+      "files": [{ "name": "pictures", "accept": ["image/png", "image/jpeg", "image/webp", "image/*"] }]
+    }
+  },
   "categories": ["design", "productivity", "graphics"],
   "icons": [
     {

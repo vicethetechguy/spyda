@@ -10,9 +10,11 @@ import { devPreviewEnabled } from '../lib/dev-preview'
 import { IMAGE_FORMATS, canWriteWebp, convertImage, formatOfName, type ImageFormat } from '../lib/image-format'
 import { MOTION_FORMATS, isMotion, type MotionFormat } from '../lib/animation-export'
 import { isFreePeriod } from '../lib/free-period'
+import { useSheetDrag } from '../lib/useSheetDrag'
 
 /**
- * Every download in Spyda goes through here. A Spyda card shows the price
+ * Every download in Spyda goes through here: a sheet from the bottom on phones,
+ * a card on computers, with the design, its progress and Cancel. It shows the price
  * (100 credits, +50 with the compressor) and the balance; the file is built
  * (and compressed, when the switch is on), then charged, and only saved once
  * the charge succeeds — so nothing is debited for a download that never
@@ -42,6 +44,10 @@ export type DownloadRequest = {
   format?: ImageFormat | MotionFormat
   /** Designs that can move: adds MP4 and GIF to the formats. `watermark` marks every frame, for a free download. */
   animation?: { moving: boolean; seconds: number; produce: (format: MotionFormat, report: (progress: number, label?: string) => void, watermark: boolean) => Promise<Blob> }
+  /** What the sheet shows while the file is made. Otherwise the file itself, once it is ready. */
+  preview?: string | null | (() => string | null)
+  /** Always free (subtitles, the beta flyer): no price, it starts right away. */
+  gratis?: boolean
   /** Pictures: start with rounded corners on or off. Otherwise the user's last pick. */
   rounded?: boolean
 }
@@ -52,9 +58,16 @@ const savedFormat = (): ImageFormat | null => {
 
 type Phase =
   | { step: 'confirm' }
-  | { step: 'working'; label: string; progress: number }
+  | { step: 'working'; label: string; progress: number; charging?: boolean }
   | { step: 'done'; before: number; after: number; compressed: boolean; charged: number; balance: number | null; name: string; free?: boolean; repeat?: boolean }
   | { step: 'error'; message: string }
+
+/** Thrown into the work when the person presses Cancel. */
+export class DownloadCancelled extends Error {
+  constructor() { super('Download cancelled.'); this.name = 'DownloadCancelled' }
+}
+
+type Preview = { url: string; video: boolean }
 
 type Pending = { request: DownloadRequest; resolve: (ok: boolean) => void }
 
@@ -121,10 +134,21 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
     return !on
   })
   const closeTimer = useRef(0)
+  /** The download being made; Cancel turns it over, and whatever it still finishes is thrown away. */
+  const run = useRef({ cancelled: false })
+  const [preview, setPreview] = useState<Preview | null>(null)
+  const [closing, setClosing] = useState(false)
+  const madePreview = useRef('')
+  const dropPreview = () => { if (madePreview.current) URL.revokeObjectURL(madePreview.current); madePreview.current = '' }
 
   const download = useCallback((request: DownloadRequest) => new Promise<boolean>(resolve => {
     window.clearTimeout(closeTimer.current)
-    setPhase({ step: 'confirm' })
+    dropPreview()
+    let picture: string | null = null
+    try { picture = (typeof request.preview === 'function' ? request.preview() : request.preview) || null } catch { /* a design with a picture from another site cannot be read */ }
+    setPreview(picture ? { url: picture, video: false } : null)
+    setClosing(false)
+    setPhase(request.gratis ? { step: 'working', label: 'Preparing your file…', progress: 0 } : { step: 'confirm' })
     setPaid(request.project && user ? null : false)
     const start = request.format ?? savedFormat() ?? 'png'
     setFormat(start === 'webp' && !canWriteWebp() ? 'png' : start)
@@ -137,7 +161,7 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
 
   // The balance, for the card.
   useEffect(() => {
-    if (!pending || !user) { setBalance(null); return }
+    if (!pending || !user || pending.request.gratis) { setBalance(null); return }
     let active = true
     void Promise.resolve(supabase.from('profiles').select('wallet_balance').eq('id', user.id).maybeSingle()).then(({ data }) => {
       if (active) setBalance(data ? Number(data.wallet_balance ?? 0) : null)
@@ -160,10 +184,19 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
     try { window.localStorage.setItem('spyda.compressDownloads', String(compress)) } catch { /* storage off */ }
   }, [compress])
 
+  /** Slides the sheet away, then lets it go. */
+  const dismiss = useCallback((after = 0) => {
+    window.clearTimeout(closeTimer.current)
+    closeTimer.current = window.setTimeout(() => {
+      setClosing(true)
+      closeTimer.current = window.setTimeout(() => { setPending(null); setClosing(false); setPreview(null); dropPreview() }, 220)
+    }, after)
+  }, [])
   const finish = useCallback((ok: boolean) => {
     pending?.resolve(ok)
-    setPending(null)
-  }, [pending])
+    dismiss()
+  }, [dismiss, pending])
+  const cancel = () => { run.current.cancelled = true; finish(false) }
 
   const request = pending?.request
   const isImage = request?.kind === 'image'
@@ -185,86 +218,150 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
   // Pictures and videos can be saved without credits, watermarked.
   const canGoFree = !paid && (request?.kind === 'image' || request?.kind === 'video')
 
+  /** A new piece of work, and the check it makes at every step: after Cancel nothing is charged or saved. */
+  const begin = () => {
+    const mine = { cancelled: false }
+    run.current = mine
+    const startedAt = Date.now()
+    const check = () => { if (mine.cancelled) throw new DownloadCancelled() }
+    return {
+      mine,
+      check,
+      show: (blob: Blob) => {
+        check()
+        if (preview || !/^(image|video)\//.test(blob.type)) return
+        madePreview.current = URL.createObjectURL(blob)
+        setPreview({ url: madePreview.current, video: blob.type.startsWith('video/') })
+      },
+      /** Small files are ready at once; the sheet still stays long enough to be read. */
+      settle: async () => { await new Promise(resolve => window.setTimeout(resolve, Math.max(0, 700 - (Date.now() - startedAt)))); check() },
+    }
+  }
+
   const startFree = async () => {
     if (!request) return
+    const { mine, check, show, settle } = begin()
     try {
       setPhase({ step: 'working', label: request.kind === 'video' ? 'Rendering your video…' : 'Preparing your file…', progress: 0 })
-      const report = (progress: number, label?: string) => setPhase(current => (current.step === 'working' ? { step: 'working', label: label ?? current.label, progress: progress * 0.4 } : current))
+      const report = (progress: number, label?: string) => { check(); setPhase(current => (current.step === 'working' ? { step: 'working', label: label ?? current.label, progress: progress * 0.4 } : current)) }
       let blob = motion ? await motion.produce(motion.format, (progress, label) => report(progress * 2.4, label), true) : await request.produce(report)
+      check()
       let name = fileName
       if (motion) name = named(name, blob)
       else if (isImage && !isMotion(format)) {
         setPhase({ step: 'working', label: 'Adding the Spyda watermark…', progress: 0.5 })
         blob = await watermarkImage(blob)
+        check()
         setPhase({ step: 'working', label: `Saving as ${format.toUpperCase()}…`, progress: 0.8 })
         blob = await convertImage(blob, format, 0.95, rounded)
       } else {
         setPhase({ step: 'working', label: 'Adding the Spyda watermark — this plays through once…', progress: 0.4 })
-        blob = await watermarkVideo(blob, progress => setPhase({ step: 'working', label: 'Adding the Spyda watermark — this plays through once…', progress: 0.4 + progress * 0.58 }))
+        blob = await watermarkVideo(blob, progress => { if (!mine.cancelled) setPhase({ step: 'working', label: 'Adding the Spyda watermark — this plays through once…', progress: 0.4 + progress * 0.58 }) })
         const ext = blob.type.includes('mp4') ? 'mp4' : 'webm'
         name = /\.[a-z0-9]+$/i.test(name) ? name.replace(/\.[a-z0-9]+$/i, `.${ext}`) : `${name}.${ext}`
       }
+      show(blob)
+      await settle()
       saveBlob(blob, name)
       setPhase({ step: 'done', before: blob.size, after: blob.size, compressed: false, charged: 0, balance: null, name, free: true })
       pending?.resolve(true)
-      closeTimer.current = window.setTimeout(() => setPending(null), 3200)
+      dismiss(3200)
     } catch (error) {
+      if (mine.cancelled) return
       setPhase({ step: 'error', message: error instanceof Error ? error.message : 'The download did not finish.' })
     }
   }
 
   const start = async () => {
     if (!request) return
+    const { mine, check, show, settle } = begin()
     try {
       setPhase({ step: 'working', label: request.kind === 'video' ? 'Rendering your video…' : 'Preparing your file…', progress: 0 })
-      const report = (progress: number, label?: string) => setPhase(current => (current.step === 'working' ? { step: 'working', label: label ?? current.label, progress: useCompressor ? progress * 0.6 : progress } : current))
+      const report = (progress: number, label?: string) => { check(); setPhase(current => (current.step === 'working' ? { step: 'working', label: label ?? current.label, progress: useCompressor ? progress * 0.6 : progress } : current)) }
       let blob = motion ? await motion.produce(motion.format, report, false) : await request.produce(report)
+      check()
       let name = motion ? named(fileName, blob) : fileName
       // The file is made in the picked format, whatever the source was stored as.
       if (isImage && !isMotion(format)) {
         setPhase({ step: 'working', label: `Saving as ${format.toUpperCase()}…`, progress: 0.5 })
         blob = await convertImage(blob, format, 0.95, rounded)
       }
+      show(blob)
       const before = blob.size
       let compressed = false
       if (useCompressor) {
         setPhase({ step: 'working', label: request.kind === 'video' ? 'Compressing — keeping every detail…' : 'Compressing — checking every pixel…', progress: 0.6 })
         const result = request.kind === 'video'
-          ? await compressVideo(blob, name, progress => setPhase({ step: 'working', label: 'Compressing — keeping every detail…', progress: 0.6 + progress * 0.37 }))
+          ? await compressVideo(blob, name, progress => { if (!mine.cancelled) setPhase({ step: 'working', label: 'Compressing — keeping every detail…', progress: 0.6 + progress * 0.37 }) })
           : await compressImage(blob, name, isImage && (format === 'jpg' || format === 'webp') ? format : undefined)
         blob = result.blob
         name = result.name
         compressed = result.compressed
       }
-      setPhase({ step: 'working', label: 'Finishing your download…', progress: 0.98 })
+      await settle()
+      // From here it is being paid for and saved, so it can no longer be cancelled.
+      setPhase({ step: 'working', label: 'Saving your file…', progress: 1, charging: true })
       // Charged only now that the file is ready; the compressor is only billed when it saved space.
-      const charge = await chargeDownload(motion ? { ...request, kind: 'video' } : request, compressed, name, Boolean(user))
+      const charge = request.gratis ? { balance: null, charged: 0 } : await chargeDownload(motion ? { ...request, kind: 'video' } : request, compressed, name, Boolean(user))
       saveBlob(blob, name)
       if (request.unlocks?.length) unlock(request.unlocks)
-      setPhase({ step: 'done', before, after: blob.size, compressed, charged: charge.charged, balance: charge.balance, name, repeat: Boolean(user) && charge.charged === 0 })
+      setPhase({ step: 'done', before, after: blob.size, compressed, charged: charge.charged, balance: charge.balance, name, free: request.gratis, repeat: Boolean(user) && charge.charged === 0 })
       pending?.resolve(true)
-      closeTimer.current = window.setTimeout(() => setPending(null), compressed ? 4200 : 2600)
+      dismiss(compressed ? 4200 : 2600)
     } catch (error) {
+      if (mine.cancelled) return
       setPhase({ step: 'error', message: error instanceof Error ? error.message : 'The download did not finish. Nothing was charged.' })
     }
   }
 
   const working = phase.step === 'working'
+  const charging = phase.step === 'working' && Boolean(phase.charging)
+  const leave = () => { if (working) { if (!charging) cancel() } else finish(phase.step === 'done') }
+  const { drag, handle } = useSheetDrag(leave, !charging)
+
+  // Always-free files start by themselves.
+  const started = useRef<Pending | null>(null)
+  useEffect(() => {
+    if (!pending?.request.gratis || started.current === pending) return
+    started.current = pending
+    void start()
+  })
+
+  // A phone that locks its screen stops the work, so the screen stays on while a file is made.
+  useEffect(() => {
+    if (!working || !('wakeLock' in navigator)) return
+    let lock: WakeLockSentinel | null = null, over = false
+    void navigator.wakeLock.request('screen').then(held => { if (over) void held.release(); else lock = held }).catch(() => undefined)
+    return () => { over = true; void lock?.release().catch(() => undefined) }
+  }, [working])
+
+  const percent = phase.step === 'working' ? Math.round(phase.progress * 100) : 0
 
   return (
     <DownloadContext.Provider value={download}>
       {children}
       {pending && request ? (
-        <div className="fixed inset-0 z-[900] flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm" onPointerDown={event => { if (event.target === event.currentTarget && !working) finish(false) }}>
-          <div role="dialog" aria-modal="true" aria-label="Download" className="spyda-select-menu w-full max-w-[380px] rounded-2xl border border-white/[0.1] bg-[#15161a]/95 p-5 text-foreground shadow-[0_30px_80px_rgba(0,0,0,0.6)]">
-            <div className="flex items-start gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary"><Download className="h-5 w-5" /></span>
-              <div className="min-w-0 flex-1">
-                <h2 className="text-[15px] font-semibold">{phase.step === 'done' ? 'Downloaded' : request.title ?? 'Download'}</h2>
-                <p className="truncate text-[11px] text-muted-foreground">{phase.step === 'done' ? phase.name : fileName}</p>
+        <div data-closing={closing || undefined} className="download-sheet fixed inset-0 z-[900] flex items-end justify-center sm:items-center sm:p-4" onKeyDown={event => { event.stopPropagation(); if (event.key === 'Escape') leave() }}>
+          <div aria-hidden="true" className="download-sheet__shade absolute inset-0 bg-black/55 backdrop-blur-[3px]" onClick={() => { if (!working) finish(phase.step === 'done') }} />
+          <div role="dialog" aria-modal="true" aria-label="Download"
+            className="download-sheet__card relative flex max-h-[94dvh] w-full flex-col rounded-t-[26px] bg-[#15161a] text-foreground shadow-[0_-20px_70px_rgba(0,0,0,0.55)] sm:max-w-[440px] sm:rounded-[24px] sm:shadow-[0_30px_80px_rgba(0,0,0,0.6)]"
+            style={drag ? { transform: `translateY(${drag}px)`, transition: 'none' } : undefined}>
+            <div {...handle} className="shrink-0 touch-none select-none px-5 pt-2.5 sm:touch-auto sm:pt-4">
+              <span aria-hidden="true" className="mx-auto block h-1 w-11 rounded-full bg-white/25 sm:hidden" />
+              <div className="flex items-center gap-3 pb-2 pt-2 sm:pt-0">
+                {phase.step === 'done' ? <Check className="h-5 w-5 shrink-0 text-primary" /> : <Download className="h-5 w-5 shrink-0" />}
+                <h2 className="min-w-0 flex-1 truncate font-heading text-[17px] font-semibold">{working ? 'Downloading' : phase.step === 'done' ? 'Downloaded' : phase.step === 'error' ? 'Download stopped' : request.title ?? 'Download'}</h2>
+                {charging ? null : <button type="button" onClick={leave} aria-label={working ? 'Cancel the download' : 'Close'} className="-mr-2 grid h-10 w-10 place-items-center rounded-full text-muted-foreground hover:bg-white/[0.08] hover:text-foreground"><X className="h-[18px] w-[18px]" /></button>}
               </div>
-              {!working ? <button type="button" onClick={() => finish(phase.step === 'done')} aria-label="Close" className="rounded-md p-1 text-muted-foreground hover:bg-white/[0.08] hover:text-foreground"><X className="h-4 w-4" /></button> : null}
             </div>
+
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+            <div className={`grid place-items-center overflow-hidden rounded-2xl bg-white/[0.05] p-3 transition-[height] duration-300 motion-reduce:transition-none ${phase.step === 'confirm' ? 'h-[min(17dvh,132px)]' : 'h-[min(34dvh,264px)]'}`}>
+              {preview?.video ? <video src={preview.url} muted autoPlay loop playsInline className="h-full min-h-0 max-w-full rounded-lg object-contain" />
+                : preview ? <img src={preview.url} alt="" className="h-full min-h-0 max-w-full rounded-lg object-contain drop-shadow-[0_8px_24px_rgba(0,0,0,0.35)]" />
+                  : <span className="grid aspect-[4/5] h-full max-h-[150px] place-items-center rounded-xl bg-white/[0.07] font-heading text-[15px] font-semibold uppercase text-muted-foreground">{(fileName.match(/\.([a-z0-9]{2,5})$/i)?.[1] ?? 'File')}</span>}
+            </div>
+            <p className="mt-3 truncate font-heading text-[15px] font-semibold" title={fileName}>{phase.step === 'done' ? phase.name : fileName}</p>
 
             {phase.step === 'confirm' ? (
               <>
@@ -276,7 +373,7 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
                         const off = option.id === 'webp' && !canWriteWebp()
                         return (
                           <button key={option.id} type="button" role="radio" aria-checked={format === option.id} aria-label={option.label} disabled={off} onClick={() => pickFormat(option.id)} title={off ? 'This browser cannot save WebP' : option.hint}
-                            className={`h-8 rounded-lg text-[12px] font-semibold transition-colors disabled:opacity-35 ${format === option.id ? 'bg-primary/[0.15] text-primary ring-1 ring-inset ring-primary/40' : 'text-muted-foreground hover:bg-white/[0.06] hover:text-foreground'}`}>
+                            className={`h-8 rounded-lg text-[12px] font-semibold transition-colors disabled:opacity-35 ${format === option.id ? 'bg-primary/[0.15] text-primary' : 'text-muted-foreground hover:bg-white/[0.06] hover:text-foreground'}`}>
                             {option.label}
                           </button>
                         )
@@ -304,7 +401,7 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
                   </button>
                 ) : null}
                 {paid ? (
-                  <p className="mt-4 flex items-start gap-2.5 rounded-xl border border-primary/30 bg-primary/[0.07] p-3 text-[12px] leading-5">
+                  <p className="mt-4 flex items-start gap-2.5 rounded-xl bg-primary/[0.07] p-3 text-[12px] leading-5">
                     {gift ? <Gift className="mt-0.5 h-4 w-4 shrink-0 text-primary" /> : <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" />}
                     {gift ? <span><b className="block font-semibold text-primary">Free for Christmas</b>Every download is free until January 1, with no watermark. No credits are taken.</span>
                       : <span><b className="block font-semibold text-primary">Already paid for</b>You have downloaded this project before, so it is free now, on every device you sign in to.</span>}
@@ -335,32 +432,36 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
                 ) : null}
               </>
             ) : phase.step === 'working' ? (
-              <div className="mt-5">
-                <p className="flex items-center gap-2 text-[12px]"><Loader2 className="h-3.5 w-3.5 animate-spin text-primary" /> {phase.label}</p>
-                <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-primary transition-[width] duration-300" style={{ width: `${Math.round(phase.progress * 100)}%` }} /></div>
-                <p className="mt-2 text-[10px] text-muted-foreground">Keep this tab open.{gift ? '' : ' Nothing is charged until the file is ready.'}</p>
+              <div className="mt-1">
+                <p className="text-[13px] leading-relaxed text-muted-foreground">Your download has started. Please don't close Spyda or lock your screen until it finishes.{gift || request.gratis ? '' : ' Nothing is charged until the file is ready.'}</p>
+                <div role="progressbar" aria-label="Download progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} className="mt-4 h-2.5 overflow-hidden rounded-full bg-white/10">
+                  <div className="download-bar h-full rounded-full text-primary" style={{ width: `${Math.max(7, percent)}%` }} />
+                </div>
+                <p className="mt-2 flex justify-between gap-3 text-[12px] text-muted-foreground"><span className="truncate">{phase.label}</span><span className="tabular-nums">{percent}%</span></p>
+                <button type="button" onClick={cancel} disabled={charging} className="spyda-glass mt-4 h-12 w-full rounded-2xl text-[14px] font-semibold disabled:opacity-40">Cancel</button>
               </div>
             ) : phase.step === 'done' ? (
               <div className="mt-4 space-y-3">
                 {phase.compressed ? (
-                  <div className="rounded-xl border border-primary/30 bg-primary/[0.07] p-3">
+                  <div className="rounded-xl bg-primary/[0.07] p-3">
                     <p className="text-[22px] font-bold text-primary">{Math.round((1 - phase.after / Math.max(1, phase.before)) * 100)}% smaller</p>
                     <p className="text-[11px] text-muted-foreground">{formatBytes(phase.before)} → {formatBytes(phase.after)}, same quality</p>
                   </div>
                 ) : useCompressor ? (
                   <p className="rounded-xl bg-white/[0.03] p-3 text-[11px] text-muted-foreground">This file was already as small as it can be without losing quality, so it was kept as it is{gift ? '' : ' and the compressor was not charged'}.</p>
                 ) : null}
-                <p className="flex items-center gap-2 text-[12px]"><Check className="h-4 w-4 text-primary" /> {phase.free ? 'Saved with the Spyda watermark · no credits used' : gift ? 'Free for Christmas · no credits used' : phase.repeat ? 'Free: you already paid for this project' : phase.charged ? `${phase.charged} credits used` : 'Saved (preview: no credits charged)'}{phase.balance != null ? ` · ${phase.balance.toLocaleString()} left` : ''}</p>
+                <p className="flex items-center gap-2 text-[12px]"><Check className="h-4 w-4 text-primary" /> {request.gratis ? 'Saved to your device' : phase.free ? 'Saved with the Spyda watermark · no credits used' : gift ? 'Free for Christmas · no credits used' : phase.repeat ? 'Free: you already paid for this project' : phase.charged ? `${phase.charged} credits used` : 'Saved (preview: no credits charged)'}{phase.balance != null ? ` · ${phase.balance.toLocaleString()} left` : ''}</p>
               </div>
             ) : (
               <div className="mt-4 space-y-3">
-                <p className="rounded-xl border border-red-400/30 bg-red-500/10 p-3 text-[12px] leading-5 text-red-100">{phase.message}</p>
+                <p className="rounded-xl bg-red-500/10 p-3 text-[12px] leading-5 text-red-100">{phase.message}</p>
                 <div className="grid grid-cols-2 gap-2">
                   <button type="button" onClick={() => finish(false)} className="spyda-glass h-9 rounded-xl text-[12px] font-semibold hover:bg-white/[0.06]">Close</button>
                   <button type="button" onClick={() => setPhase({ step: 'confirm' })} className="h-9 rounded-xl bg-primary text-[12px] font-semibold text-primary-foreground">Try again</button>
                 </div>
               </div>
             )}
+            </div>
           </div>
         </div>
       ) : null}

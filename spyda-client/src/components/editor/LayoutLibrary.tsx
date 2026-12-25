@@ -5,6 +5,7 @@ import { TEMPLATE_LIBRARY } from '../../lib/flyer-templates'
 import { listLayouts, removeLayout, writeLayout, weeklyFlyer, pictureTemplate, type Layout } from '../../lib/my-layouts'
 import { putAsset } from '../../lib/asset-store'
 import { Check, LayoutTemplate, Lock, Search, Trash2 } from '../ui/icons'
+import { TemplateStack, toneFor } from '../templates/TemplateTile'
 import EditorDialog, { ui } from './EditorDialog'
 
 type Tab = 'browse' | 'mine' | 'save'
@@ -14,11 +15,9 @@ const TABS: [Tab, string][] = [['browse', 'Templates'], ['mine', 'My layouts'], 
 function Tile({ preview, name, detail, onClick, children }: { preview: React.ReactNode; name: string; detail: string; onClick?: () => void; children?: React.ReactNode }) {
   const body = (
     <>
-      <span className="flex aspect-[4/5] w-full items-center justify-center overflow-hidden rounded-xl bg-[#17191c] ring-1 ring-white/[0.05] transition-[box-shadow,background-color] group-hover:bg-[#1c1f22] group-hover:ring-primary/30 group-focus-visible:ring-2 group-focus-visible:ring-primary">
-        {preview}
-      </span>
-      <span className="mt-2 block truncate text-[12.5px] font-medium text-foreground">{name}</span>
-      <span className="block truncate text-[10.5px] text-muted-foreground">{detail}</span>
+      <TemplateStack tone={toneFor(name)} className="aspect-square group-focus-visible:ring-2 group-focus-visible:ring-primary">{preview}</TemplateStack>
+      <span className="mt-2.5 block truncate text-center text-[12.5px] font-medium text-foreground">{name}</span>
+      <span className="block truncate text-center text-[10.5px] text-muted-foreground">{detail}</span>
     </>
   )
   return onClick
@@ -131,7 +130,7 @@ export default function LayoutLibrary({ source, title, onSave, onOpen, onClose }
                   name="Weekly event"
                   detail="Editable text layers"
                   onClick={() => void run(async () => onOpen(weeklyFlyer(), 'Weekly event'))}
-                  preview={<span className="px-3 text-center font-heading text-[17px] font-black leading-5 tracking-wide text-orange-300">MATCH<br />NIGHT</span>}
+                  preview={<span className="grid aspect-[4/5] h-[100cqh] place-items-center bg-[#1b1030] text-center font-heading text-[17px] font-black leading-5 tracking-wide text-orange-300"><span>MATCH<br />NIGHT</span></span>}
                 />
               ) : null}
               {templates.map(([n, , src]) => (
@@ -145,7 +144,7 @@ export default function LayoutLibrary({ source, title, onSave, onOpen, onClose }
                     if (!res.ok) throw Error('Could not load the template image.')
                     onOpen(pictureTemplate(n, image.naturalWidth, image.naturalHeight, 'asset:' + await putAsset(await res.blob())), n)
                   })}
-                  preview={<SecureImage className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" src={src} alt="" />}
+                  preview={<SecureImage className="block max-h-[100cqh] max-w-[100cqw]" src={src} alt="" />}
                 />
               ))}
             </div>
@@ -157,7 +156,7 @@ export default function LayoutLibrary({ source, title, onSave, onOpen, onClose }
                 key={l.id}
                 name={l.name}
                 detail={`${l.doc.canvas.width} × ${l.doc.canvas.height}`}
-                preview={l.preview ? <img src={l.preview} alt="" className="h-full w-full object-contain" /> : <LayoutTemplate className="h-6 w-6 text-muted-foreground" />}
+                preview={l.preview ? <img src={l.preview} alt="" className="block max-h-[100cqh] max-w-[100cqw] bg-white" /> : <span className="grid aspect-[4/5] h-[100cqh] place-items-center bg-white text-black/40"><LayoutTemplate className="h-6 w-6" /></span>}
               >
                 <div className="mt-2 flex items-center gap-1.5">
                   <button type="button" className={`${ui.primary} h-8 flex-1 px-3 text-[11px]`} onClick={() => void run(async () => onOpen(l.doc, l.name))}>Use layout</button>
