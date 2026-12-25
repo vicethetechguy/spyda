@@ -110,7 +110,7 @@ export default function DesignBrowser({ onPicture }: { onPicture: (file: File) =
         })} className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-primary px-4 text-[13px] font-semibold text-primary-foreground transition-transform active:scale-[0.97] disabled:opacity-60 lg:h-10"><ClipboardPaste className="h-4 w-4" /> Paste</button>
       </form>
 
-      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-3 pb-[max(1rem,env(safe-area-inset-bottom))] [scrollbar-color:rgba(255,255,255,0.22)_transparent] [scrollbar-width:thin]">
+      <div key={found?.title ?? 'sites'} className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-3 pb-[max(1rem,env(safe-area-inset-bottom))] [scrollbar-color:rgba(255,255,255,0.22)_transparent] [scrollbar-width:thin]">
         {busy ? <p role="status" className="flex items-center gap-2 text-[12.5px] text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> {busy}…</p>
           : note ? <p role="status" className={`rounded-xl px-3 py-2.5 text-[12.5px] leading-relaxed ${note.bad ? 'bg-amber-400/10 text-amber-100' : 'bg-primary/10 text-foreground'}`}>{note.text}</p> : null}
 
@@ -124,7 +124,7 @@ export default function DesignBrowser({ onPicture }: { onPicture: (file: File) =
               <div className="-mx-3 mb-3 flex gap-2 overflow-x-auto px-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 {DESIGN_SITES.filter(site => site.search).map(site => (
                   <button key={site.name} type="button" onClick={() => openSite(siteAddress(site, words))} className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full bg-white/[0.07] pl-1.5 pr-3 text-[12px] font-medium transition-transform active:scale-[0.96]">
-                    <span className="grid h-6 w-6 place-items-center rounded-full text-[10px] font-bold" style={{ background: site.color, color: site.ink ?? '#fff' }}>{site.mark}</span>{site.name}
+                    <img src={`/assets/sites/${site.logo}`} alt="" draggable={false} className="h-6 w-6 rounded-[7px]" />{site.name}
                   </button>
                 ))}
               </div>
@@ -159,7 +159,7 @@ export default function DesignBrowser({ onPicture }: { onPicture: (file: File) =
                 <div className="grid grid-cols-4 gap-x-2 gap-y-3.5">
                   {DESIGN_SITES.filter(site => site.kind === group.id).map(site => (
                     <button key={site.name} type="button" onClick={() => openSite(siteAddress(site, linkIn(words) ? '' : words))} className="group min-w-0 text-center">
-                      <span className="mx-auto grid h-[52px] w-[52px] place-items-center rounded-[15px] font-heading text-[18px] font-bold tracking-tight transition-transform group-active:scale-[0.94]" style={{ background: site.color, color: site.ink ?? '#fff' }}>{site.mark}</span>
+                      <img src={`/assets/sites/${site.logo}`} alt="" width={52} height={52} draggable={false} className="mx-auto h-[52px] w-[52px] rounded-[15px] bg-white/[0.06] transition-transform group-active:scale-[0.94]" />
                       <span className="mt-1.5 block truncate text-[11px] text-foreground/85">{site.name}</span>
                     </button>
                   ))}

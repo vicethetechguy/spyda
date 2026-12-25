@@ -7,33 +7,33 @@ import { supabase } from './supabase'
  * Spyda, pasting it, pasting its link, or dragging it over.
  */
 
-export type DesignSite = { name: string; kind: 'design' | 'motion' | 'free'; color: string; ink?: string; mark: string; home: string; search?: string }
+export type DesignSite = { name: string; kind: 'design' | 'motion' | 'free'; /** The site's own logo, in public/assets/sites. */ logo: string; home: string; search?: string }
 
 /** `%s` is where the search words go. */
 export const DESIGN_SITES: DesignSite[] = [
-  { name: 'Pinterest', kind: 'design', color: '#e60023', mark: 'P', home: 'https://www.pinterest.com/', search: 'https://www.pinterest.com/search/pins/?q=%s' },
-  { name: 'Dribbble', kind: 'design', color: '#ea4c89', mark: 'Dr', home: 'https://dribbble.com/', search: 'https://dribbble.com/search/%s' },
-  { name: 'Behance', kind: 'design', color: '#1769ff', mark: 'Bē', home: 'https://www.behance.net/', search: 'https://www.behance.net/search/projects?search=%s' },
-  { name: 'Instagram', kind: 'design', color: '#c13584', mark: 'Ig', home: 'https://www.instagram.com/', search: 'https://www.instagram.com/explore/search/keyword/?q=%s' },
-  { name: 'Designspiration', kind: 'design', color: '#d7373f', mark: 'Ds', home: 'https://www.designspiration.com/', search: 'https://www.designspiration.com/search/saves/?q=%s' },
-  { name: 'Savee', kind: 'design', color: '#111111', mark: 'Sv', home: 'https://savee.it/', search: 'https://savee.it/search/?q=%s' },
-  { name: 'Cosmos', kind: 'design', color: '#f4f1ea', ink: '#111', mark: 'Co', home: 'https://www.cosmos.so/' },
-  { name: 'ArtStation', kind: 'design', color: '#13aff0', mark: 'As', home: 'https://www.artstation.com/', search: 'https://www.artstation.com/search?query=%s' },
-  { name: 'DeviantArt', kind: 'design', color: '#05cc47', ink: '#06250f', mark: 'Da', home: 'https://www.deviantart.com/', search: 'https://www.deviantart.com/search?q=%s' },
-  { name: 'Awwwards', kind: 'design', color: '#2f3437', mark: 'W.', home: 'https://www.awwwards.com/' },
-  { name: 'Mobbin', kind: 'design', color: '#ffffff', ink: '#111', mark: 'Mo', home: 'https://mobbin.com/' },
-  { name: 'Figma Community', kind: 'design', color: '#a259ff', mark: 'Fg', home: 'https://www.figma.com/community', search: 'https://www.figma.com/community/search?query=%s' },
-  { name: '99designs', kind: 'design', color: '#fe5f50', mark: '99', home: 'https://99designs.com/discover' },
-  { name: 'LottieFiles', kind: 'motion', color: '#00ddb3', ink: '#032b24', mark: 'Lo', home: 'https://lottiefiles.com/', search: 'https://lottiefiles.com/search?q=%s' },
-  { name: 'Vimeo', kind: 'motion', color: '#1ab7ea', ink: '#04222c', mark: 'V', home: 'https://vimeo.com/', search: 'https://vimeo.com/search?q=%s' },
-  { name: 'YouTube', kind: 'motion', color: '#ff0033', mark: 'Yt', home: 'https://www.youtube.com/', search: 'https://www.youtube.com/results?search_query=%s' },
-  { name: 'TikTok', kind: 'motion', color: '#000000', mark: 'Tk', home: 'https://www.tiktok.com/', search: 'https://www.tiktok.com/search?q=%s' },
-  { name: 'Motion Array', kind: 'motion', color: '#4a3aff', mark: 'Ma', home: 'https://motionarray.com/', search: 'https://motionarray.com/browse/?q=%s' },
-  { name: 'Unsplash', kind: 'free', color: '#ffffff', ink: '#111', mark: 'Un', home: 'https://unsplash.com/', search: 'https://unsplash.com/s/photos/%s' },
-  { name: 'Pexels', kind: 'free', color: '#05a081', mark: 'Px', home: 'https://www.pexels.com/', search: 'https://www.pexels.com/search/%s/' },
-  { name: 'Pixabay', kind: 'free', color: '#1f2b37', mark: 'Pb', home: 'https://pixabay.com/', search: 'https://pixabay.com/images/search/%s/' },
-  { name: 'Freepik', kind: 'free', color: '#1273eb', mark: 'Fk', home: 'https://www.freepik.com/', search: 'https://www.freepik.com/search?query=%s' },
-  { name: 'unDraw', kind: 'free', color: '#6c63ff', mark: 'uD', home: 'https://undraw.co/illustrations' },
+  { name: 'Pinterest', kind: 'design', logo: 'pinterest.svg', home: 'https://www.pinterest.com/', search: 'https://www.pinterest.com/search/pins/?q=%s' },
+  { name: 'Dribbble', kind: 'design', logo: 'dribbble.svg', home: 'https://dribbble.com/', search: 'https://dribbble.com/search/%s' },
+  { name: 'Behance', kind: 'design', logo: 'behance.svg', home: 'https://www.behance.net/', search: 'https://www.behance.net/search/projects?search=%s' },
+  { name: 'Instagram', kind: 'design', logo: 'instagram.svg', home: 'https://www.instagram.com/', search: 'https://www.instagram.com/explore/search/keyword/?q=%s' },
+  { name: 'Designspiration', kind: 'design', logo: 'designspiration.webp', home: 'https://www.designspiration.com/', search: 'https://www.designspiration.com/search/saves/?q=%s' },
+  { name: 'Savee', kind: 'design', logo: 'savee.webp', home: 'https://savee.it/', search: 'https://savee.it/search/?q=%s' },
+  { name: 'Cosmos', kind: 'design', logo: 'cosmos.webp', home: 'https://www.cosmos.so/' },
+  { name: 'ArtStation', kind: 'design', logo: 'artstation.svg', home: 'https://www.artstation.com/', search: 'https://www.artstation.com/search?query=%s' },
+  { name: 'DeviantArt', kind: 'design', logo: 'deviantart.svg', home: 'https://www.deviantart.com/', search: 'https://www.deviantart.com/search?q=%s' },
+  { name: 'Awwwards', kind: 'design', logo: 'awwwards.svg', home: 'https://www.awwwards.com/' },
+  { name: 'Mobbin', kind: 'design', logo: 'mobbin.webp', home: 'https://mobbin.com/' },
+  { name: 'Figma Community', kind: 'design', logo: 'figma.svg', home: 'https://www.figma.com/community', search: 'https://www.figma.com/community/search?query=%s' },
+  { name: '99designs', kind: 'design', logo: '99designs.svg', home: 'https://99designs.com/discover' },
+  { name: 'LottieFiles', kind: 'motion', logo: 'lottiefiles.svg', home: 'https://lottiefiles.com/', search: 'https://lottiefiles.com/search?q=%s' },
+  { name: 'Vimeo', kind: 'motion', logo: 'vimeo.svg', home: 'https://vimeo.com/', search: 'https://vimeo.com/search?q=%s' },
+  { name: 'YouTube', kind: 'motion', logo: 'youtube.svg', home: 'https://www.youtube.com/', search: 'https://www.youtube.com/results?search_query=%s' },
+  { name: 'TikTok', kind: 'motion', logo: 'tiktok.svg', home: 'https://www.tiktok.com/', search: 'https://www.tiktok.com/search?q=%s' },
+  { name: 'Motion Array', kind: 'motion', logo: 'motionarray.webp', home: 'https://motionarray.com/', search: 'https://motionarray.com/browse/?q=%s' },
+  { name: 'Unsplash', kind: 'free', logo: 'unsplash.svg', home: 'https://unsplash.com/', search: 'https://unsplash.com/s/photos/%s' },
+  { name: 'Pexels', kind: 'free', logo: 'pexels.svg', home: 'https://www.pexels.com/', search: 'https://www.pexels.com/search/%s/' },
+  { name: 'Pixabay', kind: 'free', logo: 'pixabay.svg', home: 'https://pixabay.com/', search: 'https://pixabay.com/images/search/%s/' },
+  { name: 'Freepik', kind: 'free', logo: 'freepik.svg', home: 'https://www.freepik.com/', search: 'https://www.freepik.com/search?query=%s' },
+  { name: 'unDraw', kind: 'free', logo: 'undraw.webp', home: 'https://undraw.co/illustrations' },
 ]
 
 export const siteAddress = (site: DesignSite, words: string) => (words.trim() && site.search ? site.search.replace('%s', encodeURIComponent(words.trim())) : site.home)
