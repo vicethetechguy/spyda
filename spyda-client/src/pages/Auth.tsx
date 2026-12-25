@@ -19,6 +19,7 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/AuthContext'
 import { passwordStrength } from '../lib/password-strength'
 import { clearReferral, pendingReferral } from '../lib/referral'
+import { BETA_JOIN_PATH, betaJoinPending } from '../lib/beta'
 
 const STRENGTH_COLORS = ['bg-white/10', 'bg-red-400', 'bg-amber-300', 'bg-[#8bd3ff]', 'bg-primary']
 
@@ -100,6 +101,8 @@ export default function Auth() {
   const { session, signIn, loading: sessionLoading } = useAuth()
   const location = useLocation()
   const [invite, setInvite] = useState(pendingReferral)
+  // They came from the beta page and go back there with their account.
+  const [toBeta] = useState(betaJoinPending)
   // An invite link opens on Create account.
   const [isSignUp, setIsSignUp] = useState(location.state?.mode === 'signup' || new URLSearchParams(location.search).has('ref'))
   const [email, setEmail] = useState('')
@@ -147,7 +150,7 @@ export default function Auth() {
     return () => { active = false }
   }, [session])
 
-  if (session && mfaStatus === 'clear') return <Navigate to="/workspace" replace />
+  if (session && mfaStatus === 'clear') return <Navigate to={toBeta ? BETA_JOIN_PATH : '/workspace'} replace />
 
   const switchMode = (signUp: boolean) => {
     setIsSignUp(signUp)
@@ -167,12 +170,17 @@ export default function Auth() {
         const { error: signUpError } = await supabase.auth.signUp({
           email,
           password,
-          ...(invite ? { options: { data: { referral_code: invite } } } : {}),
+          options: {
+            ...(invite ? { data: { referral_code: invite } } : {}),
+            ...(toBeta ? { emailRedirectTo: `${window.location.origin}${BETA_JOIN_PATH}` } : {}),
+          },
         })
         if (signUpError) throw signUpError
         clearReferral()
         setInvite(null)
-        setMessage('Your account is ready. Check your inbox if email verification is enabled, then sign in.')
+        setMessage(toBeta
+          ? 'Your account is ready. Confirm your email if we sent you a link, then sign in here and we take you back to the beta.'
+          : 'Your account is ready. Check your inbox if email verification is enabled, then sign in.')
         setIsSignUp(false)
         setPassword('')
       } else {
@@ -217,7 +225,9 @@ export default function Auth() {
     : isMfa
       ? 'Enter the current code from the authenticator app connected to your Spyda account.'
       : isSignUp
-        ? invite
+        ? toBeta
+          ? 'Create your account and claim 1,000 Spyda Credits. Then we take you back to join the beta.'
+          : invite
           ? 'A friend invited you. Sign up today and claim 1,000 Spyda Credits.'
           : 'Sign up for Spyda today and claim 1,000 Spyda Credits. No card needed.'
         : 'Your chats, flyers and SPYDA rewards are waiting.'

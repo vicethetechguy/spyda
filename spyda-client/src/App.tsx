@@ -6,13 +6,14 @@ import InstallCard from './components/InstallCard'
 import UpdateReady from './components/UpdateReady'
 import { NewerElsewhere, OpenLatest } from './components/SyncStatus'
 import { Suspense, lazy, useEffect, useRef, useState } from 'react'
-import { BrowserRouter, Routes, Route, Navigate, useParams } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom'
 import { AuthProvider, useAuth } from './lib/AuthContext'
 import Landing from './pages/Landing'
 import SpydaSplash from './components/SpydaSplash'
 import WorkspaceErrorBoundary from './components/WorkspaceErrorBoundary'
 import { supabase } from './lib/supabase'
 import { devPreviewEnabled } from './lib/dev-preview'
+import { BETA_JOIN_PATH, betaJoinPending } from './lib/beta'
 import { pages, trackPage } from './lib/route-preload'
 import { MotionRoot } from './components/ui/MotionKit'
 import ThemeHost from './components/ThemeHost'
@@ -138,6 +139,13 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   return <>{children}</>
 }
 
+/** A confirmation email may open the home page; someone who was joining the beta carries on there. */
+function BetaReturn() {
+  const { session } = useAuth()
+  const { pathname } = useLocation()
+  return session && pathname === '/' && betaJoinPending() ? <Navigate to={BETA_JOIN_PATH} replace /> : null
+}
+
 function App() {
   const [showSplash, setShowSplash] = useState(shouldShowSplash)
   const [splashLeaving, setSplashLeaving] = useState(false)
@@ -163,6 +171,7 @@ function App() {
       <BrowserRouter>
         <RouteMotion />
         <ThemeHost />
+        <BetaReturn />
         <DownloadProvider>
         <TooltipLayer />
         <SpydaDialogHost />

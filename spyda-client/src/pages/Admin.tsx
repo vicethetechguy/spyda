@@ -27,6 +27,7 @@ import {
   Bell,
   CheckCheck,
   MessageSquareText,
+  Award,
 } from '../components/ui/icons'
 import { useAuth } from '../lib/AuthContext'
 import { supabase } from '../lib/supabase'
@@ -62,10 +63,11 @@ import {
 import { formatSpydaWalletId } from '../lib/code-format'
 import { AdminCommunityTasks } from '../components/admin/AdminCommunityTasks'
 import { AdminFeedback } from '../components/admin/AdminFeedback'
+import { AdminBeta } from '../components/admin/AdminBeta'
 import { devPreviewEnabled } from '../lib/dev-preview'
 
 const fmt = (n: number) => n.toLocaleString()
-type TabId = 'overview' | 'coupons' | 'users' | 'task-reviews' | 'tasks' | 'claude-costs' | 'feedback'
+type TabId = 'overview' | 'coupons' | 'users' | 'task-reviews' | 'tasks' | 'claude-costs' | 'feedback' | 'beta'
 
 function notificationTarget(eventType: string): TabId {
   if (eventType === 'task_submitted') return 'task-reviews'
@@ -73,6 +75,7 @@ function notificationTarget(eventType: string): TabId {
   if (eventType === 'coupon_redeemed') return 'coupons'
   if (eventType === 'user_joined') return 'users'
   if (eventType === 'beta_feedback') return 'feedback'
+  if (eventType === 'beta_joined') return 'beta'
   return 'overview'
 }
 
@@ -1118,6 +1121,7 @@ export default function Admin() {
     { id: 'tasks', label: 'Tasks', icon: Gift },
     { id: 'claude-costs', label: 'Claude costs', icon: Coins },
     { id: 'feedback', label: 'Feedback', icon: MessageSquareText },
+    { id: 'beta', label: 'Beta program', icon: Award },
   ]
 
   return (
@@ -1166,6 +1170,7 @@ export default function Admin() {
         {tab === 'tasks' && <TasksTab />}
         {tab === 'claude-costs' && <ClaudeCostsTab />}
         {tab === 'feedback' && <AdminFeedback preview={preview} />}
+        {tab === 'beta' && <AdminBeta preview={preview} />}
       </div>
     </div>
   )
