@@ -1228,7 +1228,7 @@ export default function ChatView({ modelProvider, headerSlot, seed, onOpenWallet
         </div>
       ) : (
         <>
-          <div ref={scrollRef} onScroll={rememberScroll} className="relative min-h-0 flex-1 overflow-y-auto px-4 pt-6">
+          <div ref={scrollRef} onScroll={rememberScroll} className="relative min-h-0 flex-1 overflow-y-auto slim-scroll px-4 pt-6">
             <div className="mx-auto flex max-w-3xl flex-col gap-7 pb-6">
               {messages.map((message, index) => (
                 <MessageRow key={message.id} message={message} live={!thinking && index === lastReplyIndex} loading={message.edit?.status === 'generating' || message.motion?.status === 'generating'}>

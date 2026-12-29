@@ -108,7 +108,7 @@ export default function SmartResize({ source, images, fallback, missingFonts, on
           <div>
             <span className={ui.label}>Layer pins</span>
             <p className="mb-2 text-[11px] leading-4 text-muted-foreground">Auto keeps the original spacing. Pin a layer to hold it near an edge or the centre.</p>
-            <ul className={`${ui.card} max-h-56 divide-y divide-white/[0.05] overflow-y-auto`}>
+            <ul className={`${ui.card} max-h-56 divide-y divide-white/[0.05] overflow-y-auto slim-scroll`}>
               {[...targets].map(([key, name]) => (
                 <li key={key} className="flex items-center gap-2 px-3 py-2">
                   <span className="min-w-0 flex-1 truncate text-[11.5px]" title={name}>{name}</span>

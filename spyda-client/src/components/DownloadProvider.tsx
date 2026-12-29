@@ -355,7 +355,7 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
               </div>
             </div>
 
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+            <div className="min-h-0 flex-1 overflow-y-auto slim-scroll overscroll-contain px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
             <div className={`grid place-items-center overflow-hidden rounded-2xl bg-white/[0.05] p-3 transition-[height] duration-300 motion-reduce:transition-none ${phase.step === 'confirm' ? 'h-[min(17dvh,132px)]' : 'h-[min(34dvh,264px)]'}`}>
               {preview?.video ? <video src={preview.url} muted autoPlay loop playsInline className="h-full min-h-0 max-w-full rounded-lg object-contain" />
                 : preview ? <img src={preview.url} alt="" className="h-full min-h-0 max-w-full rounded-lg object-contain drop-shadow-[0_8px_24px_rgba(0,0,0,0.35)]" />

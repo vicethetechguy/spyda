@@ -301,7 +301,7 @@ function JoinFlow({ me, signedIn, preview, program, onJoined, onClose }: { me: B
       onPointerDown={event => { if (event.target === event.currentTarget) close() }}>
       <div aria-hidden="true" className="spyda-dialog__backdrop pointer-events-none absolute inset-0 bg-black/70 backdrop-blur-[6px]" />
       <div role="dialog" aria-modal="true" aria-labelledby="join-title"
-        className="spyda-dialog__card relative max-h-[92dvh] w-full max-w-[460px] overflow-y-auto overflow-x-hidden rounded-[28px] border border-white/[0.1] bg-[linear-gradient(180deg,#14201b_0%,#0d1210_55%,#0a0c0b_100%)] p-6 shadow-[0_30px_80px_rgba(0,0,0,0.6)]">
+        className="spyda-dialog__card relative max-h-[92dvh] w-full max-w-[460px] overflow-y-auto slim-scroll overflow-x-hidden rounded-[28px] border border-white/[0.1] bg-[linear-gradient(180deg,#14201b_0%,#0d1210_55%,#0a0c0b_100%)] p-6 shadow-[0_30px_80px_rgba(0,0,0,0.6)]">
         <span aria-hidden="true" className="spyda-dialog__sheen pointer-events-none absolute inset-0" />
         <div className="relative mb-5 flex items-center gap-2">
           {step === 'track' ? (

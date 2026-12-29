@@ -842,7 +842,7 @@ export default function LayerCanvas({
         if (target.tagName !== 'CANVAS' && target.tagName !== 'TEXTAREA') { setEditingId(null); onSelect(null) }
       }}
       onContextMenu={event => event.preventDefault()}
-      className={`${onZoomChange ? 'overflow-auto [scrollbar-gutter:stable] [scrollbar-width:thin] [overflow-anchor:none]' : 'overflow-hidden'} overscroll-contain ${panning ? 'cursor-grabbing [&_*]:!cursor-grabbing' : ''} ${className ?? ''}`}
+      className={`${onZoomChange ? 'overflow-auto [overflow-anchor:none]' : 'overflow-hidden'} overscroll-contain ${panning ? 'cursor-grabbing [&_*]:!cursor-grabbing' : ''} ${className ?? ''}`}
     >
       {/* Give the editor room to pan even when the entire artboard fits. Half a view
           of padding left only the artboard's own width to scroll, so a zoomed-out

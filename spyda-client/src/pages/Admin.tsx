@@ -166,7 +166,7 @@ function AdminNotificationCenter({ onNavigate }: { onNavigate: (tab: TabId) => v
             <button type="button" onClick={() => void markAllRead()} disabled={!unread} className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[10px] font-semibold text-primary hover:bg-primary/[0.08] disabled:opacity-40"><CheckCheck className="h-3.5 w-3.5" /> Mark all read</button>
           </div>
 
-          <div className="max-h-[min(65vh,520px)] overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <div className="max-h-[min(65vh,520px)] overflow-y-auto slim-scroll">
             {loading ? (
               <div className="flex min-h-40 items-center justify-center"><Loader2 className="h-5 w-5 animate-spin text-primary" /></div>
             ) : error && !notifications.length ? (

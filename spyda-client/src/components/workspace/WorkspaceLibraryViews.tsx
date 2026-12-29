@@ -739,7 +739,7 @@ function ListTemplateDialog({ initialKind, categories, userId, onClose, onListed
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 sm:items-center sm:p-6" role="dialog" aria-modal="true" aria-label="List a template">
-      <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-white/[0.08] bg-[#0c0d0f] p-5 sm:rounded-2xl sm:p-6">
+      <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto slim-scroll rounded-t-2xl border border-white/[0.08] bg-[#0c0d0f] p-5 sm:rounded-2xl sm:p-6">
         <div className="flex items-start justify-between gap-4">
           <div>
             <div className="mb-1 flex items-center gap-2 text-[10px] font-semibold uppercase text-primary"><Store className="h-3.5 w-3.5" /> Template marketplace</div>

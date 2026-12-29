@@ -369,7 +369,7 @@ export default function CreateDesignDialog({ open, onClose, current, onContinue,
               ) : null}
             </label>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-10 pt-6 md:px-9">
+          <div className="min-h-0 flex-1 overflow-y-auto slim-scroll px-4 pb-10 pt-6 md:px-9">
             {body}
           </div>
         </div>

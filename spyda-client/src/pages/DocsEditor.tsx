@@ -723,7 +723,7 @@ function DocsWorkspace({ item }: { item: DriveItem }) {
         </aside>
 
         {/* The page */}
-        <section ref={scroller} className="mac-window relative min-h-0 min-w-0 flex-1 overflow-y-auto bg-[#1b1c20]">
+        <section ref={scroller} className="mac-window relative min-h-0 min-w-0 flex-1 overflow-y-auto slim-scroll bg-[#1b1c20]">
           <div className="mx-auto my-3 w-[calc(100%-16px)] max-w-[816px] rounded-[6px] bg-white shadow-[0_10px_40px_-12px_rgba(0,0,0,0.7)] sm:my-6">
             <div className="relative px-5 py-8 sm:px-[72px] sm:py-[72px] md:px-[96px]">
               {!loaded ? <div className="flex justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-[#9aa0a6]" /></div> : null}

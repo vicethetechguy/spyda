@@ -429,7 +429,7 @@ export default function ShapesPanel({ onInsert, onInsertElement, onPhotoFrame, o
         setKind('mine')
         onUploadMine?.(files)
       }} />
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] [scrollbar-color:rgba(255,255,255,0.22)_transparent] [scrollbar-width:thin]">{content}</div>
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto slim-scroll p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">{content}</div>
       </>}
     </div>
   )

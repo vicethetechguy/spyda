@@ -105,7 +105,7 @@ export default function LayoutLibrary({ source, title, onSave, onOpen, onClose }
             </div>
             <div>
               <span className={ui.label}>Locked layers · {layers.filter(o => o.protection.locked || locks.has(o.id)).length} of {layers.length}</span>
-              <ul className={`${ui.card} max-h-64 overflow-y-auto p-1`}>
+              <ul className={`${ui.card} max-h-64 overflow-y-auto slim-scroll p-1`}>
                 {layers.map(o => {
                   const on = o.protection.locked || locks.has(o.id)
                   return (

@@ -961,7 +961,7 @@ function SheetsWorkspace({ item, initial }: { item: DriveItem; initial: Workbook
       <div className="flex min-h-0 flex-1">
       {/* Grid */}
       <section className="relative min-h-0 min-w-0 flex-1 bg-white">
-        <div ref={scroller} className="absolute inset-0 overflow-auto overscroll-contain" onContextMenu={onCellMenu}>
+        <div ref={scroller} className="absolute inset-0 overflow-auto slim-scroll overscroll-contain" onContextMenu={onCellMenu}>
           <div
             ref={grid}
             role="grid"

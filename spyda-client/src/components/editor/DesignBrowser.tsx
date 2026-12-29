@@ -142,7 +142,7 @@ export default function DesignBrowser({ onPicture }: { onPicture: (file: File) =
         <button type="button" disabled={Boolean(busy)} onClick={() => void paste()} className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-primary px-4 text-[13px] font-semibold text-primary-foreground transition-transform active:scale-[0.97] disabled:opacity-60 lg:h-10"><ClipboardPaste className="h-4 w-4" /> Paste</button>
       </form>
 
-      <div key={found?.title ?? 'sites'} className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-3 pb-[max(1rem,env(safe-area-inset-bottom))] [scrollbar-color:rgba(255,255,255,0.22)_transparent] [scrollbar-width:thin]">
+      <div key={found?.title ?? 'sites'} className="min-h-0 flex-1 space-y-5 overflow-y-auto slim-scroll overscroll-contain px-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
         {offer && !busy ? <button type="button" onClick={() => void paste()} className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-primary/20 text-[14px] font-semibold text-primary transition-transform active:scale-[0.98]"><ClipboardPaste className="h-5 w-5" /> Bring in what you copied</button> : null}
         {busy ? <p role="status" className="flex items-center gap-2 text-[12.5px] text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> {busy}…</p>
           : note ? <p role="status" className={`rounded-xl px-3 py-2.5 text-[12.5px] leading-relaxed ${note.bad ? 'bg-amber-400/10 text-amber-100' : 'bg-primary/10 text-foreground'}`}>{note.text}</p> : null}

@@ -280,7 +280,7 @@ export default function BrandStudio({ onUseInChat }: { onUseInChat: (text: strin
         </div>
       </div>
 
-      <div className="mt-5 flex gap-2.5 overflow-x-auto pb-2 [scrollbar-width:thin]">
+      <div className="mt-5 flex gap-2.5 overflow-x-auto slim-scroll pb-2">
         {brands.map(item => {
           const active = item.id === brand.id
           return (
@@ -575,7 +575,7 @@ export default function BrandStudio({ onUseInChat }: { onUseInChat: (text: strin
           <div className="rounded-[26px] border border-white/[0.08] bg-[#0b0f0d]/90 p-5">
             <p className="flex items-center gap-2 text-[13px] font-semibold"><Info className="h-4 w-4 text-primary" /> What Spyda AI reads</p>
             <p className="mt-1 text-[12px] text-muted-foreground">Sent with any prompt that says <span className="font-mono text-primary">{mention}</span>.</p>
-            <pre className="mt-3 max-h-[320px] overflow-auto whitespace-pre-wrap rounded-2xl bg-black/40 p-3 font-mono text-[11px] leading-relaxed text-white/75 ring-1 ring-white/[0.06]">{brief}</pre>
+            <pre className="mt-3 max-h-[320px] overflow-auto slim-scroll whitespace-pre-wrap rounded-2xl bg-black/40 p-3 font-mono text-[11px] leading-relaxed text-white/75 ring-1 ring-white/[0.06]">{brief}</pre>
           </div>
           <p className="px-2 text-[11px] text-muted-foreground">Brands are saved in this browser.</p>
         </aside>

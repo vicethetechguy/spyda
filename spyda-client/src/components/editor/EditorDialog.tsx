@@ -48,7 +48,7 @@ export default function EditorDialog({ icon: Icon, title, description, width = 7
           <X className="h-4 w-4" />
         </button>
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-5 sm:px-5">{children}</div>
+      <div className="min-h-0 flex-1 overflow-y-auto slim-scroll px-4 pb-5 sm:px-5">{children}</div>
       {footer ? <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-white/[0.06] bg-white/[0.015] px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5">{footer}</footer> : null}
     </dialog>
   )

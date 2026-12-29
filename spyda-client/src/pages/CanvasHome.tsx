@@ -328,7 +328,7 @@ export default function CanvasHome() {
         </div>
       </nav>
 
-      <div ref={pageRef} className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-7 [scrollbar-width:thin]">
+      <div ref={pageRef} className="min-h-0 flex-1 overflow-y-auto slim-scroll px-5 py-5 sm:px-7">
         <div className="mx-auto max-w-[1400px]">
           {tab !== 'home' && tab !== 'learn' ? (
             <div className="mb-5 flex items-center gap-2">

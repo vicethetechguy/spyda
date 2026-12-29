@@ -1475,7 +1475,6 @@
   animation: spyda-ai-shimmer 1.8s linear infinite;
 }
 @keyframes spyda-ai-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
-.spyda-ai-thread { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.12) transparent; }
 @media (prefers-reduced-motion: reduce) {
   .spyda-orb--busy > span:first-child, .spyda-ai-shimmer, .spyda-ai-rise { animation: none; }
   .spyda-ai-shimmer { color: inherit; background: none; }
@@ -1568,4 +1567,26 @@
 }
 :where(input, textarea, select):where([class~="border"]):where(:not([type="checkbox"], [type="radio"], [type="color"], [class*="border-[#dadce0]"])) {
   background-image: linear-gradient(rgb(255 255 255 / 0.085), rgb(255 255 255 / 0.085));
+}
+
+/*
+ * The one scroll bar: a slim rounded line with nothing behind it and no arrow
+ * buttons, a little wider under the mouse. Editor side panels, menus and rows
+ * of chips stay without one. Phones keep their own.
+ */
+@media (hover: hover) and (pointer: fine) {
+  html, .slim-scroll.slim-scroll { scrollbar-width: auto; }
+  html::-webkit-scrollbar, .slim-scroll.slim-scroll::-webkit-scrollbar { display: block; width: 10px; height: 10px; background: transparent; }
+  html::-webkit-scrollbar-button, .slim-scroll::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+  html::-webkit-scrollbar-track, .slim-scroll::-webkit-scrollbar-track { background: transparent; margin: 6px; }
+  html::-webkit-scrollbar-corner, .slim-scroll::-webkit-scrollbar-corner { background: transparent; }
+  html::-webkit-scrollbar-thumb, .slim-scroll::-webkit-scrollbar-thumb {
+    min-width: 44px; min-height: 44px; border: 3.5px solid transparent; border-radius: 99px;
+    background: hsl(var(--foreground) / 0.42) padding-box;
+  }
+  html::-webkit-scrollbar-thumb:hover, .slim-scroll::-webkit-scrollbar-thumb:hover { border-width: 2px; background-color: hsl(var(--foreground) / 0.6); }
+  html::-webkit-scrollbar-thumb:active, .slim-scroll::-webkit-scrollbar-thumb:active { border-width: 2px; background-color: hsl(var(--foreground) / 0.75); }
+  @supports not selector(::-webkit-scrollbar) {
+    html, .slim-scroll.slim-scroll { scrollbar-width: thin; scrollbar-color: hsl(var(--foreground) / 0.42) transparent; }
+  }
 }

@@ -365,7 +365,7 @@ export default function Workspace() {
         </div>
 
         {/* Page Content */}
-        <div ref={contentRef} className={`min-h-0 flex-1 flex flex-col ${activeId === 'canvas' ? 'overflow-hidden' : 'overflow-y-auto'}`}>
+        <div ref={contentRef} className={`min-h-0 flex-1 flex flex-col ${activeId === 'canvas' ? 'overflow-hidden' : 'overflow-y-auto slim-scroll'}`}>
           {activeId === 'canvas' && (
             <ChatView
               modelProvider={chatModel}
@@ -874,7 +874,7 @@ function WalletView({ onFund, onSend }: { onFund: () => void; onSend: () => void
             ) : activityError ? (
               <div className="mt-5 rounded-lg border border-amber-500/20 bg-amber-500/[0.05] p-4 text-xs leading-5 text-amber-200">{activityError}</div>
             ) : activities.length ? (
-              <div className="mt-4 max-h-[390px] overflow-y-auto border-y border-white/[0.07] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <div className="mt-4 max-h-[390px] overflow-y-auto slim-scroll border-y border-white/[0.07]">
                 {activities.map(activity => {
                   const incoming = activity.amount > 0
                   const sourceLabel = activity.source.replaceAll('_', ' ')

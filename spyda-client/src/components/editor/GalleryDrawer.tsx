@@ -105,7 +105,7 @@ export default function GalleryDrawer({ title, designPictures, onPick, onClose }
           ) : null}
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+        <div className="min-h-0 flex-1 overflow-y-auto slim-scroll overscroll-contain px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
           {note || removing ? <p role="status" className="mb-3 rounded-xl bg-white/[0.06] px-3 py-2.5 text-[12.5px] text-foreground/85">{removing ? 'Tap a photo to take it off this list. Your designs and your phone keep it.' : note}</p> : null}
           <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4">
             {source === 'recent' && !removing ? (

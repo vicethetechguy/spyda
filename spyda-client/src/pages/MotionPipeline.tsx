@@ -270,7 +270,7 @@ export default function MotionPipeline() {
           </div>
         </div>
 
-        <div ref={scroller} className="relative min-h-0 flex-1 overflow-y-auto">
+        <div ref={scroller} className="relative min-h-0 flex-1 overflow-y-auto slim-scroll">
       {animator ? <Animator tab={tab} show={show} easy={focus} simplify={setFocus} menu={() => setRailOpen(true)} fresh={newShowcase} /> :
       <div className="relative mx-auto max-w-[1080px] px-4 py-6 sm:px-6 lg:py-8">
         <main className="min-w-0 flex-1">
@@ -589,7 +589,7 @@ function TemplatePicker({ picked, onClose, onToggle }: { picked: TemplatePick[];
           <Search className="h-4 w-4 text-muted-foreground" />
           <input autoFocus value={query} onChange={event => setQuery(event.target.value)} placeholder="Search templates" className="min-w-0 flex-1 bg-transparent text-[13px] outline-none" />
         </label>
-        <div className="mt-4 min-h-0 flex-1 overflow-y-auto">
+        <div className="mt-4 min-h-0 flex-1 overflow-y-auto slim-scroll">
           {templates == null ? <div className="grid h-40 place-items-center"><Loader2 className="h-5 w-5 animate-spin text-primary" /></div> : null}
           {failed ? <p className="text-[13px] text-amber-200">{failed}</p> : null}
           {templates && !shown.length && !failed ? <p className="py-10 text-center text-[13px] text-muted-foreground">No templates found.</p> : null}

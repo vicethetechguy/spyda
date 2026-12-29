@@ -612,7 +612,7 @@ export default function Drive() {
 
           {section === 'trash' && !query ? <p className="mx-4 mb-4 rounded-xl bg-white/[0.04] px-4 py-3 text-[12px] text-muted-foreground sm:mx-6">Items in the trash are deleted forever after {TRASH_DAYS} days.</p> : null}
 
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-28 sm:px-6 lg:pb-8" onClick={event => { if (event.target === event.currentTarget) setSelected(new Set()) }}>
+          <div className="min-h-0 flex-1 overflow-y-auto slim-scroll px-4 pb-28 sm:px-6 lg:pb-8" onClick={event => { if (event.target === event.currentTarget) setSelected(new Set()) }}>
             {section === 'home' && !query ? (
               <>
                 <section className="mb-8">
@@ -729,7 +729,7 @@ function FilePreview({ item, onClose, onDownload, onOpenAs }: { item: DriveItem;
             : family === 'video' ? <SecureVideo src={url} controls autoPlay className="max-h-full w-full max-w-5xl overflow-hidden rounded-xl shadow-2xl" />
               : family === 'audio' ? <div className="w-full max-w-md rounded-2xl bg-[#15161a] p-6 text-center"><ItemIcon item={item} size={48} /><p className="mt-3 truncate text-[14px] font-semibold">{item.name}</p><audio src={url} controls autoPlay className="mt-4 w-full" /></div>
                 : family === 'pdf' ? <iframe title={item.name} src={url} className="h-full w-full max-w-5xl rounded-xl bg-white" />
-                  : family === 'text' && text != null ? <pre className="h-full w-full max-w-4xl overflow-auto whitespace-pre-wrap rounded-xl bg-[#15161a] p-5 font-mono text-[12px] leading-6 text-foreground/90">{text}</pre>
+                  : family === 'text' && text != null ? <pre className="h-full w-full max-w-4xl overflow-auto slim-scroll whitespace-pre-wrap rounded-xl bg-[#15161a] p-5 font-mono text-[12px] leading-6 text-foreground/90">{text}</pre>
                     : (
                       <div className="rounded-2xl bg-[#15161a] px-8 py-10 text-center">
                         <ItemIcon item={item} size={56} />

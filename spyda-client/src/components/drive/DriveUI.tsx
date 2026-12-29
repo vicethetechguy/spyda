@@ -184,7 +184,7 @@ export function Dialog({ title, onClose, children, footer, width = 420 }: { titl
           <h2 className="truncate font-heading text-[15px] font-semibold">{title}</h2>
           <button type="button" onClick={onClose} aria-label="Close" className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-white/[0.08] hover:text-foreground"><X className="h-4 w-4" /></button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto slim-scroll px-5 py-4">{children}</div>
         {footer ? <div className="flex justify-end gap-2 border-t border-white/[0.06] px-5 py-3">{footer}</div> : null}
       </div>
     </div>,

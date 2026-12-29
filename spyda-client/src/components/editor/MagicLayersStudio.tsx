@@ -94,7 +94,7 @@ export default function MagicLayersStudio({ design,target,flyer,pictureBlob,clos
     finally { status('') }
   }
   return <dialog ref={ref} aria-label="Magic Layers" onCancel={e=>{e.preventDefault(); if (!busy) close()}}
-    className="fixed m-auto max-h-[92dvh] w-[min(940px,95vw)] overflow-y-auto rounded-2xl border border-white/10 bg-[#15161b] p-5 text-sm text-white shadow-2xl backdrop:bg-black/75">
+    className="fixed m-auto max-h-[92dvh] w-[min(940px,95vw)] overflow-y-auto slim-scroll rounded-2xl border border-white/10 bg-[#15161b] p-5 text-sm text-white shadow-2xl backdrop:bg-black/75">
     <header className="mb-4 flex items-center justify-between gap-2">
       <div><h2 className="text-xl font-semibold">Magic Layers</h2>
         <p className="text-xs text-white/65">{target==='flyer' ? 'Whole flyer · Applying replaces the current layers with a new split of the original.' : target.name}</p></div>
@@ -130,7 +130,7 @@ export default function MagicLayersStudio({ design,target,flyer,pictureBlob,clos
         <strong>{review.parts.length} layers · {review.providers.join(' + ') || 'Local'}{review.credits>0 && ` · ${review.credits} credits used`}</strong>
         {review.moved>0 && <p className="text-xs text-primary">Adjusted {review.moved} cut-out positions after comparing the preview.</p>}
         <p className="text-xs text-white/65">Toggle visibility to inspect the split. All layers will be saved. Select a row to edit it after applying.</p>
-        <div className="max-h-[32vh] overflow-auto">{[...review.parts].reverse().map(({layer,issue})=>
+        <div className="max-h-[32vh] overflow-auto slim-scroll">{[...review.parts].reverse().map(({layer,issue})=>
           <div key={layer.id} className={'flex items-center gap-2 rounded-md p-2 '+(active===layer.id?'bg-primary/15':'hover:bg-white/5')}>
             <input aria-label={'Show '+layer.name} type="checkbox" checked={!hidden.has(layer.id)} onChange={()=>{const next=new Set(hidden); if (!next.delete(layer.id)) next.add(layer.id); hide(next); setView('Layers')}} />
             <button className="min-w-0 flex-1 text-left text-xs" onClick={()=>select(layer.id)}>
