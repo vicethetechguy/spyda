@@ -124,6 +124,21 @@ export async function fetchPublic(start: URL, accept: string, maxBytes: number) 
   throw new HttpError(502, 'The website redirected too many times.');
 }
 
+/** Where a short link leads, without reading any page: each hop is checked like fetchPublic's. */
+export async function followLink(start: URL, arrived: (url: URL) => boolean): Promise<URL> {
+  let url = start;
+  for (let hop = 0; hop < 5 && !arrived(url); hop += 1) {
+    url = websiteUrl(url.href);
+    await checkHost(url);
+    const response = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT_MS), headers: { 'User-Agent': USER_AGENT } });
+    await response.body?.cancel().catch(() => {});
+    const next = response.status >= 300 && response.status < 400 ? response.headers.get('location') : null;
+    if (!next) break;
+    url = new URL(next, url);
+  }
+  return url;
+}
+
 async function readCapped(response: Response, maxBytes: number) {
   const reader = response.body?.getReader();
   if (!reader) return new Uint8Array();

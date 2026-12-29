@@ -130,6 +130,23 @@ export async function readClipboard(): Promise<Dropped> {
   return { files: [], link: null }
 }
 
+/** Links worth bringing in without asking: posts and pictures on the sites the Browser opens. */
+export function isDesignLink(link: string) {
+  let host: string
+  try { host = new URL(link).hostname.replace(/^www\./, '') } catch { return false }
+  if (/^(pin\.it|drbl\.in|be\.net|youtu\.be|v[mt]\.tiktok\.com)$/.test(host) || /(^|\.)(pinterest\.[a-z.]{2,6}|pinimg\.com)$/.test(host)) return true
+  return DESIGN_SITES.some(site => { const home = new URL(site.home).hostname.replace(/^www\./, ''); return host === home || host.endsWith(`.${home}`) })
+}
+
+/** Tells one copied thing from the next, so nothing is brought in twice. */
+export const copiedMark = ({ files, link }: Dropped) => (files.length ? files.map(file => `${file.type}:${file.size}`).join() : link ?? '')
+
+/** The clipboard on coming back: browsers only answer once the page has focus again. */
+export async function readOnReturn(): Promise<Dropped> {
+  for (let tries = 0; tries < 12 && !document.hasFocus(); tries += 1) await new Promise(done => window.setTimeout(done, 120))
+  return readClipboard()
+}
+
 /* ── shared from another app ─────────────────────────────────────── */
 
 const SHARED = 'spyda-shared'

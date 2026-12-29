@@ -1,6 +1,6 @@
 import sharp from 'sharp';
 import { requireUser, sendError, HttpError } from './_billing.js';
-import { attr, fetchPublic, metaContent, websiteUrl } from './_brand-site.js';
+import { attr, fetchPublic, followLink, metaContent, websiteUrl } from './_brand-site.js';
 
 /**
  * The Browser beside Elements: a link the person copied from Pinterest,
@@ -59,12 +59,24 @@ export function picturesOnPage(html: string, base: URL): PagePicture[] {
 
 /** Sites with an official address for a post's picture, for sharing it elsewhere. */
 const OEMBED: Array<[RegExp, string]> = [
-  [/^https:\/\/([a-z]+\.)?pinterest\.[a-z.]+\/pin\/|^https:\/\/pin\.it\//i, 'https://www.pinterest.com/oembed.json?url='],
+  [/^https:\/\/([a-z]+\.)?pinterest\.[a-z.]+\/pin\/\d/i, 'https://www.pinterest.com/oembed.json?url='],
   [/^https:\/\/((www|m)\.)?youtube\.com\/(watch|shorts)|^https:\/\/youtu\.be\//i, 'https://www.youtube.com/oembed?format=json&url='],
   [/^https:\/\/vimeo\.com\/\d/i, 'https://vimeo.com/api/oembed.json?url='],
   [/^https:\/\/(www\.)?tiktok\.com\/@/i, 'https://www.tiktok.com/oembed?url='],
 ];
 export const oembedAddress = (url: string) => { const site = OEMBED.find(([match]) => match.test(url)); return site ? site[1] + encodeURIComponent(url) : null; };
+
+/** The links phone apps copy are short ones: this is the post they stand for. */
+const SHORT = /^(pin\.it|v[mt]\.tiktok\.com)$/i;
+export async function postAddress(url: URL): Promise<URL> {
+  if (!SHORT.test(url.hostname)) return tidyPin(url);
+  return tidyPin(await followLink(url, at => Boolean(oembedAddress(at.href))).catch(() => url));
+}
+function tidyPin(url: URL): URL {
+  // Shared pins carry who sent them; only the pin itself matters.
+  const pin = /(^|\.)pinterest\.[a-z.]+$/i.test(url.hostname) ? /^\/pin\/(?:[^/]*--)?(\d+)/.exec(url.pathname)?.[1] : null;
+  return pin ? new URL(`https://www.pinterest.com/pin/${pin}/`) : url;
+}
 
 async function officialPicture(url: string): Promise<PagePicture[]> {
   const address = oembedAddress(url);
@@ -108,12 +120,13 @@ export default async function handler(req: any, res: any) {
       return res.status(200).end(picture.bytes);
     }
     if (action !== 'look') throw new HttpError(400, 'Unknown request.');
-    const site = url.hostname.replace(/^www\./, '');
-    const official = await officialPicture(url.href);
+    const post = await postAddress(url);
+    const site = post.hostname.replace(/^www\./, '');
+    const official = await officialPicture(post.href);
     if (official.length) return res.status(200).json({ ok: true, site, pictures: official });
     let page: Awaited<ReturnType<typeof fetchPublic>>;
     try {
-      page = await fetchPublic(url, 'text/html,application/xhtml+xml,image/*', MAX_PAGE);
+      page = await fetchPublic(post, 'text/html,application/xhtml+xml,image/*', MAX_PAGE);
     } catch (error) {
       if (error instanceof HttpError && error.status === 400) throw error;
       // Many design sites only answer people, not other sites.

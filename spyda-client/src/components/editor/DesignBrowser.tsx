@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { ClipboardPaste, Loader2, Search } from '../ui/icons'
 import { addToGallery, listGallery, type GalleryPhoto } from '../../lib/gallery'
 import {
-  DESIGN_SITES, droppedIn, linkIn, lookAtLink, openSite, readClipboard, searchFreePictures, siteAddress, takePicture, takeSharedLink,
+  DESIGN_SITES, copiedMark, droppedIn, isDesignLink, linkIn, lookAtLink, openSite, readClipboard, readOnReturn, searchFreePictures, siteAddress, takePicture, takeSharedLink,
   type DesignSite, type Dropped, type FoundPicture,
 } from '../../lib/grab'
 
@@ -16,12 +16,18 @@ const GROUPS: { id: DesignSite['kind']; label: string }[] = [
   { id: 'design', label: 'Design' }, { id: 'motion', label: 'Motion and video' }, { id: 'free', label: 'Free photos and art' },
 ]
 
+/** What was last brought in, so coming back again does not add it twice. */
+let lastCopied = ''
+
 export default function DesignBrowser({ onPicture }: { onPicture: (file: File) => void | Promise<void> }) {
   const [words, setWords] = useState('')
   const [found, setFound] = useState<{ title: string; pictures: FoundPicture[]; more?: string } | null>(null)
   const [busy, setBusy] = useState('')
   const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null)
   const [over, setOver] = useState(false)
+  /** Back from a site, but the browser wants a tap before it shows what was copied. */
+  const [offer, setOffer] = useState(false)
+  const visited = useRef(false)
   const [recent, setRecent] = useState<(GalleryPhoto & { url: string })[]>([])
   const urls = useRef<string[]>([])
   const touch = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches
@@ -52,6 +58,8 @@ export default function DesignBrowser({ onPicture }: { onPicture: (file: File) =
     setFound({ title: `Pictures on ${site}`, pictures })
   }
   const bring = (dropped: Dropped) => run('Bringing it in', async () => {
+    setOffer(false)
+    lastCopied = copiedMark(dropped) || lastCopied
     if (dropped.files.length) await add(dropped.files)
     else if (dropped.link) await openLink(dropped.link)
     else throw new Error('There is no picture or link there yet. Copy one first.')
@@ -61,6 +69,19 @@ export default function DesignBrowser({ onPicture }: { onPicture: (file: File) =
     const pictures = await searchFreePictures(text, offset)
     if (!pictures.length && !offset) throw new Error(`No free pictures for “${text}”. Try the sites below with the same words.`)
     setFound(current => ({ title: `Free pictures for “${text}”`, pictures: offset ? [...(current?.pictures ?? []), ...pictures] : pictures, more: pictures.length ? text : undefined }))
+  })
+  const visit = (site: DesignSite) => {
+    visited.current = true
+    // Remember what is already copied (where the browser allows it unasked), so only something new comes in.
+    const before = navigator.permissions?.query({ name: 'clipboard-read' as PermissionName })
+      .then(permission => (permission.state === 'granted' ? readClipboard() : null)).catch(() => null)
+    void before?.then(dropped => { if (dropped) lastCopied = copiedMark(dropped) || lastCopied })
+    openSite(siteAddress(site, linkIn(words) ? '' : words))
+  }
+  const paste = () => run('Pasting', async () => {
+    let dropped: Dropped
+    try { dropped = await readClipboard() } catch { throw new Error(touch ? 'Spyda needs your OK to paste. Allow it when your phone asks, or paste the link in the search box.' : 'Press Ctrl+V (or Cmd+V) to paste here.') }
+    await latest.current(dropped)
   })
   const submit = (event: FormEvent) => {
     event.preventDefault()
@@ -88,8 +109,23 @@ export default function DesignBrowser({ onPicture }: { onPicture: (file: File) =
       event.stopImmediatePropagation()
       void latest.current(dropped)
     }
+    // Back from a site opened here: what was copied there comes straight in.
+    let reading = false
+    const onReturn = async () => {
+      if (!visited.current || reading || document.visibilityState !== 'visible') return
+      reading = true
+      try {
+        const dropped = await readOnReturn()
+        const mark = copiedMark(dropped)
+        if (!mark || mark === lastCopied) return
+        if (dropped.files.length || (dropped.link && isDesignLink(dropped.link))) await latest.current(dropped)
+        else setOffer(true)
+      } catch { setOffer(true) } finally { reading = false }
+    }
+    window.addEventListener('focus', onReturn)
+    document.addEventListener('visibilitychange', onReturn)
     window.addEventListener('paste', onPaste, true)
-    return () => { window.removeEventListener('paste', onPaste, true); urls.current.forEach(url => URL.revokeObjectURL(url)); urls.current = [] }
+    return () => { window.removeEventListener('focus', onReturn); document.removeEventListener('visibilitychange', onReturn); window.removeEventListener('paste', onPaste, true); urls.current.forEach(url => URL.revokeObjectURL(url)); urls.current = [] }
   }, [loadRecent])
 
   const heading = 'mb-2 text-[12px] font-semibold text-foreground/90'
@@ -103,14 +139,11 @@ export default function DesignBrowser({ onPicture }: { onPicture: (file: File) =
           <input value={words} onChange={event => setWords(event.target.value)} placeholder="Search, or paste a link" aria-label="Search for designs, or paste a link" enterKeyHint="search" autoCapitalize="none"
             className="h-11 w-full rounded-full bg-white/[0.07] pl-10 pr-3 text-[16px] outline-none placeholder:text-muted-foreground focus:bg-white/[0.1] lg:h-10 lg:text-[13px]" />
         </label>
-        <button type="button" disabled={Boolean(busy)} onClick={() => void run('Pasting', async () => {
-          let dropped: Dropped
-          try { dropped = await readClipboard() } catch { throw new Error(touch ? 'Spyda needs your OK to paste. Allow it when your phone asks, or paste the link in the search box.' : 'Press Ctrl+V (or Cmd+V) to paste here.') }
-          await latest.current(dropped)
-        })} className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-primary px-4 text-[13px] font-semibold text-primary-foreground transition-transform active:scale-[0.97] disabled:opacity-60 lg:h-10"><ClipboardPaste className="h-4 w-4" /> Paste</button>
+        <button type="button" disabled={Boolean(busy)} onClick={() => void paste()} className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-primary px-4 text-[13px] font-semibold text-primary-foreground transition-transform active:scale-[0.97] disabled:opacity-60 lg:h-10"><ClipboardPaste className="h-4 w-4" /> Paste</button>
       </form>
 
       <div key={found?.title ?? 'sites'} className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-3 pb-[max(1rem,env(safe-area-inset-bottom))] [scrollbar-color:rgba(255,255,255,0.22)_transparent] [scrollbar-width:thin]">
+        {offer && !busy ? <button type="button" onClick={() => void paste()} className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-primary/20 text-[14px] font-semibold text-primary transition-transform active:scale-[0.98]"><ClipboardPaste className="h-5 w-5" /> Bring in what you copied</button> : null}
         {busy ? <p role="status" className="flex items-center gap-2 text-[12.5px] text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> {busy}…</p>
           : note ? <p role="status" className={`rounded-xl px-3 py-2.5 text-[12.5px] leading-relaxed ${note.bad ? 'bg-amber-400/10 text-amber-100' : 'bg-primary/10 text-foreground'}`}>{note.text}</p> : null}
 
@@ -123,7 +156,7 @@ export default function DesignBrowser({ onPicture }: { onPicture: (file: File) =
             {found.more !== undefined ? (
               <div className="-mx-3 mb-3 flex gap-2 overflow-x-auto px-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 {DESIGN_SITES.filter(site => site.search).map(site => (
-                  <button key={site.name} type="button" onClick={() => openSite(siteAddress(site, words))} className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full bg-white/[0.07] pl-1.5 pr-3 text-[12px] font-medium transition-transform active:scale-[0.96]">
+                  <button key={site.name} type="button" onClick={() => visit(site)} className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full bg-white/[0.07] pl-1.5 pr-3 text-[12px] font-medium transition-transform active:scale-[0.96]">
                     <img src={`/assets/sites/${site.logo}`} alt="" draggable={false} className="h-6 w-6 rounded-[7px]" />{site.name}
                   </button>
                 ))}
@@ -158,7 +191,7 @@ export default function DesignBrowser({ onPicture }: { onPicture: (file: File) =
                 <h3 className={heading}>{group.label}</h3>
                 <div className="grid grid-cols-4 gap-x-2 gap-y-3.5">
                   {DESIGN_SITES.filter(site => site.kind === group.id).map(site => (
-                    <button key={site.name} type="button" onClick={() => openSite(siteAddress(site, linkIn(words) ? '' : words))} className="group min-w-0 text-center">
+                    <button key={site.name} type="button" onClick={() => visit(site)} className="group min-w-0 text-center">
                       <img src={`/assets/sites/${site.logo}`} alt="" width={52} height={52} draggable={false} className="mx-auto h-[52px] w-[52px] rounded-[15px] bg-white/[0.06] transition-transform group-active:scale-[0.94]" />
                       <span className="mt-1.5 block truncate text-[11px] text-foreground/85">{site.name}</span>
                     </button>
@@ -168,8 +201,8 @@ export default function DesignBrowser({ onPicture }: { onPicture: (file: File) =
             ))}
             <p className="rounded-xl bg-white/[0.05] px-3 py-2.5 text-[12px] leading-relaxed text-muted-foreground">
               {touch
-                ? 'See something you like? Share it and pick Spyda, or copy the picture or its link, come back and press Paste.'
-                : 'See something you like? Drag the picture here, or copy it and press Ctrl+V.'} Use other people’s work with their permission, or as inspiration.
+                ? 'See something you like? Copy the picture or its link there, then come back: it lands here by itself. If your phone asks to paste, allow it. You can also share it to Spyda.'
+                : 'See something you like? Copy the picture or its link, then come back: it lands here by itself. You can also drag it here.'} Videos come in as their cover picture. Use other people’s work with their permission, or as inspiration.
             </p>
           </>
         )}

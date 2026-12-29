@@ -205,13 +205,18 @@ export default function ShapesPanel({ onInsert, onInsertElement, onPhotoFrame, o
   }, [floating])
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
+    // The click that brings the person back from another window should not close what they came back to.
+    let returned = -1000
+    const onFocus = () => { returned = performance.now() }
     const onDown = (event: PointerEvent) => {
+      if (performance.now() - returned < 400) return
       const target = event.target as Node | null
       if (panelRef.current && target && !panelRef.current.contains(target) && !(target as HTMLElement).closest?.('[data-shapes-toggle]')) onClose()
     }
     window.addEventListener('keydown', onKey)
     window.addEventListener('pointerdown', onDown, true)
-    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('pointerdown', onDown, true) }
+    window.addEventListener('focus', onFocus)
+    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('pointerdown', onDown, true); window.removeEventListener('focus', onFocus) }
   }, [onClose])
 
   const pickShape = (item: LibraryShape) => {
