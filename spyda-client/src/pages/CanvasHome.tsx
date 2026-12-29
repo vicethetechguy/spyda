@@ -8,25 +8,40 @@ import { useEnter } from '../lib/use-enter'
 import CreateDesignDialog from '../components/CreateDesignDialog'
 import { useAuth } from '../lib/AuthContext'
 import { createBlankCanvasProject } from '../lib/canvas-launch'
-import { EXPLORE } from '../lib/design-formats'
+import { EXPLORE, FORMATS, exploreMatches, type ExploreItem } from '../lib/design-formats'
 import TemplateTile from '../components/templates/TemplateTile'
 import SyncStatus from '../components/SyncStatus'
 import { PROJECTS_UPDATED_EVENT, deleteProject, readProjects, saveProject, type StoredProject } from '../lib/project-store'
-import { ArrowLeft, BookOpen, FolderOpen, Layers3, LayoutTemplate, MoreHorizontal, Plus, Search, Shapes, Sparkles, Star, Trash2, Type, WandSparkles, X, Clapperboard, ImagePlus } from '../components/ui/icons'
+import { ArrowLeft, BookOpen, Clapperboard, FileImage, FolderOpen, Image, ImagePlus, Layers3, LayoutTemplate, Maximize2, Monitor, MoreHorizontal, Play, Plus, Search, Shapes, Smartphone, Sparkles, Star, Trash2, Type, WandSparkles, X, Briefcase, GraduationCap } from '../components/ui/icons'
 
 /**
- * Canvas mode's start page: a welcome screen with your recent designs, short
- * essentials to learn the editor, your templates and favourites. The + button
- * opens "Create a design"; a design card opens it in the editor.
+ * Canvas mode's start page: a rail on the left (a bar at the bottom on a
+ * phone), a big search, the formats people start from, and recent designs.
+ * The + button opens "Create a design"; a design opens in the editor.
  */
 
 type Tab = 'home' | 'recent' | 'learn' | 'templates' | 'favorites'
-const TABS: { id: Tab; label: string }[] = [
-  { id: 'home', label: 'Home' },
-  { id: 'recent', label: 'Recent designs' },
-  { id: 'learn', label: 'Learn' },
-  { id: 'templates', label: 'My templates' },
-  { id: 'favorites', label: 'Favorites' },
+const TABS: { id: Tab; label: string; short: string; icon: typeof Layers3 }[] = [
+  { id: 'home', label: 'Home', short: 'Home', icon: HomeGlyph as unknown as typeof Layers3 },
+  { id: 'recent', label: 'Your designs', short: 'Designs', icon: FolderOpen },
+  { id: 'templates', label: 'My templates', short: 'My templates', icon: LayoutTemplate },
+  { id: 'favorites', label: 'Favorites', short: 'Favorites', icon: Star },
+  { id: 'learn', label: 'Learn', short: 'Learn', icon: GraduationCap },
+]
+
+/** The formats in the row under the search, each drawn in its own shape. */
+const STARTERS: { id: string; name: string; icon: typeof Layers3; look: string; shape: string }[] = [
+  { id: 'biz-card', name: 'Business card', icon: Briefcase, look: 'linear-gradient(140deg,#8f5bff,#5b21c9)', shape: 'h-9 w-[58px]' },
+  { id: 'logo', name: 'Logo', icon: Shapes, look: 'linear-gradient(150deg,#22d3ee,#4f46e5)', shape: 'h-12 w-12 !rounded-full' },
+  { id: 'presentation', name: 'Presentation', icon: Monitor, look: 'linear-gradient(140deg,#ffa24d,#ee5a1c)', shape: 'h-9 w-[60px]' },
+  { id: 'ig-post', name: 'Instagram post', icon: Image, look: 'linear-gradient(150deg,#ff5fa2,#f97316)', shape: 'h-[54px] w-11' },
+  { id: 'a4', name: 'A4 flyer', icon: FileImage, look: 'linear-gradient(150deg,#38bdf8,#2747d8)', shape: 'h-[54px] w-10' },
+  { id: 'story', name: 'Story or reel', icon: Smartphone, look: 'linear-gradient(160deg,#f472d0,#7c3aed)', shape: 'h-[56px] w-8' },
+  { id: 'yt-thumb', name: 'YouTube thumbnail', icon: Play, look: 'linear-gradient(140deg,#ff5a5a,#d00f1f)', shape: 'h-9 w-[58px]' },
+  { id: 'video', name: 'Mobile video', icon: Clapperboard, look: 'linear-gradient(150deg,#e879f9,#9d1fd0)', shape: 'h-[56px] w-8' },
+  { id: 'ebook', name: 'Ebook', icon: BookOpen, look: 'linear-gradient(150deg,#f3cf7a,#b27a1f)', shape: 'h-[54px] w-10' },
+  { id: 'motion', name: 'Motion design', icon: Sparkles, look: 'linear-gradient(150deg,#4ade80,#0f8a6a)', shape: 'h-[54px] w-11' },
+  { id: 'poster', name: 'Poster', icon: Type, look: 'linear-gradient(150deg,#fb7185,#be123c)', shape: 'h-[54px] w-10' },
 ]
 
 type Essential = {
@@ -78,9 +93,15 @@ function timeAgo(value: string) {
   return days < 30 ? `${days} d ago` : new Date(value).toLocaleDateString()
 }
 
+/** "Instagram post" for a size Spyda knows, otherwise the size itself. */
+function formatName(size: string | null) {
+  return FORMATS.find(format => `${format.width} × ${format.height}` === size)?.name ?? size
+}
+
 function canvasSize(project: StoredProject): string | null {
-  const breakdown = project.breakdown as { canvas?: { width?: number; height?: number } } | undefined
-  const width = breakdown?.canvas?.width, height = breakdown?.canvas?.height
+  type Size = { width?: number; height?: number }
+  const breakdown = project.breakdown as { canvas?: Size; design?: { metadata?: Size } } | undefined
+  const { width, height } = breakdown?.canvas ?? breakdown?.design?.metadata ?? {}
   return width && height ? `${width} × ${height}` : null
 }
 
@@ -146,11 +167,9 @@ function DesignCard({ project, onOpen, onFavorite, onTemplate, onDelete }: {
           {favorite ? <Star className="absolute left-2 top-2 h-3.5 w-3.5 fill-amber-300 text-amber-300 drop-shadow-[0_1px_3px_rgba(0,0,0,0.7)]" /> : null}
         </span>
       </button>
-      <div className="flex w-full min-w-0 items-start justify-center gap-1 px-1">
-        <div className="min-w-0 text-center">
-          <p className="truncate text-[12.5px] font-medium text-foreground">{project.name}</p>
-          <p className="truncate text-[10.5px] text-muted-foreground">{[size, timeAgo(project.updatedAt || project.createdAt)].filter(Boolean).join(' · ')}</p>
-        </div>
+      <div className="w-full min-w-0 px-0.5">
+        <p className="truncate text-[13px] font-semibold text-foreground">{project.name}</p>
+        <p className="mt-0.5 truncate text-[11.5px] text-muted-foreground">{[formatName(size), timeAgo(project.updatedAt || project.createdAt)].filter(Boolean).join(' · ')}</p>
       </div>
       <button
         type="button"
@@ -197,16 +216,58 @@ function EssentialCard({ item, onOpen }: { item: Essential; onOpen: () => void }
 
 function SectionHeading({ title, onMore }: { title: string; onMore?: () => void }) {
   return (
-    <div className="mb-3 flex items-baseline justify-between">
-      <h2 className="text-[13.5px] font-semibold text-foreground">{title}</h2>
-      {onMore ? <button type="button" onClick={onMore} className="text-[12px] text-muted-foreground transition-colors hover:text-foreground">See more…</button> : null}
+    <div className="mb-4 flex items-baseline justify-between gap-4">
+      <h2 className="font-heading text-[19px] font-semibold tracking-[-0.01em] text-foreground sm:text-[21px]">{title}</h2>
+      {onMore ? <button type="button" onClick={onMore} className="shrink-0 py-1 text-[13px] font-medium text-foreground/80 transition-colors hover:text-foreground">See all</button> : null}
+    </div>
+  )
+}
+
+function Starter({ name, onClick, children }: { name: string; onClick: () => void; children: ReactNode }) {
+  return (
+    <button type="button" onClick={onClick} className="group flex w-[88px] shrink-0 select-none flex-col items-center gap-2 text-center outline-none">
+      <span className="grid h-[60px] place-items-center transition-transform duration-200 ease-out group-hover:-translate-y-0.5 group-active:scale-95 motion-reduce:transform-none">{children}</span>
+      <span className="text-[12px] font-medium leading-4 text-foreground/80 group-hover:text-foreground group-focus-visible:text-primary">{name}</span>
+    </button>
+  )
+}
+const SOFT = 'grid h-12 w-12 place-items-center rounded-2xl bg-primary/15 text-primary'
+
+/** One row of formats that scrolls sideways, with an arrow while there is more. */
+function StarterRow({ onStart }: { onStart: (item: ExploreItem) => void }) {
+  const row = useRef<HTMLDivElement>(null)
+  const [edges, setEdges] = useState({ start: true, end: true })
+  useEffect(() => {
+    const node = row.current
+    if (!node) return
+    const update = () => setEdges({ start: node.scrollLeft < 4, end: node.scrollLeft + node.clientWidth >= node.scrollWidth - 4 })
+    update()
+    node.addEventListener('scroll', update, { passive: true })
+    const watch = new ResizeObserver(update)
+    watch.observe(node)
+    return () => { node.removeEventListener('scroll', update); watch.disconnect() }
+  }, [])
+  const page = (way: 1 | -1) => row.current?.scrollBy({ left: way * (row.current.clientWidth - 90), behavior: 'smooth' })
+  const arrow = 'absolute top-[14px] hidden h-8 w-8 place-items-center rounded-full bg-[#26272b] text-foreground shadow-[0_6px_18px_rgba(0,0,0,0.45)] transition-transform hover:scale-105 sm:grid'
+  const fade = `linear-gradient(to right, ${edges.start ? '#000' : 'transparent'}, #000 56px, #000 calc(100% - 56px), ${edges.end ? '#000' : 'transparent'})`
+  return (
+    <div className="relative min-w-0 flex-1">
+      <div ref={row} className="flex gap-3 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" style={{ maskImage: fade, WebkitMaskImage: fade }}>
+        {STARTERS.map(item => (
+          <Starter key={item.id} name={item.name} onClick={() => onStart(EXPLORE.find(entry => entry.id === item.id)!)}>
+            <span className={`grid place-items-center rounded-[9px] text-white shadow-[0_8px_18px_-6px_rgba(0,0,0,0.6)] ${item.shape}`} style={{ background: item.look }}><item.icon className="h-5 w-5" strokeWidth={1.8} /></span>
+          </Starter>
+        ))}
+      </div>
+      {edges.start ? null : <button type="button" onClick={() => page(-1)} aria-label="Earlier formats" className={`${arrow} left-0`}><ArrowLeft className="h-4 w-4" /></button>}
+      {edges.end ? null : <button type="button" onClick={() => page(1)} aria-label="More formats" className={`${arrow} right-0`}><ArrowLeft className="h-4 w-4 rotate-180" /></button>}
     </div>
   )
 }
 
 function Empty({ icon, title, body, action }: { icon: ReactNode; title: string; body: string; action?: ReactNode }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-white/10 px-6 py-14 text-center">
+    <div className="flex flex-col items-center justify-center rounded-2xl bg-white/[0.03] px-6 py-14 text-center">
       <span className="mb-3 grid h-11 w-11 place-items-center rounded-full bg-white/[0.05] text-muted-foreground">{icon}</span>
       <p className="text-[13px] font-medium text-foreground">{title}</p>
       <p className="mt-1 max-w-sm text-[12px] leading-5 text-muted-foreground">{body}</p>
@@ -222,7 +283,7 @@ export default function CanvasHome() {
   const [tab, setTab] = useState<Tab>('home')
   const pageRef = useRef<HTMLDivElement>(null)
   useEnter(pageRef, tab)
-  const [creating, setCreating] = useState(false)
+  const [creating, setCreating] = useState<false | 'for-you' | 'custom'>(false)
   const [lesson, setLesson] = useState<Essential | null>(null)
   const [query, setQuery] = useState('')
   const [toDelete, setToDelete] = useState<StoredProject | null>(null)
@@ -256,7 +317,7 @@ export default function CanvasHome() {
   const templates = filtered.filter(project => project.template === true)
 
   const grid = (projects: StoredProject[], onOpen = open) => (
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-x-6 gap-y-8">
+    <div className="grid grid-cols-2 gap-x-5 gap-y-8 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 xl:gap-x-6">
       <AnimatePresence mode="popLayout" initial={false}>
       {projects.map(project => (
         <m.div layout="position" exit={{ opacity: 0, scale: 0.94, transition: LEAVE }} key={project.id}>
@@ -272,8 +333,16 @@ export default function CanvasHome() {
       </AnimatePresence>
     </div>
   )
+  const go = (next: Tab) => { setTab(next); setQuery('') }
+  const start = (item: ExploreItem) => navigate('path' in item.open ? item.open.path : `/editor/${encodeURIComponent(createBlankCanvasProject(item.open.canvas))}`)
+  // Up one step: from a list to Home, from Home to Spyda AI.
+  const backLabel = tab === 'home' ? 'Back to Spyda AI' : 'Back to Home'
+  const back = () => { if (tab === 'home') navigate('/workspace'); else go('home') }
+  const searching = query.trim().length > 0
+  const formats = searching ? exploreMatches(query, null) : []
+  const tile = (item: ExploreItem, className = '') => <TemplateTile key={item.id} id={item.id} name={item.name} width={item.width} height={item.height} onClick={() => start(item)} className={className} />
   const newButton = (
-    <button type="button" onClick={() => setCreating(true)} className="inline-flex h-8 items-center gap-1.5 rounded-full bg-primary px-4 text-[12px] font-semibold text-primary-foreground transition-transform hover:-translate-y-0.5">
+    <button type="button" onClick={() => setCreating('for-you')} className="inline-flex h-8 items-center gap-1.5 rounded-full bg-primary px-4 text-[12px] font-semibold text-primary-foreground transition-transform hover:-translate-y-0.5">
       <Plus className="h-3.5 w-3.5" /> Create a design
     </button>
   )
@@ -283,88 +352,92 @@ export default function CanvasHome() {
     </div>
   )
 
-  return (
-    <main className="themed-page flex h-screen flex-col overflow-hidden bg-[#0b0c0d] text-foreground">
-      {/* Welcome bar */}
-      <header className="flex shrink-0 items-center gap-4 border-b border-white/[0.06] bg-[#1c1d20] px-6 py-4 sm:px-7">
-        <button type="button" onClick={() => navigate('/workspace')} aria-label="Back to Spyda AI" title="Back to Spyda AI" className="grid h-11 w-11 shrink-0 place-items-center rounded-xl transition-colors hover:bg-white/[0.06]">
-          <img src="/assets/spyda-logo.png" alt="Spyda" className="h-9 w-9 object-contain" />
-        </button>
-        <div className="min-w-0 flex-1">
-          <p className="text-[17px] font-semibold leading-6">Welcome</p>
-          <p className="truncate text-[12px] text-muted-foreground">{name}</p>
-        </div>
-        <SyncStatus className="max-sm:hidden" />
-        <div className="flex items-center gap-2.5">
-          <button type="button" onClick={() => setTab('home')} aria-label="Home" title="Home" aria-pressed={tab === 'home'} className="grid h-12 w-12 place-items-center rounded-xl text-foreground/85 transition-colors hover:bg-white/[0.06] aria-pressed:text-foreground">
-            <HomeGlyph className="h-7 w-7" />
-          </button>
-          <button type="button" onClick={() => setTab('recent')} aria-label="Open a design" title="Open a design" className="grid h-12 w-12 place-items-center rounded-xl text-foreground/85 transition-colors hover:bg-white/[0.06]">
-            <FolderOpen className="h-7 w-7" strokeWidth={1.5} />
-          </button>
-          <button type="button" onClick={() => setCreating(true)} aria-label="Create a design" title="Create a design" className="grid h-12 w-12 place-items-center rounded-xl bg-primary text-primary-foreground shadow-[0_8px_24px_rgba(157,250,176,0.25)] transition-transform hover:-translate-y-0.5">
-            <Plus className="h-7 w-7" strokeWidth={1.8} />
-          </button>
-        </div>
-      </header>
+  const letter = <span className="grid h-10 w-10 place-items-center rounded-full bg-primary text-[14px] font-bold uppercase text-primary-foreground">{name.slice(0, 1)}</span>
+  const searchBox = (big: boolean) => (
+    <label className={`flex w-full items-center gap-3 bg-black/30 text-muted-foreground backdrop-blur-md transition-shadow focus-within:shadow-[0_0_0_2px_hsl(var(--primary)/0.7)] ${big ? 'h-[54px] rounded-2xl px-5 sm:h-[62px]' : 'h-11 max-w-sm rounded-full px-4'}`}>
+      <Search className={big ? 'h-5 w-5 shrink-0 text-foreground' : 'h-4 w-4 shrink-0'} />
+      <input value={query} onChange={event => setQuery(event.target.value)} placeholder={big ? 'Search your designs and formats' : 'Search your designs'} aria-label={big ? 'Search your designs and formats' : 'Search your designs'} enterKeyHint="search" className={`min-w-0 flex-1 bg-transparent text-[16px] text-foreground outline-none placeholder:text-muted-foreground ${big ? '' : 'sm:text-[13px]'}`} />
+      {query ? <button type="button" onClick={() => setQuery('')} aria-label="Clear search" className="grid h-8 w-8 shrink-0 place-items-center rounded-full hover:bg-white/[0.08] hover:text-foreground"><X className="h-4 w-4" /></button> : null}
+    </label>
+  )
 
-      {/* Tabs */}
-      <nav aria-label="Canvas home" className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-white/[0.06] px-4 py-2">
-        {/* mx-auto, not centring: on a phone a centred row hides its first tabs. */}
-        <div role="tablist" className="mx-auto flex items-center gap-1">
-          {TABS.map(item => (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              aria-selected={tab === item.id}
-              onClick={() => setTab(item.id)}
-              className={`relative isolate h-8 whitespace-nowrap rounded-lg px-5 text-[12.5px] font-medium transition-colors ${tab === item.id ? 'text-primary-foreground' : 'text-foreground/85 hover:bg-white/[0.06]'}`}
-            >
-              {tab === item.id ? <SlidingPill id="canvas-home-tab" className="rounded-lg bg-primary" /> : null}
-              {item.label}
-            </button>
-          ))}
-        </div>
+  return (
+    <main className="themed-page flex h-[100dvh] flex-col overflow-hidden bg-[#0b0c0d] text-foreground sm:flex-row">
+      {/* Computer: the rail */}
+      <nav aria-label="Canvas home" className="hidden w-[84px] shrink-0 flex-col items-center gap-1 overflow-y-auto py-3 [scrollbar-width:none] sm:flex">
+        <button type="button" onClick={back} aria-label={backLabel} title={backLabel} className="group flex w-[72px] flex-col items-center gap-1 text-[11px] font-medium text-foreground/80 hover:text-foreground">
+          <span className="grid h-10 w-10 place-items-center rounded-xl transition-colors group-hover:bg-white/[0.08]"><ArrowLeft className="h-5 w-5" /></span>Back
+        </button>
+        <button type="button" onClick={() => setCreating('for-you')} aria-label="Create a design" title="Create a design" className="group mb-2 mt-2 flex w-[72px] flex-col items-center gap-1.5 text-[11px] font-medium text-foreground/80 hover:text-foreground">
+          <span className="grid h-10 w-10 place-items-center rounded-full bg-primary text-primary-foreground transition-transform group-hover:scale-105 group-active:scale-95"><Plus className="h-5 w-5" strokeWidth={2} /></span>Create
+        </button>
+        {TABS.map(item => (
+          <button key={item.id} type="button" onClick={() => go(item.id)} aria-current={tab === item.id ? 'page' : undefined} title={item.label} className={`group flex w-[80px] flex-col items-center gap-1 whitespace-nowrap pb-1.5 text-[11px] font-medium transition-colors ${tab === item.id ? 'text-foreground' : 'text-foreground/70 hover:text-foreground'}`}>
+            <span className={`relative isolate grid h-9 w-11 place-items-center rounded-xl transition-colors ${tab === item.id ? 'text-primary' : 'group-hover:bg-white/[0.08]'}`}>
+              {tab === item.id ? <SlidingPill id="canvas-home-rail" className="rounded-xl bg-primary/20" /> : null}
+              <item.icon className="h-5 w-5" />
+            </span>{item.short}
+          </button>
+        ))}
+        <button type="button" onClick={() => navigate('/workspace?view=settings')} aria-label={`${name}, settings`} title={name} className="mt-auto shrink-0 pt-3 transition-transform hover:scale-105">{letter}</button>
       </nav>
 
-      <div ref={pageRef} className="min-h-0 flex-1 overflow-y-auto slim-scroll px-5 py-5 sm:px-7">
-        <div className="mx-auto max-w-[1400px]">
-          {tab !== 'home' && tab !== 'learn' ? (
-            <div className="mb-5 flex items-center gap-2">
-              <label className="flex h-8 w-full max-w-xs items-center gap-2 rounded-lg bg-white/[0.05] px-2.5 text-muted-foreground focus-within:ring-1 focus-within:ring-primary/50">
-                <Search className="h-3.5 w-3.5" />
-                <input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search your designs" className="min-w-0 flex-1 bg-transparent text-[12px] text-foreground outline-none placeholder:text-muted-foreground" />
-              </label>
-              <span className="ml-auto">{newButton}</span>
-            </div>
-          ) : null}
+      <div ref={pageRef} className="min-h-0 min-w-0 flex-1 overflow-y-auto slim-scroll sm:py-2">
+        <div className="min-h-full overflow-hidden bg-white/[0.025] pb-8 sm:rounded-[22px]" style={{ backgroundImage: tab === 'home' ? 'radial-gradient(90% 300px at 0% 0%, hsl(var(--primary) / 0.34), transparent), radial-gradient(80% 340px at 100% 0%, hsl(var(--primary) / 0.2), transparent)' : undefined }}>
+          {/* Phone: back, sync and account */}
+          <div className="flex items-center gap-2 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:hidden">
+            <button type="button" onClick={back} aria-label={backLabel} className="grid h-11 w-11 place-items-center rounded-full bg-white/[0.08] active:scale-95"><ArrowLeft className="h-5 w-5" /></button>
+            <span className="flex-1" />
+            <SyncStatus />
+            <button type="button" onClick={() => navigate('/workspace?view=settings')} aria-label={`${name}, settings`} className="active:scale-95">{letter}</button>
+          </div>
+          <div className="mx-auto max-w-[1400px] px-4 sm:px-8">
+          <div className="hidden h-10 items-end justify-end sm:flex"><SyncStatus /></div>
 
+          {tab !== 'home' ? <h1 className="mb-5 mt-4 font-heading text-[28px] font-semibold tracking-[-0.02em] sm:mt-0 sm:text-[34px]">{TABS.find(item => item.id === tab)?.label}</h1> : null}
+          {tab !== 'home' && tab !== 'learn' ? <div className="mb-7 flex items-center gap-3">{searchBox(false)}<span className="ml-auto hidden sm:block">{newButton}</span></div> : null}
           {tab === 'home' ? (
             <>
-              <section className="mb-9">
-                <SectionHeading title="Recent designs" onMore={designs.length > 6 ? () => setTab('recent') : undefined} />
-                {designs.length
-                  ? grid(designs.slice(0, 6))
-                  : <Empty icon={<ImagePlus className="h-5 w-5" />} title="No designs yet" body="Make your first design: pick a size and the canvas opens, ready for text, shapes and pictures." action={newButton} />}
-              </section>
-              <section className="mb-9">
-                <SectionHeading title="Spyda essentials" onMore={() => setTab('learn')} />
-                {essentials}
-              </section>
-              <section>
-                <SectionHeading title="Start something new" onMore={() => setCreating(true)} />
-                <div className="-mx-5 flex gap-4 overflow-x-auto px-5 pb-1 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden">
-                  {EXPLORE.slice(0, 10).map(item => <TemplateTile key={item.id} id={item.id} name={item.name} width={item.width} height={item.height} onClick={() => navigate('path' in item.open ? item.open.path : `/editor/${encodeURIComponent(createBlankCanvasProject(item.open.canvas))}`)} className="w-[150px] shrink-0 sm:w-[168px]" />)}
+              <section className="mx-auto flex max-w-[800px] flex-col items-center pt-6 text-center sm:pt-3">
+                <h1 className="font-heading text-[clamp(30px,4.2vw,46px)] font-semibold leading-[1.08] tracking-[-0.03em]">What will you <span className="text-primary">create</span> today?</h1>
+                <div className="mb-5 mt-6 flex items-center gap-2 text-[13.5px] font-medium">
+                  <button type="button" onClick={() => go('home')} aria-current="page" className="inline-flex h-9 items-center gap-2 rounded-full bg-primary px-4 text-primary-foreground"><HomeGlyph className="h-4 w-4" /> Home</button>
+                  <button type="button" onClick={() => navigate('/workspace?view=templates')} className="inline-flex h-9 items-center gap-2 rounded-full bg-white/[0.08] px-4 transition-colors hover:bg-white/[0.14]"><LayoutTemplate className="h-4 w-4" /> Templates</button>
+                  <button type="button" onClick={() => setCreating('for-you')} className="inline-flex h-9 items-center gap-2 rounded-full bg-white/[0.08] px-4 transition-colors hover:bg-white/[0.14]"><Plus className="h-4 w-4" /> Create</button>
                 </div>
-                <button type="button" onClick={() => navigate('/workspace')} className="mt-5 inline-flex h-10 items-center gap-2 rounded-full bg-white/[0.06] px-4 text-[12px] font-medium text-foreground/90 transition-colors hover:bg-white/[0.1]"><Sparkles className="h-3.5 w-3.5 text-primary" /> Make one with Spyda AI</button>
+                {searchBox(true)}
               </section>
+              {searching ? (
+                <div className="mt-10 space-y-10">
+                  {filtered.length ? <section><SectionHeading title="Your designs" onMore={filtered.length > 6 ? () => setTab('recent') : undefined} />{grid(filtered.slice(0, 6))}</section> : null}
+                  {formats.length ? <section><SectionHeading title="Start a new one" /><div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-[repeat(auto-fill,minmax(168px,1fr))]">{formats.map(item => tile(item))}</div></section> : null}
+                  {!filtered.length && !formats.length ? <Empty icon={<Search className="h-5 w-5" />} title={`Nothing matches “${query.trim()}”`} body="Try another word, or describe it to Spyda AI and it makes the design for you." action={<button type="button" onClick={() => navigate('/workspace')} className="inline-flex h-10 items-center gap-2 rounded-full bg-primary px-5 text-[13px] font-semibold text-primary-foreground"><Sparkles className="h-4 w-4" /> Open Spyda AI</button>} /> : null}
+                </div>
+              ) : (
+                <>
+                  <section aria-label="Start something new" className="mt-9 flex gap-3 sm:mt-11">
+                    <span className="hidden sm:block"><Starter name="Templates" onClick={() => navigate('/workspace?view=templates')}><span className={SOFT}><LayoutTemplate className="h-5 w-5" /></span></Starter></span>
+                    <StarterRow onStart={start} />
+                    <span className="hidden sm:block"><Starter name="Custom size" onClick={() => setCreating('custom')}><span className={SOFT}><Maximize2 className="h-5 w-5" /></span></Starter></span>
+                    <span className="hidden sm:block"><Starter name="See all" onClick={() => setCreating('for-you')}><span className={SOFT}><MoreHorizontal className="h-5 w-5" /></span></Starter></span>
+                  </section>
+                  <section className="mt-9">
+                    <SectionHeading title="Recently opened" onMore={designs.length > 12 ? () => go('recent') : undefined} />
+                    {designs.length
+                      ? grid(designs.slice(0, 12))
+                      : <Empty icon={<ImagePlus className="h-5 w-5" />} title="No designs yet" body="Make your first design: pick a size and the canvas opens, ready for text, shapes and pictures." action={newButton} />}
+                  </section>
+                  <section className="mt-12">
+                    <SectionHeading title="Spyda essentials" onMore={() => go('learn')} />
+                    {essentials}
+                  </section>
+                </>
+              )}
             </>
           ) : tab === 'recent' ? (
             filtered.length ? grid(filtered) : <Empty icon={<FolderOpen className="h-5 w-5" />} title={query ? 'No designs match' : 'No designs yet'} body={query ? 'Try another word from the design name.' : 'Designs you make in Canvas mode show up here.'} action={query ? undefined : newButton} />
           ) : tab === 'learn' ? (
             <>
-              <SectionHeading title="Spyda essentials" />
               {essentials}
               <button type="button" onClick={() => navigate('/workspace')} className="mt-6 inline-flex items-center gap-1.5 text-[12px] text-muted-foreground hover:text-foreground">
                 <BookOpen className="h-3.5 w-3.5" /> All guides are in the workspace, under Guides.
@@ -375,10 +448,21 @@ export default function CanvasHome() {
           ) : (
             favorites.length ? grid(favorites) : <Empty icon={<Star className="h-5 w-5" />} title="No favorites yet" body="On any design, open its … menu and choose Add to favorites to keep it here." />
           )}
+          </div>
         </div>
       </div>
 
-      <CreateDesignDialog open={creating} onClose={() => setCreating(false)} onChat={() => navigate('/workspace')} />
+      {/* Phone: the same places in a bar at the bottom */}
+      <nav aria-label="Canvas home" className="flex shrink-0 items-center justify-around bg-[#141517]/95 px-2 pb-[max(0.4rem,env(safe-area-inset-bottom))] pt-1.5 sm:hidden">
+        {TABS.slice(0, 4).map((item, index) => (
+          <button key={item.id} type="button" onClick={() => go(item.id)} aria-current={tab === item.id ? 'page' : undefined} style={{ order: index < 2 ? index : index + 1 }} className={`flex h-12 w-[72px] select-none whitespace-nowrap flex-col items-center justify-center gap-1 text-[10.5px] font-medium ${tab === item.id ? 'text-primary' : 'text-foreground/70'}`}>
+            <item.icon className="h-5 w-5" />{item.short}
+          </button>
+        ))}
+        <button type="button" onClick={() => setCreating('for-you')} aria-label="Create a design" style={{ order: 2 }} className="grid h-12 w-12 place-items-center rounded-full bg-primary text-primary-foreground active:scale-95"><Plus className="h-6 w-6" strokeWidth={2} /></button>
+      </nav>
+
+      <CreateDesignDialog open={Boolean(creating)} startAt={creating || undefined} onClose={() => setCreating(false)} onChat={() => navigate('/workspace')} />
 
       <AnimatePresence>
       {lesson ? (
@@ -400,7 +484,7 @@ export default function CanvasHome() {
               </ol>
               <div className="mt-5 flex justify-end gap-2">
                 <button type="button" onClick={() => setLesson(null)} className="h-8 rounded-full px-4 text-[12px] text-muted-foreground hover:text-foreground">Close</button>
-                <button type="button" onClick={() => { setLesson(null); setCreating(true) }} className="inline-flex h-8 items-center gap-1.5 rounded-full bg-primary px-4 text-[12px] font-semibold text-primary-foreground">Try it <ArrowLeft className="h-3.5 w-3.5 rotate-180" /></button>
+                <button type="button" onClick={() => { setLesson(null); setCreating('for-you') }} className="inline-flex h-8 items-center gap-1.5 rounded-full bg-primary px-4 text-[12px] font-semibold text-primary-foreground">Try it <ArrowLeft className="h-3.5 w-3.5 rotate-180" /></button>
               </div>
             </div>
           </div>

@@ -60,6 +60,8 @@ export type CurrentWork = { image: string; title: string; hasLayers: boolean }
 type CreateDesignDialogProps = {
   open: boolean
   onClose: () => void
+  /** The page to open on; otherwise it stays where it was left. */
+  startAt?: Category
   /** The flyer the person is working on in Spyda AI, if any. */
   current?: CurrentWork | null
   onContinue?: () => void
@@ -128,7 +130,7 @@ function QuickAction({ label, icon: Icon, gradient, onClick }: { label: string; 
   )
 }
 
-export default function CreateDesignDialog({ open, onClose, current, onContinue, onMagicLayers, onChat }: CreateDesignDialogProps) {
+export default function CreateDesignDialog({ open, onClose, startAt, current, onContinue, onMagicLayers, onChat }: CreateDesignDialogProps) {
   const navigate = useNavigate()
   const [category, setCategory] = useState<Category>('for-you')
   const [query, setQuery] = useState('')
@@ -136,6 +138,7 @@ export default function CreateDesignDialog({ open, onClose, current, onContinue,
   const searchRef = useRef<HTMLInputElement | null>(null)
   const fileRef = useRef<HTMLInputElement | null>(null)
 
+  useEffect(() => { if (open && startAt) setCategory(startAt) }, [open, startAt])
   useEffect(() => {
     if (!open) return
     setQuery('')

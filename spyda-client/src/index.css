@@ -1570,7 +1570,7 @@
 }
 
 /*
- * The one scroll bar: a slim rounded line with nothing behind it and no arrow
+ * The one scroll bar: a 2px rounded line with nothing behind it and no arrow
  * buttons, a little wider under the mouse. Editor side panels, menus and rows
  * of chips stay without one. Phones keep their own.
  */
@@ -1581,11 +1581,11 @@
   html::-webkit-scrollbar-track, .slim-scroll::-webkit-scrollbar-track { background: transparent; margin: 6px; }
   html::-webkit-scrollbar-corner, .slim-scroll::-webkit-scrollbar-corner { background: transparent; }
   html::-webkit-scrollbar-thumb, .slim-scroll::-webkit-scrollbar-thumb {
-    min-width: 44px; min-height: 44px; border: 3.5px solid transparent; border-radius: 99px;
+    min-width: 44px; min-height: 44px; border: 4px solid transparent; border-radius: 99px;
     background: hsl(var(--foreground) / 0.42) padding-box;
   }
-  html::-webkit-scrollbar-thumb:hover, .slim-scroll::-webkit-scrollbar-thumb:hover { border-width: 2px; background-color: hsl(var(--foreground) / 0.6); }
-  html::-webkit-scrollbar-thumb:active, .slim-scroll::-webkit-scrollbar-thumb:active { border-width: 2px; background-color: hsl(var(--foreground) / 0.75); }
+  html::-webkit-scrollbar-thumb:hover, .slim-scroll::-webkit-scrollbar-thumb:hover { border-width: 3px; background-color: hsl(var(--foreground) / 0.6); }
+  html::-webkit-scrollbar-thumb:active, .slim-scroll::-webkit-scrollbar-thumb:active { border-width: 3px; background-color: hsl(var(--foreground) / 0.75); }
   @supports not selector(::-webkit-scrollbar) {
     html, .slim-scroll.slim-scroll { scrollbar-width: thin; scrollbar-color: hsl(var(--foreground) / 0.42) transparent; }
   }
