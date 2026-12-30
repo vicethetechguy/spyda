@@ -164,3 +164,28 @@ describe('retired effects', () => {
     expect(EFFECTS.some(effect => (effect.id as string) === 'mirror')).toBe(false)
   })
 })
+
+describe('premium looks', () => {
+  it('has fifteen of each, all listed once', async () => {
+    const { EFFECTS, TRANSITIONS } = await import('./renderer')
+    const { PREMIUM_EFFECTS, PREMIUM_TRANSITIONS, effectShader, transitionShader } = await import('./premium-fx')
+    const { TITLE_LOOKS } = await import('./title-looks')
+    for (const list of [PREMIUM_EFFECTS, PREMIUM_TRANSITIONS, TITLE_LOOKS]) expect(list).toHaveLength(15)
+    for (const list of [EFFECTS, TRANSITIONS, TITLE_LOOKS]) expect(new Set(list.map(item => item.id)).size).toBe(list.length)
+    for (const { id } of PREMIUM_EFFECTS) expect(effectShader(id)).toContain('vec3 effect(')
+    for (const { id } of PREMIUM_TRANSITIONS) expect(transitionShader(id)).toContain('vec3 transition(')
+  })
+
+  it('keeps the numbers of the transitions that came before', async () => {
+    const { TRANSITIONS } = await import('./renderer')
+    expect(TRANSITIONS.findIndex(item => item.id === 'crossfade')).toBe(1)
+    expect(TRANSITIONS.findIndex(item => item.id === 'luma')).toBe(15)
+  })
+
+  it('splits text into letters without breaking accents, emoji or joined scripts', async () => {
+    const { splitGlyphs } = await import('./title-looks')
+    expect(splitGlyphs('Hé👩‍🚀!')).toEqual(['H', 'é', '👩‍🚀', '!'])
+    expect(splitGlyphs('مرحبا بكم')).toEqual(['مرحبا بكم'])
+    expect(splitGlyphs('नमस्ते दुनिया')).toEqual(['नमस्ते', ' ', 'दुनिया'])
+  })
+})

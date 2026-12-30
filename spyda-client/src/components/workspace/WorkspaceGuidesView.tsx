@@ -292,8 +292,8 @@ const GUIDE_SECTIONS: GuideSection[] = [
         steps: [
           'Select a clip and grade it: exposure, brightness, contrast, highlights, shadows, saturation, vibrance, temperature, tint, hue, fade and vignette.',
           'Start from a look (Punchy, Warm sunset, Moody, Matte film…) and apply it to every clip in one click.',
-          'Add one of 19 effects with an intensity slider: Cinematic, VHS, Glitch, Glow, Duotone, Light leak, Camera shake and more.',
-          'Click a ◆ between two clips to choose one of 15 transitions and its length.',
+          'Add one of 33 effects with an intensity slider: Cyberpunk, Lightning storm, Rain on glass, Cinematic, VHS, Glitch, Glow, Duotone, Light leak, Camera shake and more.',
+          'Click a ◆ between two clips to choose one of 30 transitions and its length.',
           'Frame each clip: Fit inside, Blur fill or Fill frame; scale, move, rotate, flip, fade in and out, or add a slow zoom or pan.',
         ],
       },

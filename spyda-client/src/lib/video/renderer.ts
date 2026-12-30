@@ -5,6 +5,8 @@
  * and the export, so what you see is what you download.
  */
 
+import { PREMIUM_EFFECTS, PREMIUM_TRANSITIONS, effectShader, isPremiumEffect, isPremiumTransition, transitionShader } from './premium-fx'
+
 export const EFFECTS = [
   { id: 'none', name: 'None' },
   { id: 'cinematic', name: 'Cinematic' },
@@ -25,6 +27,7 @@ export const EFFECTS = [
   { id: 'shake', name: 'Camera shake' },
   { id: 'zoom-pulse', name: 'Zoom pulse' },
   { id: 'rgb-wave', name: 'RGB wave' },
+  ...PREMIUM_EFFECTS,
 ] as const
 
 export const TRANSITIONS = [
@@ -44,6 +47,7 @@ export const TRANSITIONS = [
   { id: 'blur', name: 'Blur dissolve' },
   { id: 'burn', name: 'Film burn' },
   { id: 'luma', name: 'Luma fade' },
+  ...PREMIUM_TRANSITIONS,
 ] as const
 
 export type EffectId = (typeof EFFECTS)[number]['id']
@@ -55,7 +59,10 @@ export type EffectId = (typeof EFFECTS)[number]['id']
  * play with no effect.
  */
 const SHADER_FX = ['none', 'cinematic', 'bw-film', 'vintage', 'glitch', 'vhs', 'grain', 'chromatic', 'glow', 'pixelate', '', 'duotone', 'neon-edges', 'dreamy', 'light-leak', 'sharpen', 'blur', 'shake', 'zoom-pulse', 'rgb-wave'] as const
-export const effectCode = (id: string | undefined) => Math.max(0, id ? SHADER_FX.indexOf(id as (typeof SHADER_FX)[number]) : 0)
+/** Premium effects are numbered after these; the clip shader ignores those numbers, as each has a pass of its own. */
+export const effectCode = (id: string | undefined) => isPremiumEffect(id)
+  ? SHADER_FX.length + PREMIUM_EFFECTS.findIndex(effect => effect.id === id)
+  : Math.max(0, id ? SHADER_FX.indexOf(id as (typeof SHADER_FX)[number]) : 0)
 export type TransitionId = (typeof TRANSITIONS)[number]['id']
 
 /** Colour grade, in the order the shader reads them. */
@@ -613,14 +620,6 @@ void main() {
   outColor = vec4(clamp(c, 0.0, 1.0), 1.0);
 }`
 
-function compile(gl: WebGL2RenderingContext, type: number, source: string) {
-  const shader = gl.createShader(type)!
-  gl.shaderSource(shader, source)
-  gl.compileShader(shader)
-  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader) || 'Shader failed to compile.')
-  return shader
-}
-
 /** Where to sample the source so it covers or fits inside the frame. */
 function fitOf(layer: Pick<ClipLayer, 'width' | 'height' | 'fit'>, frameW: number, frameH: number): [number, number, number, number] {
   const sourceAspect = layer.width / Math.max(1, layer.height)
@@ -647,6 +646,12 @@ export class VideoRenderer {
   private curveTexture: WebGLTexture
   /** Finished clips A and B, each with its framebuffer. */
   private layers: Array<{ texture: WebGLTexture; framebuffer: WebGLFramebuffer }>
+  /** Where a premium effect draws; it then trades places with the clip's own layer. */
+  private spare: { texture: WebGLTexture; framebuffer: WebGLFramebuffer }
+  /** Premium shaders, built on first use. Null: this GPU could not build it. */
+  private premium = new Map<string, WebGLProgram | null>()
+  private building = new Map<string, WebGLProgram>()
+  private parallel: { COMPLETION_STATUS_KHR: number } | null
   private size = { width: 0, height: 0 }
   private uniforms = new Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>()
 
@@ -658,6 +663,7 @@ export class VideoRenderer {
     const gl = canvas.getContext('webgl2', { preserveDrawingBuffer: true, premultipliedAlpha: false })
     if (!gl) throw new Error('This browser cannot run the video editor (WebGL2 is unavailable).')
     this.gl = gl
+    this.parallel = gl.getExtension('KHR_parallel_shader_compile')
     this.clipProgram = link(gl, CLIP_FRAGMENT)
     this.mixProgram = link(gl, MIX_FRAGMENT)
     this.overlayProgram = link(gl, OVERLAY_FRAGMENT)
@@ -670,6 +676,7 @@ export class VideoRenderer {
     this.source = this.makeTexture()
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
     this.layers = [0, 1].map(() => ({ texture: this.makeTexture(), framebuffer: gl.createFramebuffer()! }))
+    this.spare = { texture: this.makeTexture(), framebuffer: gl.createFramebuffer()! }
     gl.useProgram(this.mixProgram)
     gl.uniform1i(this.u(this.mixProgram, 'uA'), 1)
     gl.uniform1i(this.u(this.mixProgram, 'uB'), 2)
@@ -682,6 +689,50 @@ export class VideoRenderer {
     gl.uniform1i(this.u(this.clipProgram, 'uMatteA'), 6)
     gl.uniform1i(this.u(this.clipProgram, 'uMatteB'), 7)
   }
+
+  /**
+   * Starts building a premium shader without waiting for it. The GPU driver
+   * works on it in the background where the browser can (KHR_parallel_shader_compile).
+   */
+  build(kind: 'mix' | 'fx', id: string) {
+    const key = `${kind}:${id}`
+    if (this.premium.has(key) || this.building.has(key)) return
+    const source = kind === 'mix' ? (isPremiumTransition(id) ? transitionShader(id) : '') : isPremiumEffect(id) ? effectShader(id) : ''
+    if (source) this.building.set(key, start(this.gl, source))
+  }
+
+  /** Whether drawing this would not wait on a shader. */
+  ready(kind: 'mix' | 'fx', id: string) {
+    const waiting = this.building.get(`${kind}:${id}`)
+    if (!waiting) return this.premium.has(`${kind}:${id}`) || !(kind === 'mix' ? isPremiumTransition(id) : isPremiumEffect(id))
+    return !this.parallel || Boolean(this.gl.getProgramParameter(waiting, this.parallel.COMPLETION_STATUS_KHR))
+  }
+
+  /** The finished premium shader, waiting for it if it must. */
+  private premiumProgram(kind: 'mix' | 'fx', id: string) {
+    const key = `${kind}:${id}`
+    if (!this.premium.has(key)) {
+      this.build(kind, id)
+      let program: WebGLProgram | null = this.building.get(key) ?? null
+      this.building.delete(key)
+      try {
+        if (program) {
+          finish(this.gl, program)
+          this.gl.useProgram(program)
+          this.gl.uniform1i(this.u(program, 'uA'), kind === 'mix' ? 1 : 0)
+          if (kind === 'mix') this.gl.uniform1i(this.u(program, 'uB'), 2)
+        }
+      } catch (error) {
+        console.warn(`Spyda could not build "${id}" on this device.`, error)
+        program = null
+      }
+      this.premium.set(key, program)
+    }
+    return this.premium.get(key)!
+  }
+
+  /** Gives the GPU back; the renderer cannot be used afterwards. */
+  dispose() { this.gl.getExtension('WEBGL_lose_context')?.loseContext() }
 
   private u(program: WebGLProgram, name: string) {
     let map = this.uniforms.get(program)
@@ -708,7 +759,7 @@ export class VideoRenderer {
     const { width, height } = this.canvas
     if (this.size.width === width && this.size.height === height) return
     this.size = { width, height }
-    for (const layer of this.layers) {
+    for (const layer of [...this.layers, this.spare]) {
       gl.bindTexture(gl.TEXTURE_2D, layer.texture)
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
       gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer)
@@ -720,6 +771,7 @@ export class VideoRenderer {
   /** Pass 1 for one clip, into layer `slot`. */
   private renderClip(slot: 0 | 1, layer: ClipLayer, overlay = false) {
     const gl = this.gl
+    const premium = isPremiumEffect(layer.effect) && layer.amount > 0 ? this.premiumProgram('fx', layer.effect) : null
     const program = this.clipProgram
     gl.useProgram(program)
     gl.activeTexture(gl.TEXTURE0)
@@ -741,7 +793,8 @@ export class VideoRenderer {
     gl.uniform4f(this.u(program, 'uXform'), move.scale, (move.rotate * Math.PI) / 180, move.x, move.y)
     gl.uniform2f(this.u(program, 'uFlip'), move.flipX ? 1 : 0, move.flipY ? 1 : 0)
     gl.uniform1i(this.u(program, 'uBlurBg'), layer.fit === 'blur' ? 1 : 0)
-    gl.uniform1f(this.u(program, 'uOpacity'), layer.opacity ?? 1)
+    // A premium effect fades the clip itself, so its own light fades with it.
+    gl.uniform1f(this.u(program, 'uOpacity'), premium ? 1 : layer.opacity ?? 1)
     const matte = layer.cutout
     gl.uniform1i(this.u(program, 'uCutout'), !matte ? 0 : matte.mode === 'transparent' ? 1 : matte.mode === 'colour' ? 2 : 3)
     if (matte) {
@@ -791,6 +844,26 @@ export class VideoRenderer {
     gl.uniform1f(this.u(program, 'uAmt'), layer.amount)
     gl.uniform1f(this.u(program, 'uTime'), layer.time)
     gl.drawArrays(gl.TRIANGLES, 0, 6)
+    if (premium) this.renderEffect(slot, premium, layer, overlay)
+  }
+
+  /** Pass 1b: a premium effect over the finished clip in layer `slot`. */
+  private renderEffect(slot: 0 | 1, program: WebGLProgram, layer: ClipLayer, overlay: boolean) {
+    const gl = this.gl
+    const opacity = layer.opacity ?? 1
+    gl.useProgram(program)
+    gl.activeTexture(gl.TEXTURE0)
+    gl.bindTexture(gl.TEXTURE_2D, this.layers[slot].texture)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.spare.framebuffer)
+    gl.uniform2f(this.u(program, 'uRes'), this.canvas.width, this.canvas.height)
+    gl.uniform1f(this.u(program, 'uAmt'), layer.amount)
+    gl.uniform1f(this.u(program, 'uTime'), layer.time)
+    gl.uniform1f(this.u(program, 'uOpacity'), opacity)
+    gl.uniform1f(this.u(program, 'uKeep'), overlay ? opacity : 1)
+    gl.drawArrays(gl.TRIANGLES, 0, 6)
+    const finished = this.spare
+    this.spare = this.layers[slot]
+    this.layers[slot] = finished
   }
 
   /** Draws one frame: clip A alone, or A into B through `transition` at `progress` (0..1). */
@@ -806,7 +879,8 @@ export class VideoRenderer {
     this.fitLayers()
     this.renderClip(0, a)
     if (b) this.renderClip(1, b)
-    const program = this.mixProgram
+    const premium = b && isPremiumTransition(transition) ? this.premiumProgram('mix', transition) : null
+    const program = premium ?? this.mixProgram
     gl.useProgram(program)
     gl.bindFramebuffer(gl.FRAMEBUFFER, null)
     gl.viewport(0, 0, this.canvas.width, this.canvas.height)
@@ -816,7 +890,8 @@ export class VideoRenderer {
     gl.bindTexture(gl.TEXTURE_2D, this.layers[1].texture)
     gl.uniform2f(this.u(program, 'uRes'), this.canvas.width, this.canvas.height)
     gl.uniform1i(this.u(program, 'uHasB'), b ? 1 : 0)
-    gl.uniform1i(this.u(program, 'uTransition'), Math.max(0, TRANSITIONS.findIndex(item => item.id === transition)))
+    // A premium transition this GPU could not build plays as a cross dissolve.
+    gl.uniform1i(this.u(program, 'uTransition'), isPremiumTransition(transition) ? 1 : Math.max(0, TRANSITIONS.findIndex(item => item.id === transition)))
     gl.uniform1f(this.u(program, 'uProgress'), progress)
     gl.drawArrays(gl.TRIANGLES, 0, 6)
   }
@@ -858,12 +933,24 @@ export class VideoRenderer {
   }
 }
 
-function link(gl: WebGL2RenderingContext, fragment: string) {
+function start(gl: WebGL2RenderingContext, fragment: string) {
   const program = gl.createProgram()!
-  gl.attachShader(program, compile(gl, gl.VERTEX_SHADER, VERTEX))
-  gl.attachShader(program, compile(gl, gl.FRAGMENT_SHADER, fragment))
+  for (const [type, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, fragment]] as const) {
+    const shader = gl.createShader(type)!
+    gl.shaderSource(shader, source)
+    gl.compileShader(shader)
+    gl.attachShader(program, shader)
+  }
   gl.bindAttribLocation(program, 0, 'aPos')
   gl.linkProgram(program)
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) || 'Shader failed to link.')
   return program
 }
+
+/** Waits for a started program, and throws what went wrong if it did not build. */
+function finish(gl: WebGL2RenderingContext, program: WebGLProgram) {
+  if (gl.getProgramParameter(program, gl.LINK_STATUS)) return program
+  const failed = gl.getAttachedShaders(program)?.map(shader => gl.getShaderInfoLog(shader)).find(Boolean)
+  throw new Error(failed || gl.getProgramInfoLog(program) || 'Shader failed to compile.')
+}
+
+const link = (gl: WebGL2RenderingContext, fragment: string) => finish(gl, start(gl, fragment))

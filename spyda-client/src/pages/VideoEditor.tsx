@@ -5,7 +5,10 @@ import Waveform from '../components/video/Waveform'
 import VideoCutout from '../components/video/VideoCutout'
 import { MATTE_TYPE, matteIds, openMatte, type Matte } from '../lib/video/cutout'
 import CaptionStudio from '../components/video/CaptionStudio'
-import { activeWord } from '../lib/video/captions'
+import { drawTitle } from '../lib/video/draw-title'
+import { PREMIUM_EFFECTS, PREMIUM_TRANSITIONS, isPremiumEffect, isPremiumTransition } from '../lib/video/premium-fx'
+import { TITLE_LOOKS, titleLook } from '../lib/video/title-looks'
+import { PreviewPanel, loadTitleFonts, pausePreviews, type PreviewGroups } from '../components/video/MotionPreview'
 import MotionTools from '../components/video/MotionTools'
 import { projectPoint, sampleAt, stabilise } from '../lib/video/motion'
 import { useProxies } from '../lib/video/use-proxies'
@@ -29,7 +32,7 @@ import {
   newId, sourceTime, splitAt, syncTrackedTitles, titleFrame,
   CLIP_MOVES, DEFAULT_KEY, DEFAULT_MASK, DEFAULT_STYLE, MARKER_COLORS, channelGain, clipMoveAt, withSound, withStyle, type ClipMoveType, type ClipStyle, type SoundLane, type SoundMix, OVERLAY_TRACKS, hexToRgb, withMix, type ClipKey, type ClipMask, duckingAt, keyframeValues, placeOverlays, splitAudioAt, type AudioTrackItem, type Clip, type Keyframe, type ClipMotion, type MediaItem, type Placed, type Title, type TitleAnimation, type VideoProject, type VideoFormat,
 } from '../lib/video/timeline'
-import { BUNDLED_FAMILIES, loadFontPreviews, previewFamily } from '../lib/fonts'
+import { BUNDLED_FAMILIES, loadFontPreviews, preloadFonts, previewFamily } from '../lib/fonts'
 import VoiceStudio from '../components/video/VoiceStudio'
 import NoiseRemover from '../components/video/NoiseRemover'
 import CutAssistant from '../components/video/CutAssistant'
@@ -203,6 +206,26 @@ const TITLE_PRESETS: Array<{ name: string; patch: Partial<Title> }> = [
   { name: 'Outlined', patch: { text: 'BOLD MOVE', size: 0.12, y: 0.5, weight: 800, animation: 'rise', color: '#FFFFFF', outlineColor: '#7C3AED', outlineWidth: 0.06, uppercase: true } },
 ]
 
+/** The panels' groups: nothing first, then the premium ones, then the rest. */
+const effectItem = ({ id, name }: { id: EffectId; name: string }) => ({ key: id, name, of: { kind: 'effect' as const, id } })
+const EFFECT_GROUPS: PreviewGroups = [
+  { items: EFFECTS.slice(0, 1).map(effectItem) },
+  { title: 'Premium', items: PREMIUM_EFFECTS.map(effectItem) },
+  { title: 'Classic', items: EFFECTS.slice(1).filter(effect => !isPremiumEffect(effect.id)).map(effectItem) },
+]
+const transitionItem = ({ id, name }: { id: TransitionId; name: string }) => ({ key: id, name, of: { kind: 'transition' as const, id } })
+const TRANSITION_GROUPS: PreviewGroups = [
+  { items: TRANSITIONS.slice(0, 1).map(transitionItem) },
+  { title: 'Premium', items: PREMIUM_TRANSITIONS.map(transitionItem) },
+  { title: 'Classic', items: TRANSITIONS.slice(1).filter(transition => !isPremiumTransition(transition.id)).map(transitionItem) },
+]
+const PREMIUM_TITLES: Array<{ name: string; patch: Partial<Title> }> = TITLE_LOOKS.map(look => ({ name: look.name, patch: { ...look.patch, text: look.text, look: look.id, y: 0.5 } }))
+const titleItem = ({ name, patch }: { name: string; patch: Partial<Title> }) => ({ key: name, name, of: { kind: 'title' as const, patch } })
+const TITLE_GROUPS: PreviewGroups = [
+  { title: 'Premium', items: PREMIUM_TITLES.map(titleItem) },
+  { title: 'Classic', items: TITLE_PRESETS.map(titleItem) },
+]
+
 const TITLE_ANIMATIONS: TitleAnimation[] = ['fade', 'rise', 'pop', 'slide', 'zoom', 'typewriter']
 const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4]
 const QUALITIES = [
@@ -340,102 +363,6 @@ function waitSeek(element: HTMLMediaElement, time: number) {
     const timeout = window.setTimeout(done, element.readyState === 0 ? 3500 : 700)
     element.currentTime = time
   })
-}
-
-/** Word-wraps each paragraph of `text` at `width` with the context's current font. */
-function wrapText(context: CanvasRenderingContext2D, text: string, width: number) {
-  const out: Array<{ text: string; paragraph: number }> = []
-  text.split('\n').forEach((paragraph, index) => {
-    const words = paragraph.split(/(\s+)/).filter(Boolean)
-    let line = ''
-    for (const word of words) {
-      const candidate = line + word
-      if (line.trim() && context.measureText(candidate.trimEnd()).width > width) {
-        out.push({ text: line.trimEnd(), paragraph: index })
-        line = word.trimStart()
-      } else line = candidate
-    }
-    out.push({ text: line.trimEnd(), paragraph: index })
-  })
-  return out
-}
-
-/** Draws a title onto the output at its frame of animation. */
-function drawTitle(context: CanvasRenderingContext2D, raw: Title, t: number, W: number, H: number) {
-  const title = { ...TITLE_DEFAULTS, ...raw }
-  const frame = titleFrame(title, t)
-  if (!frame || frame.opacity <= 0.001) return
-  const size = title.size * H * frame.scale
-  context.save()
-  context.globalAlpha = frame.opacity
-  context.font = `${title.italic ? 'italic ' : ''}${title.weight} ${size}px "${title.font}", sans-serif`
-  ;(context as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = `${title.letterSpacing * size}px`
-  context.textBaseline = 'middle'
-  const speaker = title.caption ? title.speaker?.trim() : ''
-  const translation = title.caption ? title.translation?.trim() : ''
-  const main = title.uppercase ? title.text.toUpperCase() : title.text
-  const prefix = speaker ? speaker + ' · ' : ''
-  const text = prefix + main + (translation ? '\n' + translation : '')
-  const word = title.caption && title.captionMode && title.captionMode !== 'plain' ? activeWord(title, t) : -1
-  let tokenIndex = -(prefix.match(/\S+/g)?.length ?? 0)
-  const lines = wrapText(context, text, Math.max(size * 2, title.maxWidth * W))
-  // Typewriter: reveal characters across the wrapped lines.
-  let budget = Math.ceil(text.replace(/\n/g, '').length * frame.reveal)
-  const shown = lines.map(line => { const part = line.text.slice(0, Math.max(0, budget)); budget -= line.text.length; return { ...line, text: part } })
-  const lineGap = size * title.lineHeight
-  const paragraphGap = size * title.paragraphSpacing
-  const paragraphs = lines.length ? lines[lines.length - 1].paragraph : 0
-  const height = lines.length * lineGap + paragraphs * paragraphGap
-  const widest = Math.max(1, ...lines.map(line => context.measureText(line.text).width))
-  const cx = (title.x + frame.dx) * W
-  const centreY = (title.y + frame.dy) * H
-  const cy = title.caption ? clamp(centreY, height / 2 + size * 0.4, H - height / 2 - size * 0.4) : centreY
-  const padX = size * 0.45, padY = size * 0.25
-  // Keep the block (and its pill) inside a small safe margin of the frame.
-  const margin = W * 0.04 + (title.background ? padX : 0)
-  const left = widest + margin * 2 <= W ? clamp(cx - widest / 2, margin, W - margin - widest) : cx - widest / 2
-  if (title.background) {
-    context.fillStyle = title.backgroundColor
-    context.globalAlpha = frame.opacity * 0.62
-    context.beginPath()
-    context.roundRect(left - padX, cy - height / 2 - padY, widest + padX * 2, height + padY * 2, size * 0.3)
-    context.fill()
-    context.globalAlpha = frame.opacity
-  }
-  context.textAlign = title.align
-  const anchor = title.align === 'left' ? left : title.align === 'right' ? left + widest : title.caption ? left + widest / 2 : cx
-  let y = cy - height / 2 + lineGap / 2
-  shown.forEach((line, index) => {
-    if (index > 0 && line.paragraph !== shown[index - 1].paragraph) y += paragraphGap
-    const spans = word >= 0 && line.paragraph < main.split('\n').length ? [...line.text.matchAll(/\S+/gu)] : []
-    const current = spans[word - tokenIndex]
-    const hidden = title.captionMode === 'reveal' ? spans[Math.max(0, word - tokenIndex + 1)] : undefined
-    tokenIndex += spans.length
-    const visible = hidden ? line.text.slice(0, hidden.index) : line.text
-    // Anchor partially revealed text to the complete line so words never shift.
-    const width = context.measureText(line.text).width
-    const origin = title.align === 'left' ? anchor : title.align === 'right' ? anchor - width : anchor - width / 2
-    context.textAlign = 'left'
-    if (title.outlineWidth > 0) {
-      context.save()
-      context.strokeStyle = title.outlineColor
-      context.lineWidth = title.outlineWidth * size * 2
-      context.lineJoin = 'round'
-      context.strokeText(visible, origin, y)
-      context.restore()
-    }
-    if (title.shadow) { context.shadowColor = 'rgba(0,0,0,0.45)'; context.shadowBlur = size * 0.15; context.shadowOffsetY = size * 0.03 }
-    context.fillStyle = title.color
-    context.fillText(visible, origin, y)
-    if (current && title.captionMode === 'highlight') {
-      context.shadowColor = 'transparent'
-      context.fillStyle = title.accent ?? '#9dfab0'
-      context.fillText(current[0], origin + context.measureText(line.text.slice(0, current.index)).width, y)
-    }
-    context.shadowColor = 'transparent'
-    y += lineGap
-  })
-  context.restore()
 }
 
 /**
@@ -1196,6 +1123,26 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
     if (x > scroller.scrollLeft + scroller.clientWidth - 40 || x < scroller.scrollLeft) scroller.scrollLeft = Math.max(0, x - 80)
   }, [playing, time, zoom])
 
+  // Get every title's own font before it is needed, then redraw the frame with it.
+  const titleFonts = [...new Set(project.titles.map(title => `${title.font}|${title.weight}`))].sort().join('\n')
+  const fontsLoading = useRef<Promise<unknown>>(Promise.resolve())
+  useEffect(() => {
+    if (!titleFonts) return
+    let current = true
+    fontsLoading.current = preloadFonts(titleFonts.split('\n').map(entry => { const [family, weight] = entry.split('|'); return { family, weight } })).catch(() => undefined)
+    void fontsLoading.current.then(() => { if (current && !exportingRef.current) draw(timeRef.current) })
+    return () => { current = false }
+  }, [titleFonts, draw])
+
+  // Build the premium looks this project uses ahead of time, so playback never waits for one.
+  const looksUsed = [...new Set([...project.clips, ...(project.overlays ?? [])].flatMap(clip => [`fx:${clip.effect}`, `mix:${clip.transition.type}`]))].sort().join(' ')
+  useEffect(() => {
+    for (const entry of looksUsed.split(' ').filter(Boolean)) { const [kind, id] = entry.split(':'); renderer.current?.build(kind as 'fx' | 'mix', id) }
+  }, [looksUsed])
+
+  useEffect(() => { pausePreviews(playing || exporting !== null) }, [playing, exporting])
+  useEffect(() => { if (tab === 'titles') loadTitleFonts(TITLE_PRESETS) }, [tab])
+
   /** Small stills of the edit at these moments, for Spyda AI (the playhead is put back afterwards). */
   const captureStills = async (times: number[]) => {
     const output = outputRef.current
@@ -1547,6 +1494,10 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
     return { ...current, clips }
   })
 
+  const setTransition = (id: string, type: TransitionId) => updateClip(id, clip => ({
+    // The premium ones have more to show, so they start a little longer.
+    transition: { type, duration: type === 'cut' ? 0 : clip.transition.type !== 'cut' && clip.transition.duration !== 0.6 ? clip.transition.duration : isPremiumTransition(type) ? 1 : 0.6 },
+  }))
   const addTitle = (patch: Partial<Title> = {}) => {
     const title = { ...makeTitle(time, project.width, project.height), ...patch }
     change(current => ({ ...current, titles: [...current.titles, title] }))
@@ -1557,6 +1508,18 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
   const selectedTitle = selection?.kind === 'title' ? project.titles.find(title => title.id === selection.id) ?? null : null
   const selectedAudio = selection?.kind === 'audio' ? project.audio.find(item => item.id === selection.id) ?? null : null
   const target = selectedClip ?? (placed.length ? activeAt(placed, time).a?.clip ?? null : null)
+  // What the preview tiles do. They stay the same functions, so playing never re-renders the tiles.
+  const pick = useRef({ effect: (_: string) => {}, transition: (_: string) => {}, title: (_: string) => {} })
+  useEffect(() => {
+    pick.current = {
+      effect: id => { if (target) updateClip(target.id, { effect: id as EffectId }) },
+      transition: id => { if (target) setTransition(target.id, id as TransitionId) },
+      title: name => { const preset = [...PREMIUM_TITLES, ...TITLE_PRESETS].find(item => item.name === name); if (preset) addTitle(preset.patch) },
+    }
+  })
+  const pickEffect = useCallback((id: string) => pick.current.effect(id), [])
+  const pickTransition = useCallback((id: string) => pick.current.transition(id), [])
+  const pickTitle = useCallback((name: string) => pick.current.title(name), [])
 
   /* ── export ──────────────────────────────────────────────────────── */
 
@@ -1709,6 +1672,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
         stop()
         exportingRef.current = true
         try {
+          await fontsLoading.current
           sizeCanvas(true)
           await sync(timeRef.current, false)
           draw(timeRef.current)
@@ -1938,6 +1902,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
         exportingRef.current = true
         const startedAt = performance.now()
         try {
+          await fontsLoading.current
           sizeCanvas(true)
           let result: Blob | null = null
           if (fastExtension) {
@@ -2788,35 +2753,18 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
             ) : tab === 'effects' ? (
               <div>
                 <p className="mb-2 text-[10px] text-muted-foreground">{target ? `Applies to ${mediaFor(target)?.name ?? 'the clip'}.` : 'Add a clip first.'}</p>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {EFFECTS.map((effect, index) => (
-                    <button key={effect.id} type="button" disabled={!target} onClick={() => target && updateClip(target.id, { effect: effect.id as EffectId })} className={`spyda-glass h-14 rounded-lg text-[11px] font-medium transition-colors disabled:opacity-40 ${target?.effect === effect.id ?'bg-primary/15 text-primary':''}`} style={{ backgroundImage: index ? `linear-gradient(135deg, hsla(${(index * 47) % 360}, 70%, 45%, 0.25), transparent)` : undefined }}>
-                      {effect.name}
-                    </button>
-                  ))}
-                </div>
+                <PreviewPanel groups={EFFECT_GROUPS} active={target?.effect ?? ''} thumbnail={target ? mediaFor(target)?.thumbnail : null} disabled={!target} onPick={pickEffect} />
               </div>
             ) : tab === 'transitions' ? (
               <div>
                 <p className="mb-2 text-[10px] text-muted-foreground">{target ? 'Sets how the selected clip hands over to the next. Click a ◆ on the timeline to pick a cut.' : 'Add two clips first.'}</p>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {TRANSITIONS.map(transition => (
-                    <button key={transition.id} type="button" disabled={!target} onClick={() => target && updateClip(target.id, clip => ({ transition: { type: transition.id as TransitionId, duration: transition.id === 'cut' ? 0 : clip.transition.duration || 0.6 } }))} className={`spyda-glass h-11 rounded-lg text-[11px] font-medium disabled:opacity-40 ${target?.transition.type === transition.id ?'bg-primary/15 text-primary':''}`}>
-                      {transition.name}
-                    </button>
-                  ))}
-                </div>
-                <button type="button" disabled={project.clips.length < 2 || !target} onClick={() => target && change(current => ({ ...current, clips: current.clips.map(clip => ({ ...clip, transition: { ...target.transition } })) }))} className="mt-2 h-8 w-full rounded-md bg-white/[0.06] text-[11px] font-semibold hover:bg-white/[0.1] disabled:opacity-40">Use on every cut</button>
+                <button type="button" disabled={project.clips.length < 2 || !target} onClick={() => target && change(current => ({ ...current, clips: current.clips.map(clip => ({ ...clip, transition: { ...target.transition } })) }))} className="mb-3 h-8 w-full rounded-md bg-white/[0.06] text-[11px] font-semibold hover:bg-white/[0.1] disabled:opacity-40">Use on every cut</button>
+                <PreviewPanel groups={TRANSITION_GROUPS} active={target?.transition.type ?? ''} disabled={!target} onPick={pickTransition} />
               </div>
             ) : (
               <div className="space-y-1.5">
                 <button type="button" onClick={() => addTitle()} className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-md bg-primary text-[12px] font-semibold text-primary-foreground"><Plus className="h-3.5 w-3.5" /> Add title at playhead</button>
-                {TITLE_PRESETS.map(preset => (
-                  <button key={preset.name} type="button" onClick={() => addTitle(preset.patch)} className="spyda-glass block w-full rounded-lg px-3 py-2.5 text-left">
-                    <span className="block text-[12px] font-semibold" style={{ fontFamily: preset.patch.font, WebkitTextStroke: preset.patch.outlineWidth ? `1px ${preset.patch.outlineColor}` : undefined }}>{preset.name}</span>
-                    <span className="block text-[10px] capitalize text-muted-foreground">{preset.patch.animation} in</span>
-                  </button>
-                ))}
+                <div className="pt-1.5"><PreviewPanel groups={TITLE_GROUPS} onPick={pickTitle} /></div>
                 <p className="pt-1 text-[10px] leading-4 text-muted-foreground">Select a title, then drag it in the preview to place it.</p>
               </div>
             )}
@@ -3241,12 +3189,8 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
           })() : selectedClip && selection?.kind === 'transition' ? (
             <Section title="Transition">
               <p className="text-[11px] text-muted-foreground">Between clip {project.clips.findIndex(clip => clip.id === selectedClip.id) + 1} and the next.</p>
-              <div className="grid grid-cols-2 gap-1.5">
-                {TRANSITIONS.map(transition => (
-                  <button key={transition.id} type="button" onClick={() => updateClip(selectedClip.id, current => ({ transition: { type: transition.id as TransitionId, duration: transition.id === 'cut' ? 0 : current.transition.duration || 0.6 } }))} className={`spyda-glass h-9 rounded-lg text-[11px] ${selectedClip.transition.type === transition.id ?'bg-primary/15 text-primary':''}`}>{transition.name}</button>
-                ))}
-              </div>
               {selectedClip.transition.type !== 'cut' ? <Slider label="Duration" value={selectedClip.transition.duration} min={0.1} max={2.5} step={0.05} reset={0.6} onChange={duration => updateClip(selectedClip.id, current => ({ transition: { ...current.transition, duration } }), `transition:${selectedClip.id}`)} format={value => `${value.toFixed(2)}s`} /> : null}
+              <PreviewPanel groups={TRANSITION_GROUPS} active={selectedClip.transition.type} onPick={pickTransition} />
             </Section>
           ) : selectedTitle ? (() => {
             const title = { ...TITLE_DEFAULTS, ...selectedTitle }
@@ -3262,6 +3206,14 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
                     }}>Detach</button>
                   </div>}
                   <textarea value={title.text} onChange={event => set({ text: event.target.value })} rows={3} className="w-full resize-y rounded-md bg-white/[0.05] px-2 py-1.5 text-[12px] outline-none focus:ring-1 focus:ring-primary/60" aria-label="Title text" />
+                  {!title.caption ? (
+                    <SpydaSelect ariaLabel="Text style" value={title.look ?? 'none'} options={[{ value: 'none', label: 'Plain text' }, ...TITLE_LOOKS.map(look => ({ value: look.id as string, label: look.name }))]}
+                      onChange={(id: string) => {
+                        const look = titleLook(id)
+                        // The style brings its own font and colours; the words, size and place stay.
+                        set(look ? { look: look.id, font: look.patch.font, weight: look.patch.weight, color: look.patch.color, accent: look.patch.accent, italic: 'italic' in look.patch, background: false } : { look: undefined, accent: undefined })
+                      }} className="flex h-7 w-full rounded-md bg-white/[0.05] px-2 text-[11px] hover:bg-white/[0.08]" />
+                  ) : null}
                   <div className="grid grid-cols-[1fr_96px] gap-1.5">
                     <SpydaSelect ariaLabel="Font" onOpen={loadFontPreviews} value={title.font} onChange={font => set({ font })} options={fontOptions} menuWidth={220} className="flex h-7 rounded-md bg-white/[0.05] px-2 text-[11px] hover:bg-white/[0.08]" />
                     <SpydaSelect ariaLabel="Font weight" value={title.weight} onChange={weight => set({ weight })} options={[300, 400, 500, 600, 700, 800].map(weight => ({ value: weight, label: ({ 300: 'Light', 400: 'Regular', 500: 'Medium', 600: 'Semibold', 700: 'Bold', 800: 'Extra bold' } as Record<number, string>)[weight], style: { fontWeight: weight } }))} className="flex h-7 rounded-md bg-white/[0.05] px-2 text-[11px] hover:bg-white/[0.08]" />
@@ -3279,6 +3231,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
                     ))}
                   </div>
                   <label className="flex items-center gap-2 text-[10px] text-muted-foreground"><span className="w-[72px]">Colour</span><input type="color" value={title.color} onChange={event => set({ color: event.target.value.toUpperCase() })} className="h-7 w-10 cursor-pointer rounded border border-white/10 bg-transparent" /><span className="font-mono text-foreground/80">{title.color}</span></label>
+                  {titleLook(title.look) ? <label className="flex items-center gap-2 text-[10px] text-muted-foreground"><span className="w-[72px]">Second colour</span><input type="color" value={title.accent ?? titleLook(title.look)!.patch.accent} onChange={event => set({ accent: event.target.value.toUpperCase() })} className="h-7 w-10 cursor-pointer rounded border border-white/10 bg-transparent" /><span className="font-mono text-foreground/80">{title.accent ?? titleLook(title.look)!.patch.accent}</span></label> : null}
                   <Slider label="Size" value={title.size} min={0.02} max={0.25} step={0.005} reset={0.085} onChange={size => set({ size })} format={value => `${Math.round(value * 100)}%`} />
                 </Section>
                 <Section title="Spacing">
@@ -3289,10 +3242,10 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
                   <p className="text-[9px] leading-3 text-muted-foreground">Paragraph spacing adds room after each line break (Enter).</p>
                 </Section>
                 <Section title="Style & position">
-                  <Slider label="Outline" value={title.outlineWidth} min={0} max={0.15} step={0.005} reset={0} onChange={outlineWidth => set({ outlineWidth })} format={value => `${Math.round(value * 100)}`} />
-                  {title.outlineWidth > 0 ? <label className="flex items-center gap-2 text-[10px] text-muted-foreground"><span className="w-[72px]">Outline colour</span><input type="color" value={title.outlineColor} onChange={event => set({ outlineColor: event.target.value.toUpperCase() })} className="h-7 w-10 cursor-pointer rounded border border-white/10 bg-transparent" /></label> : null}
+                  {!title.look ? <Slider label="Outline" value={title.outlineWidth} min={0} max={0.15} step={0.005} reset={0} onChange={outlineWidth => set({ outlineWidth })} format={value => `${Math.round(value * 100)}`} /> : null}
+                  {title.outlineWidth > 0 && !title.look ? <label className="flex items-center gap-2 text-[10px] text-muted-foreground"><span className="w-[72px]">Outline colour</span><input type="color" value={title.outlineColor} onChange={event => set({ outlineColor: event.target.value.toUpperCase() })} className="h-7 w-10 cursor-pointer rounded border border-white/10 bg-transparent" /></label> : null}
                   <div className="flex gap-1">
-                    <Toggle label="Drop shadow" active={title.shadow} onClick={() => set({ shadow: !title.shadow })}>Shadow</Toggle>
+                    {!title.look ? <Toggle label="Drop shadow" active={title.shadow} onClick={() => set({ shadow: !title.shadow })}>Shadow</Toggle> : null}
                     <Toggle label="Background pill" active={title.background} onClick={() => set({ background: !title.background })}>Background</Toggle>
                     {title.background ? <input type="color" value={title.backgroundColor} onChange={event => set({ backgroundColor: event.target.value.toUpperCase() })} aria-label="Background colour" className="h-7 w-9 cursor-pointer rounded border border-white/10 bg-transparent" /> : null}
                   </div>
@@ -3301,9 +3254,9 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
                   <p className="text-[9px] leading-3 text-muted-foreground">Or drag the title in the preview.</p>
                 </Section>
                 <Section title="Timing & animation">
-                  <div className="grid grid-cols-3 gap-1">
+                  {!title.look ? <div className="grid grid-cols-3 gap-1">
                     {TITLE_ANIMATIONS.map(animation => <button key={animation} type="button" onClick={() => set({ animation })} className={`h-7 rounded text-[10px] capitalize ${title.animation === animation ? 'bg-primary text-primary-foreground' : 'bg-white/[0.05] hover:bg-white/[0.1]'}`}>{animation}</button>)}
-                  </div>
+                  </div> : null}
                   <Slider label="Starts at" value={title.start} min={0} max={Math.max(1, end)} step={0.05} onChange={start => set({ start })} format={formatTime} />
                   <Slider label="Lasts" value={title.duration} min={0.5} max={30} step={0.1} reset={3} onChange={duration => set({ duration })} format={value => `${value.toFixed(1)}s`} />
                   <div className="grid grid-cols-2 gap-1.5 pt-1">

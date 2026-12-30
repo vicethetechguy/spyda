@@ -39,7 +39,7 @@ const productPillars = [
   ['Spyda AI', 'A chat that turns a design you like into yours from plain words, typed or spoken, with the credit cost confirmed before anything is generated.'],
   ['Canvas mode', 'A pro flyer editor: layers, selection, groups, alignment, smart guides, typography with line and paragraph spacing, effects, animation and undo.'],
   ['Magic Layers', 'Splits a flat flyer into live text, its subject, its logos and a filled-in background, all in the browser, with one-step undo.'],
-  ['Video editor', 'A timeline editor with 12 colour controls, 19 effects, 15 transitions, animated titles, music, transforms and MP4 export with sound.'],
+  ['Video editor', 'A timeline editor with 12 colour controls, 33 effects, 30 transitions, 21 animated text styles, music, transforms and MP4 export with sound.'],
   ['Motion by Claude', 'Claude Opus 5.5 turns a reference into a short animation for posts, stories and reels, revised by follow-up messages.'],
   ['Download compressor', 'Graphics and video come out up to 90% smaller while staying visually identical, checked against the original before it is kept.'],
   ['Marketplace', 'Creators list flyers and motion designs at their own price in Spyda credits; buyers pay the creator directly in credits.'],

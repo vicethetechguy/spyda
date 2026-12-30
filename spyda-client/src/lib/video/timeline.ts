@@ -228,7 +228,10 @@ export type Title = {
   caption?: boolean
   captionMode?: import('./captions').CaptionMode
   wordStarts?: number[]
+  /** The second colour: a caption's highlight, or a premium style's. */
   accent?: string
+  /** One of the premium text styles, which draws and moves the letters itself. */
+  look?: import('./title-looks').TitleLookId
   speaker?: string
   translation?: string
 }
