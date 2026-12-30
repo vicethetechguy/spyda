@@ -39,6 +39,7 @@
     "idb-keyval": "^6.3.0",
     "jspdf": "^4.2.1",
     "konva": "^10.9.1",
+    "matter-js": "^0.20.0",
     "mediabunny": "^1.66.2",
     "motion": "^15.0.3",
     "onnxruntime-web": "^1.21.0",
@@ -62,6 +63,7 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
+    "@types/matter-js": "^0.20.2",
     "@types/three": "^0.188.0",
     "vitest": "^4.1.10"
   }

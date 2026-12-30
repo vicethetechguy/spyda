@@ -29,6 +29,7 @@ import ChatMarkdown from './ChatMarkdown'
 import CopyMessage from '../ui/CopyMessage'
 import MotionCard from './MotionCard'
 import { useSpeechInput } from './useSpeechInput'
+import { clearLandingIdea, readLandingIdea } from '../../lib/landing-idea'
 import { useAuth } from '../../lib/AuthContext'
 import { supabase } from '../../lib/supabase'
 import {
@@ -653,7 +654,9 @@ export default function ChatView({ modelProvider, headerSlot, seed, onOpenWallet
   const [conversation, setConversation] = useState<Conversation>(createConversation)
   const [recent, setRecent] = useState<ConversationSummary[]>([])
   const [historyOpen, setHistoryOpen] = useState(false)
-  const [draft, setDraft] = useState('')
+  // An idea typed on the landing page is waiting here after signing in.
+  const [draft, setDraft] = useState(readLandingIdea)
+  useEffect(clearLandingIdea, [])
   const [attachments, setAttachments] = useState<PreparedImage[]>([])
   const [documents, setDocuments] = useState<AttachedDocument[]>([])
   const [thinking, setThinking] = useState(false)
