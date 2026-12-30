@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  AtSign, BookOpen, Check, Clapperboard, Copy, Globe2, Image as ImageIcon, Info, Loader2, MessageSquareText, Motion, Palette,
+  BookOpen, Check, Clapperboard, Copy, Globe2, Image as ImageIcon, Info, Loader2, MessageSquareText, Motion, Palette,
   Pen, Plus, ShieldCheck, Sparkles, Target, Trash2, Type, Upload, Users, X,
 } from '../ui/icons'
 import SpydaSelect from '../ui/SpydaSelect'
@@ -19,22 +19,19 @@ import { startPipelineFromChat } from '../../lib/motion-pipeline'
  * that brand's voice and look. "@brand/<handle>" in any Spyda AI prompt uses it.
  */
 
-const SECTIONS = [
-  { id: 'identity', label: 'Identity', icon: Sparkles },
-  { id: 'story', label: 'Story', icon: BookOpen },
-  { id: 'audience', label: 'Audience', icon: Users },
-  { id: 'voice', label: 'Voice', icon: MessageSquareText },
-  { id: 'messaging', label: 'Messaging', icon: Target },
-  { id: 'logos', label: 'Logos', icon: ShieldCheck },
-  { id: 'colours', label: 'Colours', icon: Palette },
-  { id: 'type', label: 'Typography', icon: Type },
-  { id: 'imagery', label: 'Imagery', icon: ImageIcon },
-  { id: 'motion', label: 'Motion', icon: Motion },
-  { id: 'guidelines', label: 'Guidelines', icon: Check },
-  { id: 'contacts', label: 'Contacts', icon: Globe2 },
+/** The kit in four parts, so each one fits on a screen or two. */
+const PARTS = [
+  { id: 'about', label: 'About', icon: Sparkles, tint: 'linear-gradient(140deg,#a78bfa,#6d28d9)', sections: ['identity', 'story', 'audience'] },
+  { id: 'voice', label: 'Voice', icon: MessageSquareText, tint: 'linear-gradient(140deg,#ff8fb8,#d6336c)', sections: ['voice', 'messaging'] },
+  { id: 'look', label: 'Look', icon: Palette, tint: 'linear-gradient(140deg,#5cc8ff,#2563eb)', sections: ['logos', 'colours', 'type', 'imagery', 'motion'] },
+  { id: 'rules', label: 'Rules and contacts', icon: ShieldCheck, tint: 'linear-gradient(140deg,#ffb46b,#e8590c)', sections: ['guidelines', 'contacts'] },
 ] as const
+type Part = (typeof PARTS)[number]['id']
 
-const field = 'w-full rounded-xl border border-white/[0.09] bg-black/25 px-3.5 text-[13.5px] outline-none transition-colors placeholder:text-muted-foreground/50 focus:border-primary/50'
+const field = 'w-full rounded-xl bg-white/[0.06] px-3.5 text-[16px] outline-none transition-[background-color,box-shadow] placeholder:text-muted-foreground/60 focus:bg-white/[0.09] focus:shadow-[0_0_0_2px_hsl(var(--primary)/0.6)] focus-within:bg-white/[0.09] sm:text-[14px]'
+const card = 'rounded-[22px] bg-white/[0.04]'
+const label13 = 'mb-2 block text-[13px] font-medium text-foreground/85'
+const softButton = 'inline-flex h-11 items-center gap-2 rounded-full bg-white/[0.08] px-4 text-[13px] font-medium transition-colors hover:bg-white/[0.14] disabled:opacity-50'
 
 function shrink(file: File, max = 1400): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -58,12 +55,12 @@ function shrink(file: File, max = 1400): Promise<string> {
 
 function Section({ id, icon: Icon, title, copy, children }: { id: string; icon: typeof Sparkles; title: string; copy: string; children: ReactNode }) {
   return (
-    <section id={`brand-${id}`} className="scroll-mt-28 rounded-[26px] border border-white/[0.08] bg-[linear-gradient(180deg,rgba(255,255,255,0.035),rgba(255,255,255,0.01))] p-5 shadow-none sm:p-6">
+    <section id={`brand-${id}`} className="scroll-mt-6 rounded-[22px] bg-white/[0.04] p-5 sm:p-7">
       <div className="mb-5 flex items-start gap-3">
-        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-primary/[0.1] text-primary ring-1 ring-primary/20"><Icon className="h-[18px] w-[18px]" /></span>
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary"><Icon className="h-[18px] w-[18px]" /></span>
         <div className="min-w-0">
-          <h2 className="font-heading text-[18px] font-semibold leading-tight">{title}</h2>
-          <p className="mt-0.5 text-[12.5px] text-muted-foreground">{copy}</p>
+          <h2 className="font-heading text-[19px] font-semibold leading-tight tracking-[-0.01em]">{title}</h2>
+          <p className="mt-1 text-[13px] text-muted-foreground">{copy}</p>
         </div>
       </div>
       {children}
@@ -74,7 +71,7 @@ function Section({ id, icon: Icon, title, copy, children }: { id: string; icon: 
 function Field({ label, value, onChange, placeholder, rows, hint }: { label: string; value: string; onChange: (value: string) => void; placeholder?: string; rows?: number; hint?: string }) {
   return (
     <label className="block min-w-0">
-      <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">{label}</span>
+      <span className={label13}>{label}</span>
       {rows
         ? <textarea value={value} onChange={event => onChange(event.target.value)} placeholder={placeholder} rows={rows} className={`${field} resize-y py-2.5 leading-relaxed`} />
         : <input value={value} onChange={event => onChange(event.target.value)} placeholder={placeholder} className={`${field} h-11`} />}
@@ -90,13 +87,13 @@ function Chips({ label, items, onChange, placeholder, ideas, tone = 'default' }:
     if (clean && !items.some(item => item.toLowerCase() === clean.toLowerCase())) onChange([...items, clean].slice(0, 16))
     setText('')
   }
-  const chip = tone === 'good' ? 'bg-primary/[0.1] text-primary ring-primary/25' : tone === 'bad' ? 'bg-red-400/[0.08] text-red-200 ring-red-300/20' : 'bg-white/[0.06] text-foreground ring-white/10'
+  const chip = tone === 'good' ? 'bg-primary/15 text-primary' : tone === 'bad' ? 'bg-red-400/[0.12] text-red-200' : 'bg-white/[0.1] text-foreground'
   return (
     <div className="min-w-0">
-      <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">{label}</span>
+      <span className={label13}>{label}</span>
       <div className={`${field} flex min-h-11 flex-wrap items-center gap-1.5 px-2 py-1.5`}>
         {items.map(item => (
-          <span key={item} className={`inline-flex items-center gap-1 rounded-full py-1 pl-2.5 pr-1 text-[12px] font-medium ring-1 ${chip}`}>
+          <span key={item} className={`inline-flex items-center gap-1 rounded-full py-1 pl-2.5 pr-1 text-[12px] font-medium ${chip}`}>
             {item}
             <button type="button" aria-label={`Remove ${item}`} onClick={() => onChange(items.filter(entry => entry !== item))} className="grid h-4 w-4 place-items-center rounded-full opacity-70 hover:bg-white/10 hover:opacity-100"><X className="h-2.5 w-2.5" /></button>
           </span>
@@ -109,7 +106,7 @@ function Chips({ label, items, onChange, placeholder, ideas, tone = 'default' }:
       {ideas ? (
         <div className="mt-2 flex flex-wrap gap-1.5">
           {ideas.filter(idea => !items.includes(idea)).slice(0, 10).map(idea => (
-            <button key={idea} type="button" onClick={() => add(idea)} className="rounded-full border border-dashed border-white/15 px-2.5 py-0.5 text-[11.5px] text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary">+ {idea}</button>
+            <button key={idea} type="button" onClick={() => add(idea)} className="rounded-full bg-white/[0.05] px-3 py-1.5 text-[12px] text-muted-foreground transition-colors hover:bg-primary/15 hover:text-primary">+ {idea}</button>
           ))}
         </div>
       ) : null}
@@ -122,11 +119,11 @@ function Lines({ label, items, onChange, placeholder, tone }: { label: string; i
   const add = () => { const clean = text.trim().slice(0, 160); if (clean) onChange([...items, clean].slice(0, 12)); setText('') }
   return (
     <div className="min-w-0">
-      <span className={`mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] ${tone === 'good' ? 'text-primary' : tone === 'bad' ? 'text-red-300' : 'text-muted-foreground'}`}>{label}</span>
+      <span className={`mb-2 block text-[13px] font-medium ${tone === 'good' ? 'text-primary' : tone === 'bad' ? 'text-red-300' : 'text-foreground/85'}`}>{label}</span>
       {items.length ? (
         <ul className="mb-2 space-y-1.5">
           {items.map((item, index) => (
-            <li key={`${item}-${index}`} className="group flex items-start gap-2.5 rounded-xl bg-white/[0.03] px-3 py-2 ring-1 ring-white/[0.06]">
+            <li key={`${item}-${index}`} className="group flex items-start gap-2.5 rounded-xl bg-white/[0.05] px-3.5 py-2.5">
               <span className={`mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-full ${tone === 'bad' ? 'bg-red-400/15 text-red-300' : 'bg-primary/15 text-primary'}`}>{tone === 'bad' ? <X className="h-2.5 w-2.5" /> : <Check className="h-2.5 w-2.5" />}</span>
               <span className="min-w-0 flex-1 text-[13px] leading-snug">{item}</span>
               <button type="button" aria-label="Remove" onClick={() => onChange(items.filter((_, i) => i !== index))} className="text-muted-foreground opacity-60 hover:text-red-300 group-hover:opacity-100"><Trash2 className="h-3.5 w-3.5" /></button>
@@ -135,8 +132,8 @@ function Lines({ label, items, onChange, placeholder, tone }: { label: string; i
         </ul>
       ) : null}
       <div className="flex gap-2">
-        <input value={text} onChange={event => setText(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); add() } }} placeholder={placeholder} className={`${field} h-10 min-w-0 flex-1`} />
-        <button type="button" onClick={add} disabled={!text.trim()} className="h-10 shrink-0 rounded-xl bg-white/[0.06] px-3.5 text-[12.5px] font-semibold transition-colors hover:bg-white/[0.1] disabled:opacity-40">Add</button>
+        <input value={text} onChange={event => setText(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); add() } }} onBlur={add} placeholder={placeholder} className={`${field} h-11 min-w-0 flex-1`} />
+        <button type="button" onClick={add} disabled={!text.trim()} className="h-11 shrink-0 rounded-xl bg-white/[0.08] px-4 text-[13px] font-semibold transition-colors hover:bg-white/[0.1] disabled:opacity-40">Add</button>
       </div>
     </div>
   )
@@ -149,7 +146,7 @@ function ScoreRing({ score, size = 64 }: { score: number; size?: number }) {
     <span className="relative grid shrink-0 place-items-center" style={{ width: size, height: size }}>
       <svg width={size} height={size} className="-rotate-90">
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgba(255,255,255,0.1)" strokeWidth="5" />
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#9dfab0" strokeWidth="5" strokeLinecap="round" strokeDasharray={length} strokeDashoffset={length * (1 - score / 100)} className="transition-[stroke-dashoffset] duration-700" />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="hsl(var(--primary))" strokeWidth="5" strokeLinecap="round" strokeDasharray={length} strokeDashoffset={length * (1 - score / 100)} className="transition-[stroke-dashoffset] duration-700" />
       </svg>
       <span className="absolute font-heading text-[14px] font-semibold">{score}%</span>
     </span>
@@ -170,7 +167,7 @@ export default function BrandStudio({ onUseInChat }: { onUseInChat: (text: strin
   const [error, setError] = useState('')
   const [busy, setBusy] = useState('')
   const [copied, setCopied] = useState(false)
-  const [section, setSection] = useState<string>('identity')
+  const [part, setPart] = useState<Part>('about')
   const saveTimer = useRef<number | undefined>(undefined)
   const [colour, setColour] = useState('#22C55E')
   const [colourRole, setColourRole] = useState<string>('Primary')
@@ -204,7 +201,8 @@ export default function BrandStudio({ onUseInChat }: { onUseInChat: (text: strin
   const brief = useMemo(() => brandBrief(live, 2400), [live]) // eslint-disable-line react-hooks/exhaustive-deps
   const mention = `@brand/${details.handle}`
   const handleTaken = uniqueHandle(details.handle, brand.id) !== details.handle
-  const [c1, c2] = [colours[0]?.value || '#0f7a59', colours[1]?.value || colours[0]?.value || '#08291f']
+  // The brand's own colours once it has some, the theme's until then.
+  const tint = (at: number) => colours[at]?.value ?? 'hsl(var(--primary))'
 
   const addAsset = (asset: Omit<BrandAssetItem, 'id' | 'createdAt'>, role?: string) => {
     const item = { ...asset, id: newAssetId(), createdAt: new Date().toISOString() }
@@ -267,99 +265,90 @@ export default function BrandStudio({ onUseInChat }: { onUseInChat: (text: strin
       navigate(`/motion?open=${encodeURIComponent(id)}`)
     } catch (caught) { setError(caught instanceof Error ? caught.message : String(caught)); setBusy('') }
   }
-  const jump = (id: string) => { setSection(id); document.getElementById(`brand-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }
+  const jump = (id: string) => {
+    setPart(PARTS.find(item => (item.sections as readonly string[]).includes(id))?.id ?? 'about')
+    // After the part is on screen.
+    window.requestAnimationFrame(() => window.requestAnimationFrame(() => document.getElementById(`brand-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })))
+  }
 
   return (
-    <div className="mx-auto w-full max-w-[1240px] px-4 pb-16 pt-5 sm:px-6 lg:pt-7">
-      {/* Brands */}
-      <div className="flex items-end justify-between gap-3">
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-primary">Brand assets</p>
-          <h1 className="mt-1 font-heading text-[26px] font-semibold leading-tight sm:text-[32px]">Your brands</h1>
-          <p className="mt-1 max-w-xl text-[13.5px] text-muted-foreground">Everything Spyda AI needs to design as your brand. Type <span className="font-semibold text-foreground">@brand/</span> in Spyda AI, Motion studio, the video editor or the design editor to use one.</p>
+    <div className="mx-auto w-full max-w-6xl p-5 sm:p-8">
+      <header className="relative -mx-5 -mt-5 px-5 pt-7 sm:-mx-8 sm:-mt-8 sm:px-8 sm:pt-10">
+        <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-56 bg-[radial-gradient(45%_100%_at_28%_0%,hsl(var(--primary)/0.2),transparent_70%),radial-gradient(45%_100%_at_72%_0%,rgba(150,110,255,0.24),transparent_70%)] [mask-image:linear-gradient(#000,transparent)]" />
+        <div className="relative flex flex-wrap items-end justify-between gap-4">
+          <div className="min-w-0">
+            <h2 className="font-heading text-[30px] font-semibold tracking-[-0.02em] sm:text-[38px]">Brand assets</h2>
+            <p className="mt-1.5 max-w-xl text-[14px] leading-6 text-muted-foreground">Teach Spyda your brand once. Then type <span className="font-semibold text-foreground">@brand/</span> anywhere you ask Spyda AI for something, and it designs in your style.</p>
+          </div>
+          {creating ? (
+            <form onSubmit={event => { event.preventDefault(); create() }} className="flex w-full items-center gap-2 sm:w-[340px]">
+              <input autoFocus value={newName} onChange={event => setNewName(event.target.value)} onKeyDown={event => { if (event.key === 'Escape') setCreating(false) }} placeholder="Brand name" aria-label="New brand name" className={`${field} h-11 min-w-0 flex-1 !rounded-full !px-5`} />
+              <button disabled={!newName.trim()} className="h-11 rounded-full bg-primary px-5 text-[13px] font-semibold text-primary-foreground disabled:opacity-40">Create</button>
+              <button type="button" aria-label="Cancel" onClick={() => setCreating(false)} className="grid h-11 w-9 place-items-center text-muted-foreground hover:text-foreground"><X className="h-4 w-4" /></button>
+            </form>
+          ) : (
+            <button type="button" onClick={() => setCreating(true)} className="inline-flex h-11 items-center gap-2 rounded-full bg-primary px-5 text-[13px] font-semibold text-primary-foreground transition-transform hover:-translate-y-0.5 active:scale-[0.97]"><Plus className="h-4 w-4" /> New brand</button>
+          )}
         </div>
-      </div>
+      </header>
 
-      <div className="mt-5 flex gap-2.5 overflow-x-auto slim-scroll pb-2">
-        {brands.map(item => {
-          const active = item.id === brand.id
-          return (
-            <button key={item.id} type="button" onClick={() => setActiveId(item.id)} aria-pressed={active}
-              className={`spyda-glass flex w-[220px] shrink-0 items-center gap-3 rounded-2xl p-2.5 text-left transition-all ${active ?'bg-primary/[0.08] shadow-[0_10px_30px_rgba(157,250,176,0.08)]':'hover:bg-white/[0.04]'}`}>
-              <BrandLogo brand={item} size={42} />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[13.5px] font-semibold">{item.name}</span>
-                <span className="block truncate text-[11px] text-muted-foreground">@brand/{item.details.handle}</span>
-              </span>
+      {brands.length > 1 ? (
+        <div className="-mx-5 mt-6 flex gap-2.5 overflow-x-auto px-5 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0 [&::-webkit-scrollbar]:hidden">
+          {brands.map(item => (
+            <button key={item.id} type="button" onClick={() => setActiveId(item.id)} aria-pressed={item.id === brand.id}
+              className={`flex h-14 shrink-0 items-center gap-3 rounded-2xl pl-2 pr-5 text-left text-[14px] font-medium transition-colors ${item.id === brand.id ? 'bg-primary/20 text-foreground' : 'bg-white/[0.06] text-foreground/90 hover:bg-white/[0.1]'}`}>
+              <BrandLogo brand={item} size={40} />
+              <span className="max-w-[180px] truncate">{item.name}</span>
             </button>
-          )
-        })}
-        {creating ? (
-          <form onSubmit={event => { event.preventDefault(); create() }} className="flex w-[280px] shrink-0 items-center gap-1.5 rounded-2xl border border-primary/30 bg-primary/[0.05] p-2">
-            <input autoFocus value={newName} onChange={event => setNewName(event.target.value)} placeholder="Brand name" aria-label="New brand name" className="h-9 min-w-0 flex-1 rounded-xl bg-black/30 px-3 text-[13px] outline-none" />
-            <button disabled={!newName.trim()} className="h-9 rounded-xl bg-primary px-3 text-[12.5px] font-semibold text-primary-foreground disabled:opacity-40">Create</button>
-            <button type="button" aria-label="Cancel" onClick={() => setCreating(false)} className="grid h-9 w-8 place-items-center text-muted-foreground"><X className="h-4 w-4" /></button>
-          </form>
-        ) : (
-          <button type="button" onClick={() => setCreating(true)} className="flex w-[160px] shrink-0 items-center justify-center gap-2 rounded-2xl border border-dashed border-white/15 text-[13px] font-semibold text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary">
-            <Plus className="h-4 w-4" /> New brand
-          </button>
-        )}
-      </div>
+          ))}
+        </div>
+      ) : null}
 
-      {error ? <p role="alert" className="mt-3 rounded-2xl border border-amber-300/25 bg-amber-300/[0.07] px-4 py-2.5 text-[13px] text-amber-100">{error}</p> : null}
+      {error ? <p role="alert" className="mt-5 rounded-2xl bg-amber-300/[0.1] px-4 py-3 text-[13px] text-amber-100">{error}</p> : null}
 
-      {/* Hero */}
-      <div className="relative mt-5 overflow-hidden rounded-[30px] border border-white/[0.1] p-5 sm:p-7" style={{ background: `radial-gradient(120% 140% at 0% 0%, ${c1}55 0%, transparent 55%), radial-gradient(120% 140% at 100% 100%, ${c2}40 0%, transparent 55%), linear-gradient(135deg, #0b100e, #060807)` }}>
-        <span aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-50 [background-image:radial-gradient(1px_1px_at_12%_20%,rgba(255,255,255,0.6),transparent),radial-gradient(1px_1px_at_78%_35%,rgba(255,255,255,0.4),transparent),radial-gradient(1px_1px_at_45%_80%,rgba(255,255,255,0.3),transparent)]" />
-        <div className="relative flex flex-col gap-5 md:flex-row md:items-center">
-          <span className="grid h-24 w-24 shrink-0 place-items-center overflow-hidden rounded-[26px] bg-white/[0.08] ring-1 ring-white/20 backdrop-blur sm:h-28 sm:w-28">
-            {logos[0] ? <img src={logos.find(asset => /primary/i.test(details.roles[asset.id] || ''))?.value ?? logos[0].value} alt={`${brand.name} logo`} className="h-full w-full object-contain p-3" /> : <span className="font-heading text-[40px] font-bold" style={{ color: c1 }}>{brand.name.slice(0, 1).toUpperCase()}</span>}
+      {/* The brand */}
+      <section aria-label={brand.name} className={`relative mt-6 overflow-hidden ${card} p-5 sm:p-7`}>
+        <span aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-25" style={{ background: `radial-gradient(60% 130% at 0% 0%, ${tint(0)}, transparent 70%), radial-gradient(50% 120% at 100% 100%, ${tint(colours.length > 1 ? 1 : 0)}, transparent 65%)` }} />
+        <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center">
+          <span className="grid h-20 w-20 shrink-0 place-items-center overflow-hidden rounded-[20px] bg-white/[0.1] sm:h-24 sm:w-24">
+            {logos[0] ? <img src={logos.find(asset => /primary/i.test(details.roles[asset.id] || ''))?.value ?? logos[0].value} alt={`${brand.name} logo`} className="h-full w-full object-contain p-3" /> : <span className="font-heading text-[36px] font-semibold" style={{ color: tint(0) }}>{brand.name.slice(0, 1).toUpperCase()}</span>}
           </span>
           <div className="min-w-0 flex-1">
             <input value={brand.name} onChange={event => renameBrand(brand.id, event.target.value)} disabled={brand.id === 'default'} aria-label="Brand name"
-              className="w-full min-w-0 bg-transparent font-heading text-[28px] font-semibold leading-tight outline-none sm:text-[36px]" />
+              className="w-full min-w-0 bg-transparent font-heading text-[26px] font-semibold leading-tight tracking-[-0.02em] outline-none sm:text-[32px]" />
             <input value={details.tagline} onChange={event => edit({ tagline: event.target.value.slice(0, 140) })} placeholder="Add a tagline" aria-label="Tagline"
-              className="mt-1 w-full min-w-0 bg-transparent text-[15px] text-white/75 outline-none placeholder:text-white/35" />
+              className="mt-1 w-full min-w-0 bg-transparent text-[16px] text-foreground/80 outline-none placeholder:text-muted-foreground sm:text-[15px]" />
             <div className="mt-3 flex flex-wrap items-center gap-2">
-              <button type="button" onClick={() => void copy()} title="Copy the mention" className="inline-flex h-8 items-center gap-1.5 rounded-full bg-black/35 px-3 font-mono text-[12px] font-semibold text-primary ring-1 ring-primary/30 backdrop-blur hover:bg-black/50">
-                <AtSign className="h-3.5 w-3.5" />brand/{details.handle} {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5 opacity-70" />}
+              <button type="button" onClick={() => void copy()} title="Copy the mention" className="inline-flex h-9 items-center gap-2 rounded-full bg-black/25 px-3.5 text-[13px] font-medium text-primary transition-colors hover:bg-black/40">
+                {mention} {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5 opacity-70" />}
               </button>
-              {colours.slice(0, 6).map(asset => <span key={asset.id} title={`${details.roles[asset.id] || asset.name} ${asset.value}`} className="h-6 w-6 rounded-full ring-2 ring-white/20" style={{ background: asset.value }} />)}
-              {fonts[0] ? <span className="rounded-full bg-black/30 px-2.5 py-1 text-[11.5px] text-white/80 ring-1 ring-white/10" style={{ fontFamily: fonts[0].value }}>{fonts[0].value}</span> : null}
+              {colours.slice(0, 6).map(asset => <span key={asset.id} title={`${details.roles[asset.id] || asset.name} ${asset.value}`} className="h-6 w-6 rounded-full shadow-[0_2px_6px_rgba(0,0,0,0.4)]" style={{ background: asset.value }} />)}
+              {fonts[0] ? <span className="rounded-full bg-black/25 px-3 py-1.5 text-[12px] text-foreground/80" style={{ fontFamily: fonts[0].value }}>{fonts[0].value}</span> : null}
             </div>
           </div>
-          <div className="flex items-center gap-4 md:flex-col md:items-end">
-            <div className="flex items-center gap-3">
-              <ScoreRing score={score} />
-              <span className="text-[12px] leading-tight text-white/70">Brand<br />understood</span>
-            </div>
-          </div>
+          <div className="flex items-center gap-3 lg:hidden"><ScoreRing score={score} size={54} /><span className="text-[13px] text-foreground/75">understood by Spyda</span></div>
         </div>
-        <div className="relative mt-5 flex flex-wrap gap-2 border-t border-white/10 pt-4">
-          <button type="button" onClick={() => onUseInChat(`${mention} `)} className="inline-flex h-10 items-center gap-2 rounded-full bg-primary px-4 text-[13px] font-semibold text-primary-foreground shadow-[0_10px_30px_rgba(157,250,176,0.25)] transition-transform hover:-translate-y-0.5"><Sparkles className="h-4 w-4" /> Design with Spyda AI</button>
-          <button type="button" onClick={() => void startMotion()} disabled={busy === 'motion'} className="inline-flex h-10 items-center gap-2 rounded-full bg-white/[0.1] px-4 text-[13px] font-semibold ring-1 ring-white/15 hover:bg-white/[0.16] disabled:opacity-50">{busy === 'motion' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Motion className="h-4 w-4" />} Start a motion design</button>
-          <button type="button" onClick={() => navigate('/video')} className="inline-flex h-10 items-center gap-2 rounded-full bg-white/[0.1] px-4 text-[13px] font-semibold ring-1 ring-white/15 hover:bg-white/[0.16]"><Clapperboard className="h-4 w-4" /> Video editor</button>
-          <button type="button" onClick={() => navigate('/canvas')} className="inline-flex h-10 items-center gap-2 rounded-full bg-white/[0.1] px-4 text-[13px] font-semibold ring-1 ring-white/15 hover:bg-white/[0.16]"><Pen className="h-4 w-4" /> Design editor</button>
-          <button type="button" onClick={() => void remove()} aria-label={`Delete ${brand.name}`} title="Delete brand" className="ml-auto grid h-10 w-10 place-items-center rounded-full text-white/60 hover:bg-red-500/15 hover:text-red-200"><Trash2 className="h-4 w-4" /></button>
+        <div className="relative mt-6 flex flex-wrap items-center gap-2">
+          <button type="button" onClick={() => onUseInChat(`${mention} `)} className="inline-flex h-11 items-center gap-2 rounded-full bg-primary px-5 text-[13px] font-semibold text-primary-foreground transition-transform hover:-translate-y-0.5 active:scale-[0.97]"><Sparkles className="h-4 w-4" /> Design with Spyda AI</button>
+          <button type="button" onClick={() => void startMotion()} disabled={busy === 'motion'} className={softButton}>{busy === 'motion' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Motion className="h-4 w-4" />} Motion design</button>
+          <button type="button" onClick={() => navigate('/video')} className={softButton}><Clapperboard className="h-4 w-4" /> Video editor</button>
+          <button type="button" onClick={() => navigate('/canvas')} className={softButton}><Pen className="h-4 w-4" /> Design editor</button>
+          <button type="button" onClick={() => void remove()} aria-label={`Delete ${brand.name}`} title="Delete brand" className="ml-auto grid h-11 w-11 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-red-500/15 hover:text-red-200"><Trash2 className="h-4 w-4" /></button>
         </div>
+      </section>
+
+      <div role="tablist" aria-label="Brand kit" className="-mx-5 mt-8 flex gap-2.5 overflow-x-auto px-5 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden">
+        {PARTS.map(item => (
+          <button key={item.id} type="button" role="tab" aria-selected={part === item.id} onClick={() => setPart(item.id)}
+            className={`inline-flex h-11 shrink-0 items-center gap-2.5 rounded-full px-4 text-[14px] font-medium transition-colors ${part === item.id ? 'bg-primary/20 text-foreground' : 'bg-white/[0.06] text-foreground/90 hover:bg-white/[0.1]'}`}>
+            <span className="grid h-6 w-6 place-items-center rounded-md text-white" style={{ background: item.tint }}><item.icon className="h-3.5 w-3.5" /></span>{item.label}
+          </button>
+        ))}
       </div>
 
-      {/* Section tabs */}
-      <nav aria-label="Brand sections" className="sticky top-0 z-20 -mx-4 mt-5 flex gap-1.5 overflow-x-auto bg-background/85 px-4 py-2.5 backdrop-blur-xl [scrollbar-width:none] sm:-mx-6 sm:px-6">
-        {SECTIONS.map(item => {
-          const done = checklist.find(entry => entry.id === item.id || (item.id === 'type' && entry.id === 'type'))?.done
-          return (
-            <button key={item.id} type="button" onClick={() => jump(item.id)}
-              className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-semibold transition-colors ${section === item.id ? 'bg-white text-[#0b1210]' : 'bg-white/[0.04] text-muted-foreground hover:text-foreground'}`}>
-              <item.icon className="h-3.5 w-3.5" /> {item.label}{done ? <span className="h-1.5 w-1.5 rounded-full bg-primary" /> : null}
-            </button>
-          )
-        })}
-      </nav>
-
-      <div className="mt-4 grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="min-w-0 space-y-5">
+      <div className="mt-5 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div role="tabpanel" className="min-w-0 space-y-5">
+          {part === 'about' ? <>
           <Section id="identity" icon={Sparkles} title="Identity" copy="Who the brand is, in a few lines.">
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Mention handle" value={details.handle} onChange={value => edit({ handle: slugify(value) })} hint={handleTaken ? 'Another brand already uses this handle.' : `Use it as @brand/${details.handle}`} />
@@ -387,6 +376,8 @@ export default function BrandStudio({ onUseInChat }: { onUseInChat: (text: strin
             </div>
           </Section>
 
+          </> : null}
+          {part === 'voice' ? <>
           <Section id="voice" icon={MessageSquareText} title="Personality and voice" copy="How the brand sounds when it speaks.">
             <div className="grid gap-4">
               <Chips label="Personality" items={details.personality} onChange={personality => edit({ personality })} placeholder="e.g. Bold" ideas={PERSONALITY_IDEAS} />
@@ -408,10 +399,12 @@ export default function BrandStudio({ onUseInChat }: { onUseInChat: (text: strin
             </div>
           </Section>
 
+          </> : null}
+          {part === 'look' ? <>
           <Section id="logos" icon={ShieldCheck} title="Logos" copy="Every version of the logo, each with its job.">
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               {logos.map(asset => (
-                <div key={asset.id} className="group overflow-hidden rounded-2xl border border-white/[0.08] bg-[#121614]">
+                <div key={asset.id} className="group overflow-hidden rounded-2xl bg-white/[0.05]">
                   <div className="relative grid aspect-[4/3] place-items-center bg-[repeating-conic-gradient(rgba(255,255,255,0.04)_0%_25%,transparent_0%_50%)] [background-size:18px_18px]">
                     <img src={asset.value} alt={asset.name} className="h-full w-full object-contain p-4" />
                     <button type="button" onClick={() => removeAsset(asset.id)} aria-label={`Delete ${asset.name}`} className="absolute right-2 top-2 grid h-7 w-7 place-items-center rounded-full bg-black/60 text-white/70 opacity-100 hover:text-red-300 lg:opacity-0 lg:group-hover:opacity-100"><Trash2 className="h-3.5 w-3.5" /></button>
@@ -422,7 +415,7 @@ export default function BrandStudio({ onUseInChat }: { onUseInChat: (text: strin
                   </div>
                 </div>
               ))}
-              <label className={`grid aspect-[4/3] cursor-pointer place-items-center rounded-2xl border border-dashed border-white/15 text-center transition-colors hover:border-primary/40 hover:bg-primary/[0.03] ${busy === 'logo' ? 'pointer-events-none opacity-60' : ''}`}>
+              <label className={`grid aspect-[4/3] cursor-pointer place-items-center rounded-2xl bg-white/[0.05] text-center transition-colors hover:bg-primary/10 ${busy === 'logo' ? 'pointer-events-none opacity-60' : ''}`}>
                 <span className="flex flex-col items-center gap-1.5 text-[12.5px] font-semibold text-muted-foreground">
                   {busy === 'logo' ? <Loader2 className="h-5 w-5 animate-spin" /> : <Upload className="h-5 w-5 text-primary" />}
                   Upload logos
@@ -437,7 +430,7 @@ export default function BrandStudio({ onUseInChat }: { onUseInChat: (text: strin
             {colours.length ? (
               <div className="mb-4 grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 sm:grid-cols-3">
                 {colours.map(asset => (
-                  <div key={asset.id} className="group overflow-hidden rounded-2xl border border-white/[0.08] bg-[#121614]">
+                  <div key={asset.id} className="group overflow-hidden rounded-2xl bg-white/[0.05]">
                     <div className="relative h-24" style={{ background: asset.value }}>
                       <button type="button" onClick={() => removeAsset(asset.id)} aria-label={`Delete ${asset.value}`} className="absolute right-2 top-2 grid h-7 w-7 place-items-center rounded-full bg-black/50 text-white/80 opacity-100 hover:text-red-300 lg:opacity-0 lg:group-hover:opacity-100"><Trash2 className="h-3.5 w-3.5" /></button>
                     </div>
@@ -452,13 +445,13 @@ export default function BrandStudio({ onUseInChat }: { onUseInChat: (text: strin
             ) : null}
             <div className="flex flex-wrap gap-2">
               <label className={`${field} flex h-11 w-[170px] items-center gap-2 px-2`}>
-                <span className="relative h-7 w-7 shrink-0 overflow-hidden rounded-full ring-1 ring-white/20" style={{ background: colour }}>
+                <span className="relative h-7 w-7 shrink-0 overflow-hidden rounded-full" style={{ background: colour }}>
                   <input type="color" aria-label="Pick a colour" value={colour} onChange={event => setColour(event.target.value.toUpperCase())} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
                 </span>
                 <input value={colour} onChange={event => setColour(event.target.value.toUpperCase())} aria-label="HEX colour" className="min-w-0 flex-1 bg-transparent font-mono text-[13px] outline-none" />
               </label>
               <SpydaSelect ariaLabel="Colour role" value={colourRole} onChange={setColourRole} options={COLOUR_ROLES.map(role => ({ value: role, label: role }))} menuWidth={160}
-                className="h-11 w-[140px] rounded-xl border border-white/[0.09] bg-black/25 px-3 text-[13px] hover:bg-white/[0.04]" />
+                className="h-11 w-[140px] rounded-xl bg-white/[0.06] px-3 text-[13px] hover:bg-white/[0.1]" />
               <button type="button" onClick={() => { if (!/^#[0-9A-F]{6}$/i.test(colour)) return setError('Enter a six-digit HEX colour, like #22C55E.'); setError(''); addAsset({ kind: 'color', name: colourRole, value: colour.toUpperCase() }, colourRole) }}
                 className="h-11 rounded-xl bg-primary px-4 text-[13px] font-semibold text-primary-foreground">Add colour</button>
             </div>
@@ -468,7 +461,7 @@ export default function BrandStudio({ onUseInChat }: { onUseInChat: (text: strin
             {fonts.length ? (
               <div className="mb-4 grid gap-3 sm:grid-cols-2">
                 {fonts.map(asset => (
-                  <div key={asset.id} className="group rounded-2xl border border-white/[0.08] bg-[#121614] p-4">
+                  <div key={asset.id} className="group rounded-2xl bg-white/[0.05] p-4">
                     <div className="flex items-start justify-between gap-2">
                       <span className="text-[40px] leading-none" style={{ fontFamily: asset.value }}>Aa</span>
                       <button type="button" onClick={() => removeAsset(asset.id)} aria-label={`Delete ${asset.value}`} className="text-muted-foreground opacity-100 hover:text-red-300 lg:opacity-0 lg:group-hover:opacity-100"><Trash2 className="h-4 w-4" /></button>
@@ -484,7 +477,7 @@ export default function BrandStudio({ onUseInChat }: { onUseInChat: (text: strin
             <form className="flex flex-wrap gap-2" onSubmit={event => { event.preventDefault(); if (!font.trim()) return; addAsset({ kind: 'font', name: font.trim(), value: font.trim() }, fontRole); setFont('') }}>
               <input value={font} onChange={event => setFont(event.target.value)} placeholder="Font name, e.g. Space Grotesk" aria-label="Font name" className={`${field} h-11 min-w-[200px] flex-1`} />
               <SpydaSelect ariaLabel="Font role" value={fontRole} onChange={setFontRole} options={FONT_ROLES.map(role => ({ value: role, label: role }))} menuWidth={150}
-                className="h-11 w-[130px] rounded-xl border border-white/[0.09] bg-black/25 px-3 text-[13px] hover:bg-white/[0.04]" />
+                className="h-11 w-[130px] rounded-xl bg-white/[0.06] px-3 text-[13px] hover:bg-white/[0.1]" />
               <button disabled={!font.trim()} className="h-11 rounded-xl bg-primary px-4 text-[13px] font-semibold text-primary-foreground disabled:opacity-40">Add font</button>
             </form>
           </Section>
@@ -492,13 +485,13 @@ export default function BrandStudio({ onUseInChat }: { onUseInChat: (text: strin
           <Section id="imagery" icon={ImageIcon} title="Imagery" copy="Product shots, past designs and photos that show the look.">
             <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4">
               {imagery.map(item => (
-                <div key={item.id} className="group relative aspect-square overflow-hidden rounded-2xl bg-white/[0.03] ring-1 ring-white/[0.06]">
+                <div key={item.id} className="group relative aspect-square overflow-hidden rounded-2xl bg-white/[0.05]">
                   <img src={item.image} alt={item.name} className="h-full w-full object-cover" />
                   <button type="button" aria-label={`Delete ${item.name}`} onClick={() => { const next = imagery.filter(entry => entry.id !== item.id); setImagery(next); void saveImagery(brand.id, next) }}
                     className="absolute right-1.5 top-1.5 grid h-7 w-7 place-items-center rounded-full bg-black/60 text-white/80 opacity-100 hover:text-red-300 lg:opacity-0 lg:group-hover:opacity-100"><Trash2 className="h-3.5 w-3.5" /></button>
                 </div>
               ))}
-              <label className={`grid aspect-square cursor-pointer place-items-center rounded-2xl border border-dashed border-white/15 text-center text-[12px] font-semibold text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary ${busy === 'imagery' ? 'pointer-events-none opacity-60' : ''}`}>
+              <label className={`grid aspect-square cursor-pointer place-items-center rounded-2xl bg-white/[0.05] text-center text-[12px] font-semibold text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary ${busy === 'imagery' ? 'pointer-events-none opacity-60' : ''}`}>
                 <span className="flex flex-col items-center gap-1">{busy === 'imagery' ? <Loader2 className="h-5 w-5 animate-spin" /> : <Upload className="h-5 w-5" />}Add images</span>
                 <input type="file" accept="image/*" multiple className="sr-only" onChange={event => { void upload(event.target.files, 'imagery'); event.target.value = '' }} />
               </label>
@@ -510,6 +503,8 @@ export default function BrandStudio({ onUseInChat }: { onUseInChat: (text: strin
             <Field label="Motion style" value={details.motion} onChange={motion => edit({ motion })} rows={3} placeholder="e.g. Snappy, springy entrances; bold kinetic type; quick cuts on the beat; no slow fades." />
           </Section>
 
+          </> : null}
+          {part === 'rules' ? <>
           <Section id="guidelines" icon={Check} title="Guidelines" copy="The rules every design must follow.">
             <div className="grid gap-5 sm:grid-cols-2">
               <Lines label="Do" items={details.dos} onChange={dos => edit({ dos })} placeholder="e.g. Keep the logo on a dark background" tone="good" />
@@ -521,14 +516,14 @@ export default function BrandStudio({ onUseInChat }: { onUseInChat: (text: strin
             {contacts.length || details.socials.length ? (
               <ul className="mb-4 grid gap-2 sm:grid-cols-2">
                 {contacts.map(asset => (
-                  <li key={asset.id} className="flex items-center gap-2 rounded-xl bg-white/[0.03] px-3 py-2 ring-1 ring-white/[0.06]">
-                    <span className="min-w-0 flex-1"><span className="block text-[10px] uppercase tracking-wide text-muted-foreground">{asset.name}</span><span className="block truncate text-[13px]">{asset.value}</span></span>
+                  <li key={asset.id} className="flex items-center gap-2 rounded-xl bg-white/[0.05] px-3.5 py-2.5">
+                    <span className="min-w-0 flex-1"><span className="block text-[11.5px] text-muted-foreground">{asset.name}</span><span className="block truncate text-[13px]">{asset.value}</span></span>
                     <button type="button" aria-label="Remove" onClick={() => removeAsset(asset.id)} className="text-muted-foreground hover:text-red-300"><Trash2 className="h-3.5 w-3.5" /></button>
                   </li>
                 ))}
                 {details.socials.map((item, index) => (
-                  <li key={`${item.platform}-${index}`} className="flex items-center gap-2 rounded-xl bg-white/[0.03] px-3 py-2 ring-1 ring-white/[0.06]">
-                    <span className="min-w-0 flex-1"><span className="block text-[10px] uppercase tracking-wide text-muted-foreground">{item.platform}</span><span className="block truncate text-[13px]">{item.handle}</span></span>
+                  <li key={`${item.platform}-${index}`} className="flex items-center gap-2 rounded-xl bg-white/[0.05] px-3.5 py-2.5">
+                    <span className="min-w-0 flex-1"><span className="block text-[11.5px] text-muted-foreground">{item.platform}</span><span className="block truncate text-[13px]">{item.handle}</span></span>
                     <button type="button" aria-label="Remove" onClick={() => edit({ socials: details.socials.filter((_, i) => i !== index) })} className="text-muted-foreground hover:text-red-300"><Trash2 className="h-3.5 w-3.5" /></button>
                   </li>
                 ))}
@@ -537,23 +532,24 @@ export default function BrandStudio({ onUseInChat }: { onUseInChat: (text: strin
             <div className="grid gap-3">
               <form className="flex flex-wrap gap-2" onSubmit={event => { event.preventDefault(); if (!contact.trim()) return; addAsset({ kind: 'contact', name: contactKind, value: contact.trim() }); setContact('') }}>
                 <SpydaSelect ariaLabel="Contact type" value={contactKind} onChange={setContactKind} options={['Phone', 'Email', 'WhatsApp', 'Address', 'Website'].map(value => ({ value, label: value }))} menuWidth={150}
-                  className="h-11 w-[130px] rounded-xl border border-white/[0.09] bg-black/25 px-3 text-[13px] hover:bg-white/[0.04]" />
+                  className="h-11 w-[130px] rounded-xl bg-white/[0.06] px-3 text-[13px] hover:bg-white/[0.1]" />
                 <input value={contact} onChange={event => setContact(event.target.value)} placeholder={contactKind} aria-label="Contact" className={`${field} h-11 min-w-[180px] flex-1`} />
                 <button disabled={!contact.trim()} className="h-11 rounded-xl bg-white/[0.08] px-4 text-[13px] font-semibold disabled:opacity-40">Add</button>
               </form>
               <form className="flex flex-wrap gap-2" onSubmit={event => { event.preventDefault(); if (!social.handle.trim()) return; edit({ socials: [...details.socials, { platform: social.platform, handle: social.handle.trim() }].slice(0, 10) }); setSocial({ ...social, handle: '' }) }}>
                 <SpydaSelect ariaLabel="Social platform" value={social.platform} onChange={platform => setSocial({ ...social, platform })} options={['Instagram', 'TikTok', 'X', 'Facebook', 'LinkedIn', 'YouTube', 'Snapchat'].map(value => ({ value, label: value }))} menuWidth={150}
-                  className="h-11 w-[130px] rounded-xl border border-white/[0.09] bg-black/25 px-3 text-[13px] hover:bg-white/[0.04]" />
+                  className="h-11 w-[130px] rounded-xl bg-white/[0.06] px-3 text-[13px] hover:bg-white/[0.1]" />
                 <input value={social.handle} onChange={event => setSocial({ ...social, handle: event.target.value })} placeholder="@handle" aria-label="Social handle" className={`${field} h-11 min-w-[180px] flex-1`} />
                 <button disabled={!social.handle.trim()} className="h-11 rounded-xl bg-white/[0.08] px-4 text-[13px] font-semibold disabled:opacity-40">Add</button>
               </form>
             </div>
           </Section>
+          </> : null}
         </div>
 
         {/* What the AI reads */}
-        <aside className="min-w-0 space-y-4 lg:sticky lg:top-16 lg:h-fit">
-          <div className="rounded-[26px] border border-white/[0.08] bg-[#0b0f0d]/90 p-5">
+        <aside className="min-w-0 space-y-4 lg:sticky lg:top-5">
+          <div className={`${card} p-5`}>
             <div className="flex items-center gap-3">
               <ScoreRing score={score} size={54} />
               <div>
@@ -564,18 +560,18 @@ export default function BrandStudio({ onUseInChat }: { onUseInChat: (text: strin
             <ul className="mt-4 space-y-1.5">
               {checklist.map(item => (
                 <li key={item.id}>
-                  <button type="button" onClick={() => jump(SECTIONS.some(entry => entry.id === item.id) ? item.id : item.id === 'type' ? 'type' : 'identity')} className="flex w-full items-center gap-2.5 rounded-lg px-1.5 py-1 text-left text-[12.5px] hover:bg-white/[0.04]">
-                    <span className={`grid h-4 w-4 shrink-0 place-items-center rounded-full ${item.done ? 'bg-primary text-primary-foreground' : 'ring-1 ring-white/20'}`}>{item.done ? <Check className="h-2.5 w-2.5" strokeWidth={3} /> : null}</span>
+                  <button type="button" onClick={() => jump(PARTS.some(entry => (entry.sections as readonly string[]).includes(item.id)) ? item.id : 'identity')} className="flex w-full items-center gap-2.5 rounded-lg px-1.5 py-1 text-left text-[12.5px] hover:bg-white/[0.04]">
+                    <span className={`grid h-4 w-4 shrink-0 place-items-center rounded-full ${item.done ? 'bg-primary text-primary-foreground' : 'bg-white/[0.12]'}`}>{item.done ? <Check className="h-2.5 w-2.5" strokeWidth={3} /> : null}</span>
                     <span className={item.done ? 'text-foreground' : 'text-muted-foreground'}>{item.label}</span>
                   </button>
                 </li>
               ))}
             </ul>
           </div>
-          <div className="rounded-[26px] border border-white/[0.08] bg-[#0b0f0d]/90 p-5">
+          <div className={`${card} p-5`}>
             <p className="flex items-center gap-2 text-[13px] font-semibold"><Info className="h-4 w-4 text-primary" /> What Spyda AI reads</p>
-            <p className="mt-1 text-[12px] text-muted-foreground">Sent with any prompt that says <span className="font-mono text-primary">{mention}</span>.</p>
-            <pre className="mt-3 max-h-[320px] overflow-auto slim-scroll whitespace-pre-wrap rounded-2xl bg-black/40 p-3 font-mono text-[11px] leading-relaxed text-white/75 ring-1 ring-white/[0.06]">{brief}</pre>
+            <p className="mt-1 text-[12px] text-muted-foreground">Sent with any prompt that says <span className="text-primary">{mention}</span>.</p>
+            <pre className="mt-3 max-h-[320px] overflow-auto slim-scroll whitespace-pre-wrap rounded-xl bg-black/25 p-3 font-sans text-[12px] leading-relaxed text-foreground/75">{brief}</pre>
           </div>
           <p className="px-2 text-[11px] text-muted-foreground">Brands are saved in this browser.</p>
         </aside>
