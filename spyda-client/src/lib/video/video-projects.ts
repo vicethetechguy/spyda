@@ -38,7 +38,7 @@ const tidyClip = (clip: Clip): Clip => (known.has(clip.effect) ? clip : { ...cli
 function tidy(saved: SavedVideoProject): SavedVideoProject {
   const project = saved.project
   if (!project?.clips) return saved
-  return { ...saved, project: { ...project, clips: project.clips.map(tidyClip), ...(project.overlays ? { overlays: project.overlays.map(tidyClip) } : {}) } }
+  return { ...saved, project: { ...project, clips: project.clips.map(tidyClip), ...(project.overlays ? { overlays: project.overlays.map(tidyClip) } : {}), ...(project.effects ? { effects: project.effects.filter(item => known.has(item.effect)) } : {}) } }
 }
 
 function read(): SavedVideoProject[] {

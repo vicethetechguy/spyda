@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef } from 'react'
+import { memo, useEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react'
 import { preloadFonts } from '../../lib/fonts'
 import { drawTitle } from '../../lib/video/draw-title'
 import { previewScenes } from '../../lib/video/preview-scenes'
@@ -174,11 +174,100 @@ function MotionPreview({ of, index }: { of: PreviewOf; index: number }) {
 export type PreviewItem = { key: string; name: string; of: PreviewOf }
 export type PreviewGroups = ReadonlyArray<{ title?: string; items: ReadonlyArray<PreviewItem> }>
 
+/** A tile on its way somewhere: `move` as it travels, then `drop`, or `cancel`. */
+export type TileDrag = (phase: 'move' | 'drop' | 'cancel', key: string, x: number, y: number) => void
+
+/**
+ * Picks a tile up: at once with a mouse, after a short hold with a finger (so a
+ * swipe still scrolls the panel). A copy of the tile follows the pointer.
+ */
+function useTileDrag(onDrag?: TileDrag) {
+  const root = useRef<HTMLDivElement>(null)
+  const carrying = useRef(false)
+  /** The click that ends a drag is not a tap on the tile. */
+  const dragged = useRef(false)
+  const cleanup = useRef<(() => void) | null>(null)
+
+  useEffect(() => {
+    const node = root.current
+    // Once a finger carries a tile, the panel must not scroll with it.
+    const hold = (event: TouchEvent) => { if (carrying.current && event.cancelable) event.preventDefault() }
+    node?.addEventListener('touchmove', hold, { passive: false })
+    return () => { node?.removeEventListener('touchmove', hold); cleanup.current?.() }
+  }, [])
+
+  const start = (event: ReactPointerEvent<HTMLButtonElement>, key: string) => {
+    dragged.current = false
+    if (!onDrag || event.button !== 0 || event.currentTarget.disabled) return
+    cleanup.current?.()
+    const button = event.currentTarget
+    const touch = event.pointerType !== 'mouse'
+    const pointer = event.pointerId
+    const x0 = event.clientX, y0 = event.clientY
+    const picture = button.querySelector('canvas')
+    const panel = button.closest('aside')
+    let ghost: HTMLCanvasElement | null = null
+    const lift = (x: number, y: number) => {
+      carrying.current = true
+      dragged.current = true
+      ghost = document.createElement('canvas')
+      ghost.width = WIDTH; ghost.height = HEIGHT
+      ghost.style.cssText = 'position:fixed;left:0;top:0;z-index:9999;width:112px;border-radius:9px;pointer-events:none;box-shadow:0 14px 34px rgba(0,0,0,.55);opacity:.95'
+      document.body.append(ghost)
+      if (touch) {
+        navigator.vibrate?.(12)
+        // On a phone the panel lies over the timeline: it steps aside.
+        if (panel && window.matchMedia('(max-width: 1023px)').matches) { panel.style.transition = 'transform 180ms ease-out'; panel.style.transform = 'translateY(110%)' }
+      }
+      carry(x, y)
+    }
+    const carry = (x: number, y: number) => {
+      if (!ghost) return
+      if (picture) ghost.getContext('2d')?.drawImage(picture, 0, 0)
+      ghost.style.transform = `translate(${x - 56}px, ${y - (touch ? 92 : 74)}px)`
+      onDrag('move', key, x, y)
+    }
+    const timer = touch ? window.setTimeout(() => lift(x0, y0), 260) : 0
+    const move = (next: PointerEvent) => {
+      if (next.pointerId !== pointer) return
+      if (ghost) { carry(next.clientX, next.clientY); return }
+      const far = Math.hypot(next.clientX - x0, next.clientY - y0)
+      if (touch ? far > 10 : false) end()
+      else if (!touch && far > 5) lift(next.clientX, next.clientY)
+    }
+    const end = () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', stop)
+      window.removeEventListener('keydown', escape, true)
+      ghost?.remove(); ghost = null
+      carrying.current = false
+      cleanup.current = null
+      if (panel && touch) { panel.style.transform = ''; window.setTimeout(() => { panel.style.transition = '' }, 200) }
+    }
+    const up = (next: PointerEvent) => {
+      if (next.pointerId !== pointer) return
+      const held = Boolean(ghost)
+      end()
+      if (held) onDrag('drop', key, next.clientX, next.clientY)
+    }
+    const stop = () => { const held = Boolean(ghost); end(); if (held) onDrag('cancel', key, 0, 0) }
+    const escape = (next: KeyboardEvent) => { if (next.key === 'Escape' && ghost) { next.preventDefault(); next.stopPropagation(); stop() } }
+    cleanup.current = stop
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', stop)
+    window.addEventListener('keydown', escape, true)
+  }
+  return { root, start, dragged }
+}
+
 /**
  * The tiles of a panel. Memoised, because the editor renders on every frame it
- * plays: keep `groups` and `onPick` the same object between renders.
+ * plays: keep `groups`, `onPick` and `onDrag` the same object between renders.
  */
-export const PreviewPanel = memo(function PreviewPanel({ groups, active, thumbnail, disabled = false, onPick }: {
+export const PreviewPanel = memo(function PreviewPanel({ groups, active, thumbnail, disabled = false, onPick, onDrag }: {
   groups: PreviewGroups
   /** The key in use now, if the panel shows one. */
   active?: string
@@ -186,16 +275,20 @@ export const PreviewPanel = memo(function PreviewPanel({ groups, active, thumbna
   thumbnail?: string | null
   disabled?: boolean
   onPick: (key: string) => void
+  /** Tiles can be dragged out, onto the timeline or the picture. */
+  onDrag?: TileDrag
 }) {
+  const { root, start, dragged } = useTileDrag(onDrag)
   return (
-    <div className="space-y-4">
+    <div ref={root} className="space-y-4">
       {groups.map((group, at) => (
         <section key={at}>
           {group.title ? <h3 className="mb-1.5 text-[11px] font-semibold text-foreground/90">{group.title}</h3> : null}
           <div className="grid grid-cols-2 gap-1.5">
             {group.items.map(({ key, name, of }, index) => (
-              <button key={key} type="button" disabled={disabled} aria-pressed={active === undefined ? undefined : active === key} onClick={() => onPick(key)}
-                className={`min-w-0 rounded-[10px] p-1 text-left transition-[background-color,transform] duration-150 active:scale-[0.97] disabled:opacity-45 ${active === key ? 'bg-primary text-primary-foreground' : 'bg-white/[0.04] enabled:hover:bg-white/[0.09]'}`}>
+              <button key={key} type="button" disabled={disabled} aria-pressed={active === undefined ? undefined : active === key} onPointerDown={event => start(event, key)} onClick={() => { if (dragged.current) { dragged.current = false; return } onPick(key) }}
+                onContextMenu={onDrag ? event => event.preventDefault() : undefined}
+                className={`min-w-0 select-none [-webkit-touch-callout:none] ${onDrag && !disabled ? 'cursor-grab' : ''} rounded-[10px] p-1 text-left transition-[background-color,transform] duration-150 active:scale-[0.97] disabled:opacity-45 ${active === key ? 'bg-primary text-primary-foreground' : 'bg-white/[0.04] enabled:hover:bg-white/[0.09]'}`}>
                 <MotionPreview of={of.kind === 'effect' ? { ...of, thumbnail } : of} index={index} />
                 <span className="block truncate px-1 pb-0.5 pt-1 text-[10.5px] font-medium">{name}</span>
               </button>

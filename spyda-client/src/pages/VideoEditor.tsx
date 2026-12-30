@@ -8,7 +8,8 @@ import CaptionStudio from '../components/video/CaptionStudio'
 import { drawTitle } from '../lib/video/draw-title'
 import { PREMIUM_EFFECTS, PREMIUM_TRANSITIONS, isPremiumEffect, isPremiumTransition } from '../lib/video/premium-fx'
 import { TITLE_LOOKS, titleLook } from '../lib/video/title-looks'
-import { PreviewPanel, loadTitleFonts, easePreviews, type PreviewGroups } from '../components/video/MotionPreview'
+import { EFFECT_LENGTH, EFFECT_MIN, effectRows, effectsAt, fitEffect, type TimedEffect } from '../lib/video/timed-effects'
+import { PreviewPanel, loadTitleFonts, easePreviews, type PreviewGroups, type TileDrag } from '../components/video/MotionPreview'
 import MotionTools from '../components/video/MotionTools'
 import { projectPoint, sampleAt, stabilise } from '../lib/video/motion'
 import { useProxies } from '../lib/video/use-proxies'
@@ -79,7 +80,7 @@ type VideoPackageData = {
  * Rendering runs on the GPU, so preview and export look the same.
  */
 
-type Selection = { kind: 'clip' | 'title' | 'audio' | 'transition'; id: string } | null
+type Selection = { kind: 'clip' | 'title' | 'audio' | 'transition' | 'effect'; id: string } | null
 const transportButton = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-white/[0.08] hover:text-foreground'
 const toolButton = 'inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md px-2 text-[11px] font-medium leading-none transition-colors hover:bg-white/[0.08] disabled:opacity-40'
 
@@ -260,6 +261,23 @@ function Slider({ label, value, min, max, step, onChange, format, reset }: { lab
       <input type="range" min={min} max={max} step={step} value={value} onChange={event => onChange(Number(event.target.value))} onDoubleClick={() => onChange(reset ?? (min < 0 ? 0 : min))} className="min-w-0 flex-1 accent-[#9dfab0]" aria-label={label} />
       <SliderValue value={value} min={min} max={max} step={step} onChange={onChange} format={format} label={label} className="w-12" />
     </label>
+  )
+}
+
+const SWATCHES = ['#FFFFFF', '#111111', '#FF3B5C', '#FF8A00', '#FFD93B', '#3DDC84', '#22C7F2', '#4D6BFF', '#A45CFF', '#FF5FC1']
+/** A colour as a row of ready ones, with the full picker first. */
+function ColourRow({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+  return (
+    <div>
+      <p className="mb-1 text-[10px] text-muted-foreground">{label}</p>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <input type="color" value={value} onChange={event => onChange(event.target.value.toUpperCase())} aria-label={label} className="h-7 w-9 cursor-pointer rounded-md bg-transparent" />
+        {SWATCHES.map(colour => (
+          <button key={colour} type="button" onClick={() => onChange(colour)} aria-label={`${label} ${colour}`} aria-pressed={value.toUpperCase() === colour}
+            className={`h-6 w-6 rounded-full transition-transform active:scale-90 ${value.toUpperCase() === colour ? 'scale-110 shadow-[0_0_0_2px_hsl(var(--primary))]' : 'shadow-[inset_0_0_0_1px_rgba(255,255,255,0.18)]'}`} style={{ background: colour }} />
+        ))}
+      </div>
+    </div>
   )
 }
 
@@ -971,6 +989,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
       gl.draw(la, la && lb ? lb : null, a?.clip.transition.type ?? 'cut', progress)
       const above = overlaysRef.current.filter(item => t >= item.start && t < item.end).sort((x, y) => (x.clip.track ?? 2) - (y.clip.track ?? 2))
       for (const item of above) { const layer = layerOf(item); if (layer) gl.drawOverlay(layer, item.clip.mix?.blend ?? 'normal') }
+      for (const item of effectsAt(projectRef.current.effects, t)) gl.applyEffect(item.effect, item.amount, t - item.start)
     }
     const context = output.getContext('2d')!
     context.drawImage(glCanvas.current, 0, 0, output.width, output.height)
@@ -1135,7 +1154,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
   }, [titleFonts, draw])
 
   // Build the premium looks this project uses ahead of time, so playback never waits for one.
-  const looksUsed = [...new Set([...project.clips, ...(project.overlays ?? [])].flatMap(clip => [`fx:${clip.effect}`, `mix:${clip.transition.type}`]))].sort().join(' ')
+  const looksUsed = [...new Set([...project.clips, ...(project.overlays ?? [])].flatMap(clip => [`fx:${clip.effect}`, `mix:${clip.transition.type}`]).concat((project.effects ?? []).map(item => `fx:${item.effect}`)))].sort().join(' ')
   useEffect(() => {
     for (const entry of looksUsed.split(' ').filter(Boolean)) { const [kind, id] = entry.split(':'); renderer.current?.build(kind as 'fx' | 'mix', id) }
   }, [looksUsed])
@@ -1181,6 +1200,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
     ...(current.overlays?.some(clip => clip.id === id) ? { overlays: current.overlays.map(clip => (clip.id === id ? { ...clip, ...(typeof patch === 'function' ? patch(clip) : patch) } : clip)) } : {}),
   }), key ?? `clip:${id}:${typeof patch === 'function' ? 'fn' : Object.keys(patch).join(',')}`)
   const updateTitle = (id: string, patch: Partial<Title>, key?: string) => change(current => ({ ...current, titles: current.titles.map(title => (title.id === id ? { ...title, ...patch } : title)) }), key ?? `title:${id}:${Object.keys(patch).join(',')}`)
+  const updateEffect = (id: string, patch: Partial<TimedEffect>, key?: string) => change(current => ({ ...current, effects: (current.effects ?? []).map(item => (item.id === id ? { ...item, ...patch } : item)) }), key ?? `effect:${id}:${Object.keys(patch).join(',')}`)
   const updateAudio = (id: string, patch: Partial<AudioTrackItem>, key?: string) => change(current => ({ ...current, audio: current.audio.map(item => (item.id === id ? { ...item, ...patch } : item)) }), key ?? `audio:${id}:${Object.keys(patch).join(',')}`)
   /** Where a clip sits on the timeline (main or overlay track). */
   const placedOf = (id: string) => placedRef.current.find(item => item.clip.id === id) ?? overlaysRef.current.find(item => item.clip.id === id) ?? null
@@ -1414,6 +1434,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
       change(current => ({ ...current, clips: current.clips.filter(clip => clip.id !== selection.id), overlays: (current.overlays ?? []).filter(clip => clip.id !== selection.id) }))
     }
     if (selection.kind === 'title') change(current => ({ ...current, titles: current.titles.filter(title => title.id !== selection.id) }))
+    if (selection.kind === 'effect') change(current => ({ ...current, effects: (current.effects ?? []).filter(item => item.id !== selection.id) }))
     if (selection.kind === 'audio') {
       musicElements.current.get(selection.id)?.pause()
       change(current => ({ ...current, audio: current.audio.filter(item => item.id !== selection.id) }))
@@ -1483,6 +1504,12 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
       const copy = { ...structuredClone(source), id: newId('title'), start: source.start + source.duration }
       change(current => ({ ...current, titles: [...current.titles, copy] }))
       setSelection({ kind: 'title', id: copy.id })
+    } else if (selection?.kind === 'effect') {
+      const source = project.effects?.find(item => item.id === selection.id)
+      if (!source) return
+      const copy = fitEffect({ ...source, id: newId('effect'), start: source.start + source.duration }, end)
+      change(current => ({ ...current, effects: [...(current.effects ?? []), copy] }))
+      setSelection({ kind: 'effect', id: copy.id })
     }
   }
 
@@ -1498,25 +1525,89 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
     // The premium ones have more to show, so they start a little longer.
     transition: { type, duration: type === 'cut' ? 0 : clip.transition.type !== 'cut' && clip.transition.duration !== 0.6 ? clip.transition.duration : isPremiumTransition(type) ? 1 : 0.6 },
   }))
-  const addTitle = (patch: Partial<Title> = {}) => {
-    const title = { ...makeTitle(time, project.width, project.height), ...patch }
+  /** The words of the selected title, in the Titles panel. */
+  const titleWords = useRef<HTMLTextAreaElement>(null)
+  const editWords = () => window.setTimeout(() => {
+    titleWords.current?.closest('.studio-panel-body')?.scrollTo({ top: 0 })
+    // On a phone the keyboard would cover everything, so it waits for a tap.
+    if (!shell.compact) { titleWords.current?.focus(); titleWords.current?.select() }
+  }, 60)
+  const addTitle = (patch: Partial<Title> = {}, at = time) => {
+    const title = { ...makeTitle(at, project.width, project.height), ...patch }
     change(current => ({ ...current, titles: [...current.titles, title] }))
     setSelection({ kind: 'title', id: title.id })
+    // Past its entrance, so the words you are about to edit are on screen.
+    if (!playing) seek(title.start + Math.min(1.2, title.duration / 2))
+    editWords()
+  }
+  /** Gives a title another style: its words, size, place and time stay. */
+  const restyleTitle = (id: string, patch: Partial<Title>) => {
+    const { text: _text, x: _x, y: _y, size: _size, ...style } = patch
+    updateTitle(id, { look: undefined, accent: undefined, color: TITLE_DEFAULTS.color, font: makeTitle(0, 1920, 1080).font, background: false, outlineWidth: 0, italic: false, uppercase: false, letterSpacing: 0, ...style }, `style:${id}`)
+  }
+  const addEffect = (effect: EffectId, at = time) => {
+    if (end <= 0) return
+    const item = fitEffect<TimedEffect>({ id: newId('effect'), effect, amount: 0.8, start: at, duration: EFFECT_LENGTH }, end)
+    change(current => ({ ...current, effects: [...(current.effects ?? []), item] }))
+    setSelection({ kind: 'effect', id: item.id })
+    if (at !== time || item.start > time) seek(item.start)
   }
 
   const selectedClip = selection?.kind === 'clip' || selection?.kind === 'transition' ? project.clips.find(clip => clip.id === selection.id) ?? project.overlays?.find(clip => clip.id === selection.id) ?? null : null
   const selectedTitle = selection?.kind === 'title' ? project.titles.find(title => title.id === selection.id) ?? null : null
+  const selectedEffect = selection?.kind === 'effect' ? project.effects?.find(item => item.id === selection.id) ?? null : null
   const selectedAudio = selection?.kind === 'audio' ? project.audio.find(item => item.id === selection.id) ?? null : null
   const target = selectedClip ?? (placed.length ? activeAt(placed, time).a?.clip ?? null : null)
+  /** Where a tile being dragged would land, drawn on the timeline. */
+  const [dropAt, setDropAt] = useState<{ kind: 'effect' | 'title'; start: number; length: number } | null>(null)
+  /** Where the playhead was before the drag, to go back to if it is called off. */
+  const dragFrom = useRef<number | null>(null)
+  /** The time under a point on the timeline; over the picture, the playhead's. Null anywhere else. */
+  const timeUnder = (x: number, y: number) => {
+    if (end <= 0) return null
+    const inside = (box: DOMRect | undefined) => box && x >= box.left && x <= box.right && y >= box.top && y <= box.bottom
+    const scroller = scrollerRef.current
+    const tracks = scroller?.querySelector<HTMLElement>('[data-tracks]')
+    if (scroller && tracks && inside(scroller.getBoundingClientRect())) return clamp(snap((x - tracks.getBoundingClientRect().left) / zoom, undefined, false), 0, Math.max(0, end - EFFECT_MIN))
+    return inside(outputRef.current?.getBoundingClientRect()) ? clamp(dragFrom.current ?? time, 0, Math.max(0, end - EFFECT_MIN)) : null
+  }
   // What the preview tiles do. They stay the same functions, so playing never re-renders the tiles.
-  const pick = useRef({ effect: (_: string) => {}, transition: (_: string) => {}, title: (_: string) => {} })
+  const pick = useRef({ effect: (_: string) => {}, transition: (_: string) => {}, title: (_: string) => {}, drag: (() => {}) as (kind: 'effect' | 'title', ...rest: Parameters<TileDrag>) => void })
   useEffect(() => {
     pick.current = {
-      effect: id => { if (target) updateClip(target.id, { effect: id as EffectId }) },
+      // A placed effect that is selected changes; otherwise a new one goes in at the playhead.
+      effect: id => {
+        if (id === 'none') { if (selectedEffect) removeSelected(); else if (target) updateClip(target.id, { effect: 'none' }) }
+        else if (selectedEffect) updateEffect(selectedEffect.id, { effect: id as EffectId })
+        else addEffect(id as EffectId)
+      },
       transition: id => { if (target) setTransition(target.id, id as TransitionId) },
-      title: name => { const preset = [...PREMIUM_TITLES, ...TITLE_PRESETS].find(item => item.name === name); if (preset) addTitle(preset.patch) },
+      title: name => {
+        const preset = [...PREMIUM_TITLES, ...TITLE_PRESETS].find(item => item.name === name); if (!preset) return
+        if (selectedTitle && !selectedTitle.caption) restyleTitle(selectedTitle.id, preset.patch)
+        else addTitle(preset.patch)
+      },
+      drag: (kind, phase, key, x, y) => {
+        if (phase === 'move' && dragFrom.current === null) { if (playing) stop(); dragFrom.current = time }
+        const at = phase === 'cancel' || key === 'none' ? null : timeUnder(x, y)
+        if (phase === 'move') {
+          const length = kind === 'effect' ? EFFECT_LENGTH : 3
+          setDropAt(current => (at === null ? null : current?.start === at && current.kind === kind ? current : { kind, start: at, length: kind === 'effect' ? Math.min(length, end - at) : length }))
+          // The picture follows, so you see the moment you are about to drop on.
+          if (at !== null) seek(at)
+          return
+        }
+        const from = dragFrom.current
+        dragFrom.current = null
+        setDropAt(null)
+        if (at === null) { if (from !== null) seek(from); return }
+        if (kind === 'effect') addEffect(key as EffectId, at)
+        else { const preset = [...PREMIUM_TITLES, ...TITLE_PRESETS].find(item => item.name === key); if (preset) addTitle(preset.patch, at) }
+      },
     }
   })
+  const dragEffect = useCallback<TileDrag>((...rest) => pick.current.drag('effect', ...rest), [])
+  const dragTitle = useCallback<TileDrag>((...rest) => pick.current.drag('title', ...rest), [])
   const pickEffect = useCallback((id: string) => pick.current.effect(id), [])
   const pickTransition = useCallback((id: string) => pick.current.transition(id), [])
   const pickTitle = useCallback((name: string) => pick.current.title(name), [])
@@ -1976,8 +2067,8 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
   /* ── timeline dragging (trim edges, move titles and music) ────────── */
 
   /** Snaps a time to the playhead and clip, title and music edges within a few pixels. */
-  const snap = (value: number, ignore?: string) => {
-    const points = [0, time, ...placed.flatMap(item => [item.start, item.end]), ...project.titles.filter(title => title.id !== ignore).flatMap(title => [title.start, title.start + title.duration]), ...project.audio.filter(item => item.id !== ignore).flatMap(item => [item.start, item.start + item.out - item.in])]
+  const snap = (value: number, ignore?: string, playhead = true) => {
+    const points = [0, ...(playhead ? [time] : []), ...placed.flatMap(item => [item.start, item.end]), ...project.titles.filter(title => title.id !== ignore).flatMap(title => [title.start, title.start + title.duration]), ...project.audio.filter(item => item.id !== ignore).flatMap(item => [item.start, item.start + item.out - item.in]), ...(project.effects ?? []).filter(item => item.id !== ignore).flatMap(item => [item.start, item.start + item.duration])]
     let best = value
     let distance = 8 / zoom
     for (const point of points) if (Math.abs(point - value) < distance) { best = point; distance = Math.abs(point - value) }
@@ -2027,10 +2118,13 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
   const LANE = shell.compact ? TOUCH_LANES : SLIM_LANES
   // Only tracks with something on them show; while a file is dragged every track opens to receive it.
   const overlayLanes = [3, 2].filter(track => carrying || overlays.some(item => (item.clip.track ?? 2) === track))
-  const showTitles = project.titles.length > 0
+  const showTitles = project.titles.length > 0 || dropAt?.kind === 'title'
+  const effectLanes = effectRows(project.effects)
+  /** One row to receive an effect while one is being dragged in. */
+  const effectRowCount = Math.max(effectLanes.count, dropAt?.kind === 'effect' ? 1 : 0)
   const soundLanes = (['voice', 'music', 'sfx'] as const).filter(lane => carrying || project.audio.some(track => (track.lane ?? 'music') === lane))
   const soundHeight = (lane: AudioLane) => (lane === 'sfx' ? LANE.sfx : LANE.sound)
-  const tracksHeight = LANE.ruler + LANE.overlay * overlayLanes.length + LANE.video + (showTitles ? LANE.titles : 0) + soundLanes.reduce((sum, lane) => sum + soundHeight(lane), 0) + (zoomState.fit ? 6 : LANE.foot)
+  const tracksHeight = LANE.ruler + LANE.overlay * overlayLanes.length + LANE.video + effectRowCount * LANE.titles + (showTitles ? LANE.titles : 0) + soundLanes.reduce((sum, lane) => sum + soundHeight(lane), 0) + (zoomState.fit ? 6 : LANE.foot)
 
   const trimOverlay = (event: ReactPointerEvent, clip: Clip, side: 'in' | 'out') => {
     const info = mediaFor(clip)
@@ -2704,6 +2798,11 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
                     }),
                   },
                   {
+                    title: 'Effects',
+                    empty: 'No effects placed yet. Drag one from the Effects tab onto the timeline.',
+                    rows: [...(project.effects ?? [])].sort((a, b) => a.start - b.start).map(item => ({ key: item.id, selected: selection?.kind === 'effect' && selection.id === item.id, thumb: null, label: EFFECTS.find(effect => effect.id === item.effect)?.name ?? 'Effect', detail: `${formatTime(item.start)} – ${formatTime(item.start + item.duration)} · ${Math.round(item.amount * 100)}%`, onClick: () => jumpTo({ kind: 'effect', id: item.id }, item.start), onRemove: () => change(current => ({ ...current, effects: (current.effects ?? []).filter(effect => effect.id !== item.id) })) })),
+                  },
+                  {
                     title: 'Titles',
                     empty: 'No titles yet. Add one from the Titles tab.',
                     rows: [...project.titles].sort((a, b) => a.start - b.start).map(title => ({ key: title.id, selected: selection?.kind === 'title' && selection.id === title.id, thumb: null, label: title.text.split('\n')[0] || 'Title', detail: `${formatTime(title.start)} – ${formatTime(title.start + title.duration)} · ${title.animation}`, onClick: () => jumpTo({ kind: 'title', id: title.id }, title.start), onRemove: () => change(current => ({ ...current, titles: current.titles.filter(item => item.id !== title.id) })) })),
@@ -2752,8 +2851,21 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
               </div>
             ) : tab === 'effects' ? (
               <div>
-                <p className="mb-2 text-[10px] text-muted-foreground">{target ? `Applies to ${mediaFor(target)?.name ?? 'the clip'}.` : 'Add a clip first.'}</p>
-                <PreviewPanel groups={EFFECT_GROUPS} active={target?.effect ?? ''} thumbnail={target ? mediaFor(target)?.thumbnail : null} disabled={!target} onPick={pickEffect} />
+                {selectedEffect ? (
+                  <div className="mb-3 space-y-2 rounded-xl bg-white/[0.05] p-2.5">
+                    <div className="flex items-center gap-2">
+                      <span className="min-w-0 flex-1 truncate text-[12px] font-semibold">{EFFECTS.find(effect => effect.id === selectedEffect.effect)?.name}</span>
+                      <span className="font-mono text-[10px] text-muted-foreground">{formatTime(selectedEffect.start)} – {formatTime(selectedEffect.start + selectedEffect.duration)}</span>
+                    </div>
+                    <Slider label="Intensity" value={selectedEffect.amount} min={0} max={1} step={0.01} reset={0.8} onChange={amount => updateEffect(selectedEffect.id, { amount })} format={value => `${Math.round(value * 100)}%`} />
+                    <p className="text-[10px] text-muted-foreground">Tap another effect to swap it.</p>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button type="button" onClick={removeSelected} className="h-8 rounded-md bg-white/[0.06] text-[11px] font-semibold hover:bg-red-500/20">Remove</button>
+                      <button type="button" onClick={() => setSelection(null)} className="h-8 rounded-md bg-primary text-[11px] font-semibold text-primary-foreground">Done</button>
+                    </div>
+                  </div>
+                ) : <p className="mb-2 text-[10px] leading-4 text-muted-foreground">{!target ? 'Add a clip first.' : shell.compact ? 'Hold an effect, then drag it to its place on the timeline. Or tap to add it at the playhead.' : 'Drag an effect onto the timeline, right where it should start. Or click to add it at the playhead.'}</p>}
+                <PreviewPanel groups={EFFECT_GROUPS} active={selectedEffect?.effect ?? (target?.effect === 'none' ? '' : target?.effect ?? '')} thumbnail={target ? mediaFor(target)?.thumbnail : null} disabled={!target} onPick={pickEffect} onDrag={dragEffect} />
               </div>
             ) : tab === 'transitions' ? (
               <div>
@@ -2763,9 +2875,32 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
               </div>
             ) : (
               <div className="space-y-1.5">
-                <button type="button" onClick={() => addTitle()} className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-md bg-primary text-[12px] font-semibold text-primary-foreground"><Plus className="h-3.5 w-3.5" /> Add title at playhead</button>
-                <div className="pt-1.5"><PreviewPanel groups={TITLE_GROUPS} onPick={pickTitle} /></div>
-                <p className="pt-1 text-[10px] leading-4 text-muted-foreground">Select a title, then drag it in the preview to place it.</p>
+                {selectedTitle && !selectedTitle.caption ? (() => {
+                  const title = { ...TITLE_DEFAULTS, ...selectedTitle }
+                  const look = titleLook(title.look)
+                  const second = title.accent ?? look?.patch.accent ?? '#FFFFFF'
+                  return (
+                    <div className="space-y-2.5 rounded-xl bg-white/[0.05] p-2.5">
+                      <textarea ref={titleWords} value={title.text} onChange={event => updateTitle(title.id, { text: event.target.value })} onKeyDown={event => event.stopPropagation()} rows={2} placeholder="Type your text" aria-label="Text" className="w-full resize-none rounded-lg bg-white/[0.07] px-2.5 py-2 text-[16px] font-semibold outline-none focus:ring-1 focus:ring-primary/60 lg:text-[13px]" />
+                      <ColourRow label={look ? 'Main colour' : 'Colour'} value={title.color} onChange={color => updateTitle(title.id, { color })} />
+                      {look ? <ColourRow label="Second colour" value={second} onChange={accent => updateTitle(title.id, { accent })} /> : null}
+                      <SpydaSelect ariaLabel="Font" onOpen={loadFontPreviews} value={title.font} onChange={font => updateTitle(title.id, { font })} options={fontOptions} menuWidth={220} className="flex h-8 w-full rounded-md bg-white/[0.06] px-2 text-[11px] hover:bg-white/[0.1]" />
+                      <Slider label="Size" value={title.size} min={0.02} max={0.25} step={0.005} reset={0.085} onChange={size => updateTitle(title.id, { size })} format={value => `${Math.round(value * 100)}%`} />
+                      <p className="text-[10px] text-muted-foreground">Tap a style below to change this text.</p>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        <button type="button" onClick={removeSelected} className="h-8 rounded-md bg-white/[0.06] text-[11px] font-semibold hover:bg-red-500/20">Remove</button>
+                        <button type="button" onClick={() => addTitle()} className="h-8 rounded-md bg-white/[0.06] text-[11px] font-semibold hover:bg-white/[0.1]">New text</button>
+                        <button type="button" onClick={() => setSelection(null)} className="h-8 rounded-md bg-primary text-[11px] font-semibold text-primary-foreground">Done</button>
+                      </div>
+                    </div>
+                  )
+                })() : (
+                  <>
+                    <button type="button" onClick={() => addTitle()} className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-md bg-primary text-[12px] font-semibold text-primary-foreground"><Plus className="h-3.5 w-3.5" /> Add title at playhead</button>
+                    <p className="pt-1 text-[10px] leading-4 text-muted-foreground">Pick a style, then change its words and colours here. Double-click text in the picture to edit it.</p>
+                  </>
+                )}
+                <div className="pt-1.5"><PreviewPanel groups={TITLE_GROUPS} active={titleLook(selectedTitle?.look)?.name ?? ''} onPick={pickTitle} onDrag={dragTitle} /></div>
               </div>
             )}
           </div>
@@ -2782,6 +2917,17 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
                   ref={outputRef}
                   className={`block h-full w-full rounded-[14px] bg-black shadow-[0_18px_50px_rgba(0,0,0,0.55)] ${selectedTitle || selection?.kind === 'clip' ? 'cursor-move' : 'cursor-pointer'}`}
                   onPointerDown={onPreviewPointerDown}
+                  onDoubleClick={event => {
+                    // The text nearest the pointer opens for editing.
+                    const box = event.currentTarget.getBoundingClientRect()
+                    const y = (event.clientY - box.top) / box.height
+                    const near = project.titles.filter(title => !title.caption && time >= title.start && time < title.start + title.duration)
+                      .map(title => ({ title, far: Math.abs(title.y - y) - (title.size * title.text.split('\n').length) / 2 })).sort((a, b) => a.far - b.far)[0]
+                    if (!near || near.far > 0.06 || page !== 'edit') return
+                    if (playing) stop()
+                    setSelection({ kind: 'title', id: near.title.id })
+                    setTab('titles'); openLeft(); editWords()
+                  }}
                 />
               )}
             </ZoomViewport>
@@ -3192,6 +3338,17 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
               {selectedClip.transition.type !== 'cut' ? <Slider label="Duration" value={selectedClip.transition.duration} min={0.1} max={2.5} step={0.05} reset={0.6} onChange={duration => updateClip(selectedClip.id, current => ({ transition: { ...current.transition, duration } }), `transition:${selectedClip.id}`)} format={value => `${value.toFixed(2)}s`} /> : null}
               <PreviewPanel groups={TRANSITION_GROUPS} active={selectedClip.transition.type} onPick={pickTransition} />
             </Section>
+          ) : selectedEffect ? (
+            <Section title="Effect">
+              <SpydaSelect ariaLabel="Effect" value={selectedEffect.effect} onChange={(effect: EffectId) => updateEffect(selectedEffect.id, { effect })} options={EFFECTS.slice(1).map(effect => ({ value: effect.id as EffectId, label: effect.name }))} className="flex h-7 w-full rounded-md bg-white/[0.05] px-2 text-[11px] hover:bg-white/[0.08]" />
+              <Slider label="Intensity" value={selectedEffect.amount} min={0} max={1} step={0.01} reset={0.8} onChange={amount => updateEffect(selectedEffect.id, { amount })} format={value => `${Math.round(value * 100)}%`} />
+              <Slider label="Starts at" value={selectedEffect.start} min={0} max={Math.max(EFFECT_MIN, end - EFFECT_MIN)} step={0.05} onChange={start => { updateEffect(selectedEffect.id, fitEffect({ start, duration: selectedEffect.duration }, end)); seek(start) }} format={formatTime} />
+              <Slider label="Lasts" value={selectedEffect.duration} min={EFFECT_MIN} max={Math.max(EFFECT_MIN, end - selectedEffect.start)} step={0.05} reset={EFFECT_LENGTH} onChange={duration => updateEffect(selectedEffect.id, fitEffect({ start: selectedEffect.start, duration }, end))} format={value => `${value.toFixed(1)}s`} />
+              <div className="grid grid-cols-2 gap-1.5 pt-1">
+                <button type="button" onClick={duplicateSelected} className="inline-flex h-8 items-center justify-center gap-1.5 rounded-md bg-white/[0.05] text-[11px] hover:bg-white/[0.1]"><Copy className="h-3.5 w-3.5" /> Duplicate</button>
+                <button type="button" onClick={removeSelected} className="inline-flex h-8 items-center justify-center gap-1.5 rounded-md bg-white/[0.05] text-[11px] hover:bg-red-500/20"><Trash2 className="h-3.5 w-3.5" /> Delete</button>
+              </div>
+            </Section>
           ) : selectedTitle ? (() => {
             const title = { ...TITLE_DEFAULTS, ...selectedTitle }
             const set = (patch: Partial<Title>) => updateTitle(title.id, patch)
@@ -3339,13 +3496,20 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
           <div className="shrink-0 text-white/35 [&>span]:flex [&>span]:items-center [&>span]:justify-center" style={{ width: TRACK_HEAD, paddingTop: LANE.ruler }}>
             {overlayLanes.map(track => <span key={track} className="text-[10px] font-semibold" style={{ height: LANE.overlay }} title={`Video track ${track}: drawn on top of the tracks below it`}>V{track}</span>)}
             <span style={{ height: LANE.video }} title="Main video track (V1)"><Clapperboard className="h-4 w-4" /></span>
+            {effectRowCount ? <span style={{ height: effectRowCount * LANE.titles }} title="Effects"><Sparkles className="h-3.5 w-3.5" /></span> : null}
             {showTitles ? <span style={{ height: LANE.titles }} title="Titles"><Type className="h-3.5 w-3.5" /></span> : null}
             {soundLanes.map(lane => <span key={lane} style={{ height: soundHeight(lane) }} title={lane === 'voice' ? 'Voice' : lane === 'music' ? 'Music' : 'Sound effects'}>{lane === 'voice' ? <Mic className="h-3.5 w-3.5" /> : lane === 'music' ? <MusicNote className="h-3.5 w-3.5" /> : <Zap className="h-3.5 w-3.5" />}</span>)}
           </div>
           <div className="flex min-w-0 flex-1 flex-col">
           <div ref={scrollerRef} id="spyda-timeline" onScroll={event => setScrollLeft(event.currentTarget.scrollLeft)} className="relative min-h-0 min-w-0 flex-1 overflow-x-auto overflow-y-hidden overscroll-x-contain">
             <div className="h-full" style={{ width: timelineWidth + GUTTER * 2, paddingLeft: GUTTER, paddingRight: GUTTER }}>
-            <div className="relative h-full" style={{ width: timelineWidth }}>
+            <div data-tracks className="relative h-full" style={{ width: timelineWidth }}>
+              {dropAt ? (
+                <div aria-hidden="true" className="pointer-events-none absolute z-40 flex items-center rounded-[10px] bg-primary px-2 font-mono text-[10px] font-semibold text-primary-foreground shadow-[0_6px_20px_rgba(0,0,0,0.45)]"
+                  style={{ left: dropAt.start * zoom, width: Math.max(52, dropAt.length * zoom), height: LANE.titles - 4, top: LANE.ruler + LANE.overlay * overlayLanes.length + LANE.video + (dropAt.kind === 'title' ? effectRowCount * LANE.titles : 0) + 2 }}>
+                  {formatTime(dropAt.start)}
+                </div>
+              ) : null}
               {/* Spyda AI's proposed cuts, while you review them. */}
               {page === 'cut' && cutPreview?.length ? cutPreview.map(cut => (
                 <div key={`${cut.start}-${cut.end}`} aria-hidden="true" className="pointer-events-none absolute bottom-0 top-0 z-20 border-x border-red-400/70 bg-[repeating-linear-gradient(135deg,rgba(248,113,113,0.28)_0_6px,rgba(248,113,113,0.12)_6px_12px)]" style={{ left: cut.start * zoom, width: Math.max(2, (cut.end - cut.start) * zoom) }} />
@@ -3485,6 +3649,37 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
                 ))}
                 {dropMarker?.track === 'video' ? <span className="pointer-events-none absolute inset-y-1 z-20 w-0.5 -translate-x-1/2 rounded bg-primary shadow-[0_0_10px_#9dfab0]" style={{ left: dropMarker.x }} /> : null}
               </div>
+
+              {/* Effects placed on the timeline */}
+              {effectRowCount ? <div className="relative" style={{ height: effectRowCount * LANE.titles }} onPointerDown={event => { if (event.target === event.currentTarget) setSelection(null) }}>
+                {(project.effects ?? []).map(item => {
+                  const selected = selection?.kind === 'effect' && selection.id === item.id
+                  const name = EFFECTS.find(effect => effect.id === item.effect)?.name ?? 'Effect'
+                  const { start, duration } = item
+                  const place = (next: { start: number; duration: number }, look: number) => { updateEffect(item.id, next, `place:${item.id}`); seek(look) }
+                  return (
+                    <div
+                      key={item.id}
+                      onPointerDown={event => {
+                        setSelection({ kind: 'effect', id: item.id })
+                        dragStart(event, dx => {
+                          // Either edge can catch on a cut.
+                          const free = start + dx, head = snap(free, item.id, false), tail = snap(free + duration, item.id, false) - duration
+                          const at = clamp(head !== free ? head : tail, 0, Math.max(0, end - duration))
+                          place({ start: at, duration }, at)
+                        }, `place:${item.id}`)
+                      }}
+                      title={`${name}: drag to move, drag an end to change how long it lasts`}
+                      className={`timeline-chip absolute px-2.5 text-[10px] font-semibold [--chip:255,196,107] ${selected ? 'is-selected touch-none' : ''}`}
+                      style={{ height: LANE.titles - 4, top: (effectLanes.rows.get(item.id) ?? 0) * LANE.titles + 2, left: start * zoom, width: Math.max(16, duration * zoom) }}
+                    >
+                      <span onPointerDown={event => { setSelection({ kind: 'effect', id: item.id }); dragStart(event, dx => { const at = clamp(snap(start + dx, item.id, false), 0, start + duration - EFFECT_MIN); place({ start: at, duration: start + duration - at }, at) }, `place:${item.id}`) }} className="timeline-grip left-0" />
+                      <span className="truncate">{name}</span>
+                      <span onPointerDown={event => { setSelection({ kind: 'effect', id: item.id }); dragStart(event, dx => { const to = clamp(snap(start + duration + dx, item.id, false), start + EFFECT_MIN, Math.max(end, start + EFFECT_MIN)); place({ start, duration: to - start }, to - 0.04) }, `place:${item.id}`) }} className="timeline-grip right-0" />
+                    </div>
+                  )
+                })}
+              </div> : null}
 
               {/* Titles */}
               {showTitles ? <div className="relative" style={{ height: LANE.titles }} onPointerDown={event => { if (event.target === event.currentTarget) setSelection(null) }}>

@@ -110,7 +110,8 @@ export type ClipLayer = {
   cutout?: ReturnType<import('./cutout').Matte['sample']> & {
     mode: 'transparent' | 'colour' | 'blur'; colour: [number, number, number]; edge: number; feather: number
   }
-  source: TexImageSource
+  /** Null: the picture is already in the source texture (`applyEffect` puts the frame there). */
+  source: TexImageSource | null
   width: number
   height: number
   fit: ClipFit
@@ -641,6 +642,7 @@ export class VideoRenderer {
   private overlayProgram: WebGLProgram
   private blendProgram: WebGLProgram
   private baseTexture: WebGLTexture
+  private flip: { from: WebGLFramebuffer; to: WebGLFramebuffer }
   private matteTextures: WebGLTexture[]
   private source: WebGLTexture
   private curveTexture: WebGLTexture
@@ -682,6 +684,7 @@ export class VideoRenderer {
     gl.uniform1i(this.u(this.mixProgram, 'uB'), 2)
     this.curveTexture = this.makeTexture()
     this.baseTexture = this.makeTexture()
+    this.flip = { from: gl.createFramebuffer()!, to: gl.createFramebuffer()! }
     this.matteTextures = [this.makeTexture(), this.makeTexture()]
     gl.useProgram(this.clipProgram)
     gl.uniform1i(this.u(this.clipProgram, 'uTex'), 0)
@@ -777,7 +780,7 @@ export class VideoRenderer {
     gl.activeTexture(gl.TEXTURE0)
     gl.bindTexture(gl.TEXTURE_2D, this.source)
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
-    try {
+    if (layer.source) try {
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, layer.source)
       gl.generateMipmap(gl.TEXTURE_2D)
     } catch {
@@ -894,6 +897,30 @@ export class VideoRenderer {
     gl.uniform1i(this.u(program, 'uTransition'), isPremiumTransition(transition) ? 1 : Math.max(0, TRANSITIONS.findIndex(item => item.id === transition)))
     gl.uniform1f(this.u(program, 'uProgress'), progress)
     gl.drawArrays(gl.TRIANGLES, 0, 6)
+  }
+
+  /** Puts an effect over the whole frame drawn so far (call it after `draw` and the overlays). */
+  applyEffect(effect: EffectId, amount: number, time: number) {
+    if (effect === 'none' || amount <= 0) return
+    const gl = this.gl
+    const { width, height } = this.canvas
+    // The frame becomes the source of another pass. Sources are stored top row
+    // first and the screen bottom row first, so the copy is turned over.
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    gl.activeTexture(gl.TEXTURE5)
+    gl.bindTexture(gl.TEXTURE_2D, this.baseTexture)
+    gl.copyTexImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 0, 0, width, height, 0)
+    gl.activeTexture(gl.TEXTURE0)
+    gl.bindTexture(gl.TEXTURE_2D, this.source)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.flip.from)
+    gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.baseTexture, 0)
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.flip.to)
+    gl.framebufferTexture2D(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.source, 0)
+    gl.blitFramebuffer(0, 0, width, height, 0, height, width, 0, gl.COLOR_BUFFER_BIT, gl.NEAREST)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    gl.generateMipmap(gl.TEXTURE_2D)
+    this.draw({ source: null, width, height, fit: 'cover', grade: NEUTRAL_GRADE, effect, amount, time })
   }
 
   /** Lays one overlay-track clip over the frame `draw` just made (call it after `draw`, bottom track first). */

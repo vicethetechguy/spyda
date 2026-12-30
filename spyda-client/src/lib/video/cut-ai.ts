@@ -105,6 +105,10 @@ export function rippleCut(project: VideoProject, ranges: Range[]): VideoProject 
     ...project,
     clips,
     titles: project.titles.map(title => ({ ...title, start: move(title.start) })),
+    ...(project.effects ? { effects: project.effects.flatMap(item => {
+      const start = move(item.start), duration = move(item.start + item.duration) - start
+      return duration < 0.1 ? [] : [{ ...item, start, duration }]
+    }) } : {}),
     overlays: project.overlays?.map(clip => {
       const start = clip.start ?? 0
       const skip = eaten(start)

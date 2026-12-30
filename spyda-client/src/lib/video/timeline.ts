@@ -265,6 +265,8 @@ export type VideoProject = {
   audio: AudioTrackItem[]
   /** Clips on the video tracks above the main one (picture-in-picture, logos, B-roll). */
   overlays?: Clip[]
+  /** Effects laid over everything for part of the video. */
+  effects?: import('./timed-effects').TimedEffect[]
   markers?: Marker[]
   /** Music is lowered by `amount` (0..1) while anything plays on the voice track. */
   duck?: { on: boolean; amount: number }
