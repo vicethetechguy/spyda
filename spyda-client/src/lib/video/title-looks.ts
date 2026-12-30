@@ -202,7 +202,7 @@ const DRAW: Record<TitleLookId, Draw> = {
   },
   'glitch': (c, f) => {
     const frame = Math.floor(f.t * 15), entering = f.t < 0.55, burst = entering || rand(Math.floor(f.t * 1.5), 5) > 0.35 && (f.t * 1.5) % 1 < 0.34
-    const force = entering ? 1.7 * (1 - f.t / 0.55) + 0.5 : burst ? 1 : 0.14
+    const force = entering ? 1.7 * (1 - f.t / 0.55) + 0.5 : burst ? 1 : 0.2 + 0.3 * Math.abs(Math.sin(f.t * 3.1))
     const row = (colour: string, dx: number) => { c.fillStyle = colour; for (const g of f.glyphs) c.fillText(g.text, g.x + dx, g.y) }
     const top = f.middle - f.height / 2 - f.size * 0.2, tall = f.height + f.size * 0.4, bands = burst ? 9 : 1
     for (let i = 0; i < bands; i++) {
@@ -293,7 +293,7 @@ const DRAW: Record<TitleLookId, Draw> = {
     for (const row of lines.values()) {
       const y = row[0].y, from = f.left - f.size * 3, to = f.left + f.width + f.size * 3, cut = (x: number) => y + (f.left + f.width / 2 - x) * slope * 0.5
       for (const side of [-1, 1]) {
-        const shift = side * ((1 - p) * f.width * 0.75 + (0.012 + again * 0.09) * f.size * 2)
+        const shift = side * ((1 - p) * f.width * 0.75 + (0.012 + again * 0.09 + 0.018 * Math.sin(f.t * 2.6)) * f.size * 2)
         c.save(); c.globalAlpha *= clamp(p * 1.6)
         c.beginPath(); c.moveTo(from, cut(from)); c.lineTo(to, cut(to)); c.lineTo(to, y + side * f.size); c.lineTo(from, y + side * f.size); c.closePath(); c.clip()
         c.shadowColor = 'rgba(0,0,0,0.4)'; c.shadowBlur = f.size * 0.12
@@ -322,6 +322,8 @@ const DRAW: Record<TitleLookId, Draw> = {
       if (p <= 0) return
       const x = word[0].x - f.size * 0.16, end = word[word.length - 1], w = end.x + end.width + f.size * 0.16 - x, y = word[0].y, h = f.size * 0.6
       c.save()
+      // The words keep swaying, each in its own time.
+      c.translate(x + w / 2, y + Math.sin(f.t * 2.4 + i * 1.3) * f.size * 0.045 * p); c.rotate(Math.sin(f.t * 1.9 + i * 1.7) * 0.022 * p); c.translate(-x - w / 2, -y)
       c.fillStyle = i % 2 ? blend(f.accent, WHITE, 0.3) : f.accent; c.shadowColor = 'rgba(0,0,0,0.28)'; c.shadowBlur = f.size * 0.12; c.shadowOffsetY = f.size * 0.05
       c.beginPath(); c.moveTo(x, y - h * (0.94 + rand(i, 1) * 0.08)); c.lineTo(x + w * p, y - h * (1 + rand(i, 2) * 0.1)); c.lineTo(x + w * p + f.size * 0.05, y + h * (0.9 + rand(i, 3) * 0.1)); c.lineTo(x - f.size * 0.04, y + h * (0.98 + rand(i, 4) * 0.08)); c.closePath(); c.fill(); noShadow(c); c.clip()
       c.fillStyle = f.color
@@ -349,8 +351,9 @@ const DRAW: Record<TitleLookId, Draw> = {
       if (!g.text.trim()) continue
       const lock = 0.25 + (g.index / Math.max(1, n)) * 0.95, since = f.t - lock
       if (f.t < (g.index / Math.max(1, n)) * 0.45) continue
-      const settled = since >= 0, text = settled ? g.text : signs[Math.floor(rand(frame, g.index) * signs.length)]
-      const flash = settled ? Math.exp(-since * 6) : 0
+      // Once it is all there, a letter here and there keeps slipping back into code.
+      const settled = since >= 0 && !(f.t > 1.5 && rand(Math.floor(f.t * 7), g.index + 90) > 0.93), text = settled ? g.text : signs[Math.floor(rand(frame, g.index) * signs.length)]
+      const flash = settled ? Math.exp(-since * 6) + 0.12 + 0.12 * Math.sin(f.t * 4 - g.index * 0.5) : 0
       at(c, g, x => {
         glow(c, f.accent, f.size * (0.2 + flash * 0.6)); c.fillStyle = settled ? blend(f.color, WHITE, flash) : f.accent
         if (!settled) c.globalAlpha *= 0.75

@@ -8,7 +8,7 @@ import CaptionStudio from '../components/video/CaptionStudio'
 import { drawTitle } from '../lib/video/draw-title'
 import { PREMIUM_EFFECTS, PREMIUM_TRANSITIONS, isPremiumEffect, isPremiumTransition } from '../lib/video/premium-fx'
 import { TITLE_LOOKS, titleLook } from '../lib/video/title-looks'
-import { PreviewPanel, loadTitleFonts, pausePreviews, type PreviewGroups } from '../components/video/MotionPreview'
+import { PreviewPanel, loadTitleFonts, easePreviews, type PreviewGroups } from '../components/video/MotionPreview'
 import MotionTools from '../components/video/MotionTools'
 import { projectPoint, sampleAt, stabilise } from '../lib/video/motion'
 import { useProxies } from '../lib/video/use-proxies'
@@ -1140,7 +1140,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
     for (const entry of looksUsed.split(' ').filter(Boolean)) { const [kind, id] = entry.split(':'); renderer.current?.build(kind as 'fx' | 'mix', id) }
   }, [looksUsed])
 
-  useEffect(() => { pausePreviews(playing || exporting !== null) }, [playing, exporting])
+  useEffect(() => { easePreviews(playing || exporting !== null) }, [playing, exporting])
   useEffect(() => { if (tab === 'titles') loadTitleFonts(TITLE_PRESETS) }, [tab])
 
   /** Small stills of the edit at these moments, for Spyda AI (the playhead is put back afterwards). */

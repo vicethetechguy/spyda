@@ -11,8 +11,8 @@ import { TITLE_LOOKS } from '../../lib/video/title-looks'
  * the user's own clip, a text style writing itself.
  *
  * All tiles share one small WebGL canvas, drawn in turn and copied to each
- * tile, because a browser only allows a page a handful of WebGL contexts. Only
- * tiles on screen are drawn, and none while the project itself plays.
+ * tile, because a browser only allows a page a handful of WebGL contexts. Tiles
+ * on screen never stop; while the project itself plays they only draw less often.
  */
 
 export type PreviewOf =
@@ -21,9 +21,11 @@ export type PreviewOf =
   | { kind: 'title'; patch: Partial<Title> }
 
 const WIDTH = 256, HEIGHT = 144
-const FRAME_MS = 1000 / 24
-/** How much of one frame the tiles may use; the rest wait for the next one. */
-const BUDGET_MS = 9
+/** Time between frames, and how much of one the tiles may use; the rest wait for the next one. */
+const FULL = { every: 1000 / 24, budget: 9 }
+const LIGHT = { every: 1000 / 15, budget: 5 }
+/** Effects start their clock again after this long: shaders lose precision at large times. */
+const EFFECT_LOOP = 60
 
 type Tile = { canvas: HTMLCanvasElement; of: PreviewOf; offset: number; visible: boolean; drawn: boolean }
 
@@ -33,7 +35,7 @@ let engine: { canvas: HTMLCanvasElement; renderer: VideoRenderer | null } | null
 let frame = 0
 let last = 0
 let turn = 0
-let paused = false
+let pace = FULL
 let closing: ReturnType<typeof setTimeout> | undefined
 
 const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -69,7 +71,7 @@ const layer = (source: HTMLCanvasElement | HTMLImageElement, effect: EffectId, t
   height: source instanceof HTMLImageElement ? source.naturalHeight : source.height,
   fit: 'cover', grade: NEUTRAL_GRADE, effect, amount: 0.8, time,
   // A slow push-in, so a still picture looks like footage.
-  transform: { scale: 1.06 + 0.04 * Math.sin(drift * 0.7), x: 0.012 * Math.sin(drift * 0.5), y: 0, rotate: 0, flipX: false, flipY: false },
+  transform: { scale: 1.1 + 0.06 * Math.sin(drift * 1.1), x: 0.025 * Math.sin(drift * 0.8), y: 0, rotate: 0, flipX: false, flipY: false },
 })
 
 /** Large enough to read in a tile, small enough for its longest line to fit. */
@@ -77,7 +79,7 @@ function tileTitle(patch: Partial<Title>): Title {
   const text = patch.text ?? 'Title'
   const longest = Math.max(...text.split('\n').map(line => line.length))
   const size = Math.min((patch.size ?? 0.1) * 2, (0.82 * WIDTH) / (longest * 0.64 * (1 + (patch.letterSpacing ?? 0)) * HEIGHT))
-  return { ...TITLE_DEFAULTS, ...patch, id: 'preview', text, size, x: 0.5, y: 0.5, start: 0, duration: 3.4, maxWidth: 0.96 }
+  return { ...TITLE_DEFAULTS, ...patch, id: 'preview', text, size, x: 0.5, y: 0.5, start: 0, duration: 2.6, maxWidth: 0.96 }
 }
 
 /** Draws one tile at `t` seconds. False: something it needs is still loading. */
@@ -91,7 +93,12 @@ function paint(tile: Tile, t: number): boolean {
     backdrop.addColorStop(0, '#2b2352'); backdrop.addColorStop(1, '#10283c')
     context.fillStyle = backdrop
     context.fillRect(0, 0, WIDTH, HEIGHT)
-    drawTitle(context, tileTitle(of.patch), t % 3.6, WIDTH, HEIGHT)
+    // The whole tile breathes, so the plainer styles keep moving after they arrive.
+    const scale = 1 + 0.045 * Math.sin(t * 2.4)
+    context.save()
+    context.translate(WIDTH / 2, HEIGHT / 2 + 2.5 * Math.sin(t * 1.7)); context.scale(scale, scale); context.translate(-WIDTH / 2, -HEIGHT / 2)
+    drawTitle(context, tileTitle(of.patch), t % 2.6, WIDTH, HEIGHT)
+    context.restore()
     return true
   }
   const { canvas, renderer } = open()
@@ -101,14 +108,14 @@ function paint(tile: Tile, t: number): boolean {
     if (!renderer.ready('fx', of.id)) { renderer.build('fx', of.id); ready = false }
     const picture = pictureOf(of.thumbnail)
     if (of.thumbnail && !picture) ready = false
-    const draw = (source: HTMLCanvasElement | HTMLImageElement) => renderer.draw(layer(source, ready ? of.id : 'none', t, t))
+    const draw = (source: HTMLCanvasElement | HTMLImageElement) => renderer.draw(layer(source, ready ? of.id : 'none', t % EFFECT_LOOP, t))
     try { draw(picture ?? warm) } catch { draw(warm) }
   } else {
     if (!renderer.ready('mix', of.id)) { renderer.build('mix', of.id); ready = false }
-    // Hold, change over, hold; then back again, so the loop never jumps.
-    const length = 2.5, round = Math.floor(t / length), at = t - round * length
+    // Over and back again without a rest, so the loop neither jumps nor stops.
+    const length = 1.9, round = Math.floor(t / length), at = t - round * length
     const [from, to] = round % 2 ? [cool, warm] : [warm, cool]
-    const progress = of.id === 'cut' ? (at < 1.1 ? 0 : 1) : Math.min(1, Math.max(0, (at - 0.4) / 1.5))
+    const progress = of.id === 'cut' ? (at < length / 2 ? 0 : 1) : Math.min(1, at / 1.75)
     renderer.draw(layer(from, 'none', at, t), layer(to, 'none', at, t), of.id, ready ? progress : 0)
   }
   context.drawImage(canvas, 0, 0, WIDTH, HEIGHT)
@@ -119,24 +126,25 @@ function loop(now: number) {
   frame = 0
   const list = [...tiles].filter(tile => tile.visible)
   const calm = still()
-  if (now - last >= FRAME_MS - 2) {
+  if (now - last >= pace.every - 2) {
     last = now
     const began = performance.now()
-    for (let i = 0; i < list.length && performance.now() - began < BUDGET_MS; i++) {
+    for (let i = 0; i < list.length && performance.now() - began < pace.budget; i++) {
       turn = (turn + 1) % list.length
       const tile = list[turn]
-      if ((paused || calm) && tile.drawn) continue
+      if (calm && tile.drawn) continue
       // At rest, a tile shows the moment that says the most.
-      const t = calm ? (tile.of.kind === 'transition' ? 1.1 : 1.6) : now / 1000 + tile.offset
-      tile.drawn = paint(tile, t)
+      const t = calm ? (tile.of.kind === 'transition' ? 0.9 : 1.6) : now / 1000 + tile.offset
+      // One tile that fails must not stop the others.
+      try { tile.drawn = paint(tile, t) } catch (error) { if (!tile.drawn) console.warn('A preview could not be drawn.', error); tile.drawn = true }
     }
   }
-  if (list.some(tile => !(paused || calm) || !tile.drawn)) wake()
+  if (list.some(tile => !calm || !tile.drawn)) wake()
 }
 const wake = () => { if (!frame && tiles.size) frame = requestAnimationFrame(loop) }
 
-/** Stops the tiles while the project plays or exports, so they never cost it a frame. */
-export function pausePreviews(value: boolean) { paused = value; wake() }
+/** Draws the tiles less often while the project plays or exports, to leave it the room. */
+export function easePreviews(value: boolean) { pace = value ? LIGHT : FULL; wake() }
 
 function MotionPreview({ of, index }: { of: PreviewOf; index: number }) {
   const ref = useRef<HTMLCanvasElement>(null)
@@ -150,7 +158,7 @@ function MotionPreview({ of, index }: { of: PreviewOf; index: number }) {
     const entry: Tile = { canvas, of: what, offset: index * 0.17, visible: false, drawn: false }
     tiles.add(entry)
     clearTimeout(closing)
-    const observer = new IntersectionObserver(([seen]) => { entry.visible = seen.isIntersecting; wake() }, { rootMargin: '40px' })
+    const observer = new IntersectionObserver(seen => { entry.visible = seen[seen.length - 1].isIntersecting; wake() }, { rootMargin: '40px' })
     observer.observe(canvas)
     return () => {
       observer.disconnect()
