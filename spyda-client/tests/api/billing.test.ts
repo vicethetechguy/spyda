@@ -277,3 +277,30 @@ describe('server-side generation charge', () => {
     expect(state.calls.filter(call => call.fn === 'refund_generation_credits')).toHaveLength(0)
   })
 })
+
+it('rejects missing VoiceStudio bindings before charging and refunds a failed render',async()=>{
+  const handler=(await import('../../api/video-ai.js')).default
+  const {db,state}=fakeDb({balance:1000})
+  setBillingDb(db)
+  const req={method:'POST',headers:{authorization:'Bearer good-jwt'},body:{action:'speech',voice:'iris',text:'Hello'}}
+  try{
+    vi.stubEnv('VOICESTUDIO_URL','https://voice.example')
+    vi.stubEnv('VOICESTUDIO_API_KEY','test')
+    vi.stubEnv('VOICESTUDIO_VOICES','{}')
+    const missing=fakeRes()
+    await handler(req,missing)
+    expect(missing.statusCode).toBe(503)
+    expect(state.calls).toHaveLength(0)
+    vi.stubEnv('VOICESTUDIO_VOICES',JSON.stringify({iris:{voice:'approved',model:'tts-1'}}))
+    vi.stubGlobal('fetch',vi.fn(async()=>new Response('',{status:503})))
+    const failed=fakeRes()
+    await handler(req,failed)
+    expect(failed.statusCode).toBe(502)
+    expect(state.calls.map(c=>c.fn)).toEqual(['reserve_generation_credits','refund_generation_credits'])
+    expect(state.balance).toBe(1000)
+  }finally{
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+    setBillingDb(null)
+  }
+})

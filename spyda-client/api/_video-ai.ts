@@ -1,3 +1,4 @@
+import { narrate, voiceId } from './_video-voices.js';
 import Anthropic from '@anthropic-ai/sdk';
 import Groq, { toFile } from 'groq-sdk';
 import { z } from 'zod';
@@ -392,12 +393,12 @@ const directorSchema = z.object({
   }).strict()),
 }).strict();
 
-const voices = ['none', 'marin', 'cedar', 'onyx', 'nova'] as const;
+
 
 export function readDirectorInput(body: any) {
   const input = readEditInput(body);
   const target = Number(body.target);
-  const voice = z.enum(voices).safeParse(body.voice ?? 'none');
+  const voice = z.union([z.literal("none"),voiceId]).safeParse(body.voice ?? 'none');
   if (!voice.success || !Number.isInteger(target) || target < 5 || target > 60 || !input.clips.length ||
       input.clips.some(c => c.start < 0 || c.end > input.duration + 0.01)) {
     throw new HttpError(400, 'Choose footage, a voice and a duration between 5 and 60 seconds.');
@@ -447,14 +448,5 @@ export function readDirectorReply(raw: string, input: DirectorInput) {
 export async function planDirector(input: DirectorInput, client = new Anthropic()) {
   const plan = readDirectorReply(await finalText(buildDirectorRequest(input), client), input);
   if (input.voice === 'none') return plan;
-  const response = await fetch('https://api.openai.com/v1/audio/speech', {
-    method: 'POST', headers: { Authorization: 'Bearer ' + process.env.OPENAI_API_KEY, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: 'gpt-4o-mini-tts', input: plan.narration, voice: input.voice,
-      instructions: plan.delivery || 'Speak clearly and naturally.', response_format: 'mp3' }),
-    signal: AbortSignal.timeout(90000),
-  });
-  if (!response.ok) throw new HttpError(502, 'The narration could not be generated. Try again or select original sound.');
-  const bytes = Buffer.from(await response.arrayBuffer());
-  if (!bytes.length || bytes.length > 2800000) throw new HttpError(502, 'Try a shorter narration.');
-  return { ...plan, audio: bytes.toString('base64') };
+  return { ...plan, audio: await narrate(input.voice, plan.narration) };
 }

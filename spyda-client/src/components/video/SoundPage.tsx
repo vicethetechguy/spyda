@@ -102,7 +102,7 @@ export default function SoundPage(props: {
         <div className="mb-2 flex items-center justify-between">
           <p className="text-[12px] font-semibold">Audio library</p>
           <div className="flex items-center gap-1">
-            {onRecord ? <button type="button" onClick={onRecord} title="Record a voice-over at the playhead" className="group inline-flex h-7 items-center gap-1 rounded-md bg-primary/15 px-2 text-[10px] font-semibold text-primary hover:bg-primary/25"><Mic className="h-3 w-3 transition-transform group-hover:-rotate-12" /> Record</button> : null}
+            {onRecord ? <button type="button" onClick={onRecord} title="Generate or record a voice-over at the playhead" className="group inline-flex h-7 items-center gap-1 rounded-md bg-primary/15 px-2 text-[10px] font-semibold text-primary hover:bg-primary/25"><Mic className="h-3 w-3 transition-transform group-hover:-rotate-12" /> Voices</button> : null}
             <button type="button" onClick={onImport} className="inline-flex h-7 items-center gap-1 rounded-md bg-white/[0.06] px-2 text-[10px] font-semibold hover:bg-white/[0.1]"><Upload className="h-3 w-3" /> Import</button>
           </div>
         </div>

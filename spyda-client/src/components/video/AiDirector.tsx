@@ -1,3 +1,4 @@
+import { useVideoVoices } from '../../lib/video/useVideoVoices'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import BrandMentionMenu from '../brand/BrandMentionMenu'
 import { mentionedBrands } from '../../lib/brands'
@@ -27,6 +28,7 @@ export default function AiDirector({ media, width, height, readFile, onClose, on
   const [ids, select] = useState(() => assets.slice(0,24).map(m => m.id))
   const [brief, setBrief] = useState('Create a short highlight reel. Open with the strongest moment and finish with a clear takeaway.')
   const [target, setTarget] = useState(20)
+  const {voices,status:voiceStatus,loading:loadingVoices}=useVideoVoices()
   const [voice, setVoice] = useState('none')
   const [listen, setListen] = useState(false)
   const [music, setMusic] = useState('none')
@@ -151,7 +153,8 @@ export default function AiDirector({ media, width, height, readFile, onClose, on
         {!plan ? <>
           <label className="block">Target length · {target}s<input type="range" className="w-full" min={5} max={60} value={target} onChange={e => setTarget(+e.target.value)} /></label>
           <label className="block">Voice<select className={field} value={voice} onChange={e => setVoice(e.target.value)}>
-            <option value="none">Original sound</option>{['marin','cedar','nova','onyx'].map(v => <option key={v} value={v}>AI · {v}</option>)}</select></label>
+            <option value="none">Original sound</option>{voices.map(([id,name,detail]) => <option key={id} value={id}>{name} · {detail}</option>)}</select></label>
+          {!voices.length&&<p className="text-xs text-white/60">{voiceStatus||(loadingVoices?'Loading voices…':'No VoiceStudio voices connected.')}</p>}
           {selected.some(m => m.kind === 'video') && <label className="block"><input type="checkbox" checked={listen} onChange={e => setListen(e.target.checked)} /> Transcribe source speech</label>}
         </> : narrator && <>
           <label><input type="checkbox" checked={spoken} onChange={e => setSpoken(e.target.checked)} /> Use AI narration</label>
@@ -168,7 +171,7 @@ export default function AiDirector({ media, width, height, readFile, onClose, on
         <label className="block"><input type="checkbox" checked={effects} onChange={e => setEffects(e.target.checked)} /> Include suggested sound effects</label>
         {plan && <><button className={action} disabled={!!tooLong} onClick={save}>Create editable project</button>
           <textarea className={field} maxLength={800} placeholder="What should change?" aria-label="Revision instructions" value={revision} onChange={e => revise(e.target.value)} /></>}
-        <p className="text-xs text-white/60">Planning sends your brief, mentioned brand details, file names and sampled frames to AI services. Transcription also sends audio. {isFreePeriod() ? 'Free until January 1.' : `Each plan or revision costs up to ${CUT_AI_CREDITS} credits. Saving is free.`}</p>
+        <p className="text-xs text-white/60">Planning sends your brief, mentioned brand details, file names and sampled frames to AI services. Transcription also sends audio. Narration sends the script to VoiceStudio. {isFreePeriod() ? 'Free until January 1.' : `Each plan or revision costs up to ${CUT_AI_CREDITS} credits. Saving is free.`}</p>
         <button className={plan ? minor : action} disabled={!ids.length || !brief.trim() || (!!plan && !revision.trim())} onClick={generate}>{plan ? 'Request revision' : 'Plan my video'}</button>
       </div>
     </fieldset>}

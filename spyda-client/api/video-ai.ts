@@ -1,3 +1,4 @@
+import { availableVoices, narrate, requireVoice, speechRequest } from './_video-voices.js';
 import { directionInput } from '../src/core/motion-direction.js';
 import { planAnimation } from './_animator-director.js';
 import { HttpError, withGenerationCharge, billingSummary, requireUser, sendError } from './_billing.js';
@@ -63,10 +64,20 @@ export default async function handler(req: any, res: any) {
       return res.status(200).json({ ok: true, ...result, model: VIDEO_AI_MODEL, ...(charge ? { billing: billingSummary(charge) } : {}) });
     }
 
+    if (action === 'voices') return res.status(200).json({ ok: true, voices: availableVoices() });
+    if (action === 'speech') {
+      const request = speechRequest.safeParse(req.body);
+      if (!request.success) throw new HttpError(400, 'Choose a voice and enter up to 1,200 characters.');
+      const {voice,text} = request.data;
+      requireVoice(voice);
+      const {result,charge} = await withGenerationCharge(user.id, 'video-assist', false, () => narrate(voice,text));
+      return res.status(200).json({ok:true,audio:result,...(charge ? {billing:billingSummary(charge)} : {})});
+    }
+
     if (action === 'director') {
       const input = readDirectorInput(req.body);
       if (!claudeAvailable(req)) throw new HttpError(500, 'Configure a Claude API key to use AI Director.');
-      if (input.voice !== 'none' && !process.env.OPENAI_API_KEY) throw new HttpError(500, 'AI narration needs OPENAI_API_KEY. Select original sound to continue.');
+      if (input.voice !== 'none') requireVoice(input.voice);
       const run = () => planDirector(input, claudeClientFor(req));
       // Narrated plans use a server-paid speech model even when Claude uses a personal key.
       const { result, charge } = input.voice === 'none'
