@@ -4,8 +4,9 @@ import { useEffect, useRef, useState } from 'react'
 import { get, keys, set } from 'idb-keyval'
 import { prepareImage, requestEdit, toJpegDataUrl } from '../lib/chat'
 import { generationCreditCost, loadSpydaApiKeys, spydaRequestHeaders, type SpydaApiKeys } from '../lib/spyda-api'
-import { artDirection, collectionZip, serial, styles, traitValue, validBatch, type Artwork, type Collection } from '../lib/nft'
+import { artDirection, collectionZip, serial, traitValue, validBatch, type Artwork, type Collection } from '../lib/nft'
 import { DOWNLOAD_PRICE, useDownload } from './DownloadProvider'
+import StyleTiles from './nft/StyleTiles'
 import { SecureImage } from './secure/SecureMedia'
 import { Download, ImagePlus, Loader2, Plus, RefreshCw, Shapes, Sparkles } from './ui/icons'
 import { isFreePeriod } from '../lib/free-period'
@@ -18,14 +19,6 @@ const ghost = 'inline-flex h-10 items-center justify-center gap-2 rounded-full b
 const primary = 'inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-[0_10px_30px_rgba(157,250,176,0.18)] transition-all hover:-translate-y-0.5 hover:bg-primary/90 active:translate-y-0 active:scale-[0.99] disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none'
 const message = (error: unknown) => error instanceof Error ? error.message : 'Something went wrong. Please try again.'
 const slug = (text: string) => text.replace(/[^a-z0-9_-]+/gi, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'collection'
-
-const STYLE_NOTES: Record<keyof typeof styles, string> = {
-  'Sculpture': 'Designer toy, studio lit',
-  'Illustration': 'Bold cel-shaded art',
-  'Fine art': 'Painterly gallery piece',
-  'Pixel art': 'Crisp retro pixels',
-  'Reference style': 'Match the reference',
-}
 
 const RARITY: Record<string, { pill: string; dot: string }> = {
   Legendary: { pill: 'border-amber-300/40 bg-amber-300/15 text-amber-200', dot: 'bg-amber-300 shadow-[0_0_10px_rgba(252,211,77,0.9)]' },
@@ -295,21 +288,7 @@ export default function NftMaker({ userId, provider }: { userId?: string; provid
             </Step>
 
             <Step n={3} title="Art direction">
-              <div role="radiogroup" aria-label="Art direction" className="grid grid-cols-2 gap-2">
-                {(Object.keys(styles) as Array<keyof typeof styles>).map(option => (
-                  <button
-                    key={option}
-                    type="button"
-                    role="radio"
-                    aria-checked={style === option}
-                    onClick={() => patch({ style: option })}
-                    className={`spyda-glass rounded-2xl px-3 py-2.5 text-left transition-all last:col-span-2 ${style === option ?'bg-primary/[0.1] shadow-[inset_0_0_0_1px_rgba(157,250,176,0.15)]':'bg-black/20'}`}
-                  >
-                    <span className={`block text-[13px] font-semibold ${style === option ? 'text-primary' : ''}`}>{option}</span>
-                    <span className="mt-0.5 block text-[11px] text-muted-foreground">{STYLE_NOTES[option]}</span>
-                  </button>
-                ))}
-              </div>
+              <StyleTiles value={style} reference={reference} disabled={locked} onPick={option => patch({ style: option })} />
             </Step>
 
             <Step n={4} title="Size of the drop">

@@ -1459,6 +1459,12 @@
 .nft-frame--working::before,
 .nft-frame--working::after { background: conic-gradient(from var(--faq-bolt), transparent 0deg, transparent 190deg, rgba(157, 250, 176, 0.35) 250deg, #9dfab0 310deg, #ffffff 334deg, #8bd3ff 350deg, transparent 360deg); animation: faq-bolt 1.8s linear infinite; }
 .nft-frame--working::after { opacity: 0.6; }
+/* Reference style: the person's own picture on three cards that never stop moving. */
+.nft-style-card { transform: translate(-50%, -50%) rotate(var(--tilt)); animation: nft-style-sway 5s ease-in-out infinite alternate; }
+.nft-style-zoom { transform: scale(var(--from)); animation: nft-style-zoom 6s ease-in-out infinite alternate; }
+@keyframes nft-style-sway { from { transform: translate(-50%, -53%) rotate(calc(var(--tilt) - 1.5deg)); } to { transform: translate(-50%, -47%) rotate(calc(var(--tilt) + 1.5deg)); } }
+@keyframes nft-style-zoom { from { transform: scale(var(--from)); } to { transform: scale(calc(var(--from) + 0.16)); } }
+@media (prefers-reduced-motion: reduce) { .nft-style-card, .nft-style-zoom { animation: none; } }
 @keyframes nft-bob { 0%, 100% { transform: translateY(-5px); } 50% { transform: translateY(7px); } }
 @media (prefers-reduced-motion: reduce) {
   .nft-frame::before, .nft-frame::after { animation: none !important; }
