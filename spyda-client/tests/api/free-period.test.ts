@@ -43,9 +43,9 @@ afterAll(() => { setBillingDb(null); setFreeClock(() => FREE_UNTIL) })
 
 const motion = (stage: any, run = async () => 'ok') => withMotionStageCharge('u', 'motion-abcd', stage, run)
 
-describe('the Christmas gift', () => {
-  it('ends by itself at midnight after January 1 in Lagos', () => {
-    expect(new Date(FREE_UNTIL).toISOString()).toBe('2027-01-01T23:00:00.000Z')
+describe('the free period', () => {
+  it('ends by itself at midnight after January 31 in Lagos', () => {
+    expect(new Date(FREE_UNTIL).toISOString()).toBe('2027-01-31T23:00:00.000Z')
     expect([isFreePeriod(), creditLabel(700)]).toEqual([true, 'Free'])
     setFreeClock(() => FREE_UNTIL)
     expect([isFreePeriod(), creditLabel(1500)]).toEqual([false, '1,500 credits'])

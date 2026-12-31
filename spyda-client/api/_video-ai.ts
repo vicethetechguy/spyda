@@ -3,7 +3,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import Groq, { toFile } from 'groq-sdk';
 import { z } from 'zod';
 import { HttpError } from './_billing.js';
-import { recordClaudeUsage } from './_claude-usage.js';
+import { missedSchema, recordClaudeUsage } from './_claude-usage.js';
 
 declare const process: {
   env: Record<string, string | undefined>;
@@ -12,12 +12,12 @@ declare const process: {
 /**
  * Spyda AI in the video editor's Cut page. The browser sends what the edit
  * sounds like (a transcript with word times, made here by Whisper on Groq),
- * where it goes quiet, and a few stills; Claude Opus 5.5 decides which parts of
+ * where it goes quiet, and a few stills; Claude Opus 5.6 decides which parts of
  * the timeline to cut and why. The editor applies the cuts itself, as one
  * undoable change, so nothing is re-rendered here.
  */
 
-export const VIDEO_AI_MODEL = 'claude-opus-5-5';
+export const VIDEO_AI_MODEL = 'claude-opus-5-6';
 export const VIDEO_AI_FALLBACK_BETA = 'server-side-fallback-2026-07-01';
 export const TRANSCRIBE_MODEL = 'whisper-large-v3-turbo';
 
@@ -221,6 +221,7 @@ export async function planCuts(input: CutInput, client = new Anthropic()): Promi
   if (message.stop_reason === 'max_tokens') {
     throw new HttpError(502, 'The plan was too long to finish. Your credits were refunded; try a shorter part of the edit.');
   }
+  if (missedSchema(message)) throw new HttpError(502, 'Spyda AI returned an unreadable plan. Your credits were refunded; try again.');
   const text = message.content
     .filter(block => block.type === 'text')
     .map(block => (block as { text: string }).text)
@@ -374,6 +375,7 @@ async function finalText(request: any, client: Anthropic) {
   await recordClaudeUsage('video-edit', message, client);
   if (message.stop_reason === 'refusal') throw new HttpError(422, 'Spyda AI declined this request. Your credits were refunded; try asking differently.');
   if (message.stop_reason === 'max_tokens') throw new HttpError(502, 'The plan was too long to finish. Your credits were refunded; try a shorter part of the edit.');
+  if (missedSchema(message)) throw new HttpError(502, 'Spyda AI returned an unreadable plan. Your credits were refunded; try again.');
   return message.content.filter(block => block.type === 'text').map(block => (block as { text: string }).text).join('');
 }
 

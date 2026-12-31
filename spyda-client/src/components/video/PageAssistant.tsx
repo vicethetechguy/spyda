@@ -55,7 +55,7 @@ export default function PageAssistant(props: {
     intro: 'What look do you want?',
     placeholder: 'Describe the look, e.g. “warm cinematic, soft contrast”',
     blocked: clips ? null : 'Put a clip on the timeline first. Spyda AI grades the clips on the main track.',
-    steps: ['Looking at your shots', 'Claude Opus 5.5 is grading', 'Writing the changes'],
+    steps: ['Looking at your shots', 'Claude Opus 5.6 is grading', 'Writing the changes'],
     suggestions: [
       { label: 'Warm cinematic look', request: 'Give the whole edit a warm cinematic look: gentle contrast, slightly lower saturation, teal shadows and warm highlights.' },
       { label: 'Fix exposure and white balance', request: 'Correct the exposure and white balance of every clip so they look natural and consistent. No creative look.' },
@@ -92,7 +92,7 @@ export default function PageAssistant(props: {
     intro: 'How should it sound?',
     placeholder: 'e.g. “clean my voice, music under speech”',
     blocked: clips || project.audio.length ? null : 'Add a clip with sound, music or a voice-over first.',
-    steps: ['Listening to your tracks', 'Claude Opus 5.5 is mixing', 'Writing the changes'],
+    steps: ['Listening to your tracks', 'Claude Opus 5.6 is mixing', 'Writing the changes'],
     suggestions: [
       { label: 'Clean voice, music under speech', request: 'Make the speech clear: clean up the voice, keep it at full level, and put the music underneath it with ducking so it dips while someone talks.' },
       { label: 'Balance every track', request: 'Balance all the tracks into a clean, even mix with the limiter on.' },
@@ -122,7 +122,7 @@ export default function PageAssistant(props: {
     intro: 'Where will you post it?',
     placeholder: 'e.g. “best settings for TikTok”',
     blocked: null,
-    steps: ['Reading your edit', 'Claude Opus 5.5 is choosing', 'Writing the changes'],
+    steps: ['Reading your edit', 'Claude Opus 5.6 is choosing', 'Writing the changes'],
     suggestions: [
       { label: 'Best for TikTok and Reels', request: 'Pick the best export settings for TikTok, Instagram Reels and YouTube Shorts.' },
       { label: 'Best for YouTube', request: 'Pick the best export settings for a YouTube video.' },
@@ -154,7 +154,7 @@ export default function PageAssistant(props: {
     intro: 'What should Spyda AI do with your media?',
     placeholder: 'e.g. “find my B-roll”, “sort into folders”',
     blocked: media.some(item => !item.sfx) ? null : 'Import some files first. Spyda AI works with the media in this project.',
-    steps: ['Looking through your files', 'Claude Opus 5.5 is sorting', 'Writing the changes'],
+    steps: ['Looking through your files', 'Claude Opus 5.6 is sorting', 'Writing the changes'],
     suggestions: [
       { label: 'Find my B-roll', request: 'Find the B-roll: the clips and pictures that are not someone talking to camera. List them in found.' },
       { label: 'Sort into folders', request: 'Sort every file into a few sensible folders (for example Talking, B-roll, Photos, Music).' },
@@ -195,7 +195,7 @@ export default function PageAssistant(props: {
     intro: 'How should the layers sit?',
     placeholder: 'e.g. “green-screen this clip”',
     blocked: overlays ? null : 'Put a clip on a track above the main one (V2 or V3) first. The Mixer works on those layers.',
-    steps: ['Looking at your layers', 'Claude Opus 5.5 is mixing the layers', 'Writing the changes'],
+    steps: ['Looking at your layers', 'Claude Opus 5.6 is mixing the layers', 'Writing the changes'],
     suggestions: [
       { label: 'Green-screen the overlay', request: 'Remove the green screen behind the overlay clip so only the person shows over the main video.' },
       { label: 'Picture-in-picture, bottom right', request: 'Make the overlay a small picture-in-picture in the bottom-right corner with rounded corners and a soft shadow; let it pop in and fade out.' },

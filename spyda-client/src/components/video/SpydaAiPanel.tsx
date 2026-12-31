@@ -345,7 +345,7 @@ export default function SpydaAiChat({ page, subtitle, intro, suggestions, placeh
             </button>
           </div>
         </div>
-        <p className="mt-1.5 pl-10 text-[9.5px] text-muted-foreground/65">{isFreePeriod() ? 'Free until January 1' : `${credits} credits a message · refunded if it fails`} · Enter to send</p>
+        <p className="mt-1.5 pl-10 text-[9.5px] text-muted-foreground/65">{isFreePeriod() ? 'Free until January 31' : `${credits} credits a message · refunded if it fails`} · Enter to send</p>
         <BrandMentionMenu draft={draft} setDraft={setDraft} className="mt-1.5" />
       </div>
     </div>

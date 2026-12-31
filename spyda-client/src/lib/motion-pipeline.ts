@@ -9,15 +9,15 @@ import { mentionedBrands, plainBrandText } from './brands'
  */
 
 export const STAGES = [
-  { id: 'discovery', tab: 'Discovery', n: 1, title: 'Creative discovery', model: 'Claude Opus 5.5', short: 'Your website: brand, fonts, colours, message' },
+  { id: 'discovery', tab: 'Discovery', n: 1, title: 'Creative discovery', model: 'Claude Opus 5.6', short: 'Your website: brand, fonts, colours, message' },
   { id: 'direction', tab: 'Direction', n: 2, title: 'Creative direction', model: 'GPT', short: 'Concepts and art direction' },
-  { id: 'research', tab: 'Research', n: 3, title: 'Visual research', model: 'Claude Opus 5.5', short: 'Study references and templates' },
+  { id: 'research', tab: 'Research', n: 3, title: 'Visual research', model: 'Claude Opus 5.6', short: 'Study references and templates' },
   { id: 'script', tab: 'Script', n: 4, title: 'Script and storytelling', model: 'Groq', short: 'Hook, story, call to action' },
-  { id: 'storyboard', tab: 'Storyboard', n: 5, title: 'Storyboard', model: 'Claude Opus 5.5', short: 'What each scene shows' },
-  { id: 'spec', tab: 'Spec', n: 6, title: 'Motion specification', model: 'Claude Opus 5.5', short: 'Timing, easing, camera, sound' },
+  { id: 'storyboard', tab: 'Storyboard', n: 5, title: 'Storyboard', model: 'Claude Opus 5.6', short: 'What each scene shows' },
+  { id: 'spec', tab: 'Spec', n: 6, title: 'Motion specification', model: 'Claude Opus 5.6', short: 'Timing, easing, camera, sound' },
   { id: 'assets', tab: 'Assets', n: 7, title: 'Asset preparation', model: 'You', short: 'Logos, photos, fonts, audio' },
-  { id: 'production', tab: 'Production', n: 8, title: 'Animation production', model: 'Claude Opus 5.5', short: 'Build and assemble the video' },
-  { id: 'qc', tab: 'QC', n: 9, title: 'Preview and quality control', model: 'Claude Opus 5.5', short: 'Inspect scenes and refine' },
+  { id: 'production', tab: 'Production', n: 8, title: 'Animation production', model: 'Claude Opus 5.6', short: 'Build and assemble the video' },
+  { id: 'qc', tab: 'QC', n: 9, title: 'Preview and quality control', model: 'Claude Opus 5.6', short: 'Inspect scenes and refine' },
   { id: 'delivery', tab: 'Delivery', n: 10, title: 'Final rendering and delivery', model: 'Spyda', short: 'Export platform versions' },
 ] as const
 

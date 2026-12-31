@@ -34,7 +34,7 @@ describe('motion pipeline stages', () => {
     expect(gpt.messages[1].content.some((part: any) => part.type === 'image_url')).toBe(true)
     const research = readStageInput({ stage: 'research', images: [{ label: 'Reference 1 at 2s', image: PNG }], context: { concept: { name: 'Pulse' } } })
     const claude = buildClaudeStageRequest(research) as any
-    expect(claude.model).toBe('claude-opus-5-5')
+    expect(claude.model).toBe('claude-opus-5-6')
     expect(claude.output_config.format.type).toBe('json_schema')
     expect(claude.messages[0].content.at(-1).text).toContain('Stage 3, visual research')
     const groq = buildGroqStageRequest(readStageInput({ stage: 'script', duration: 20, context: { concept: 'x' } })) as any

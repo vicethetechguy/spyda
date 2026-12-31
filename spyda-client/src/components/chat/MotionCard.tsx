@@ -153,7 +153,7 @@ export default function MotionCard({ motion, project, onRetry, onFix }: MotionCa
           <div className="absolute inset-0 animate-pulse bg-[linear-gradient(110deg,transparent,rgba(157,250,176,0.12),transparent)]" />
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-6 text-center">
             <Clapperboard className="h-6 w-6 text-primary" />
-            <p className="text-sm font-medium">Claude Opus 5.5 is designing your motion</p>
+            <p className="text-sm font-medium">Claude Opus 5.6 is designing your motion</p>
             <p className="text-xs text-muted-foreground">This usually takes one to three minutes · <Elapsed /></p>
           </div>
         </div>
@@ -176,7 +176,7 @@ export default function MotionCard({ motion, project, onRetry, onFix }: MotionCa
     <div className="mt-1">
       <p className="mb-2 flex flex-wrap items-center gap-x-2 text-sm">
         <span className="font-semibold">{motion.title || 'Motion design'}</span>
-        <span className="text-xs text-muted-foreground">{size.label} · {motion.duration}s · Claude Opus 5.5</span>
+        <span className="text-xs text-muted-foreground">{size.label} · {motion.duration}s · Claude Opus 5.6</span>
       </p>
       <Player motion={{ ...motion, code: motion.code }} project={project} onFix={onFix} />
       <p className="mt-2 inline-flex items-center gap-1 text-[11px] text-muted-foreground">

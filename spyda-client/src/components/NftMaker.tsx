@@ -1,3 +1,4 @@
+import SpydaSelect from './ui/SpydaSelect'
 import ElementsButton from './editor/ElementsButton'
 import { useEffect, useRef, useState } from 'react'
 import { get, keys, set } from 'idb-keyval'
@@ -245,10 +246,8 @@ export default function NftMaker({ userId, provider }: { userId?: string; provid
         </div>
         <div className="flex items-center gap-2">
           {library.length > 0 && (
-            <select aria-label="Saved collections on this device" className={ghost + ' max-w-52 appearance-none bg-surface pr-4'} value={collection.id} disabled={!!busy} onChange={e => void openCollection(e.target.value)}>
-              <option value="">Saved collections</option>
-              {library.map(id => <option key={id} value={id}>{id.slice(prefix.length + 14)}</option>)}
-            </select>
+            <SpydaSelect ariaLabel="Saved collections on this device" className="h-10 max-w-52 rounded-full bg-white/[0.06] px-4 text-[13px] font-medium hover:bg-white/[0.1]" value={collection.id} disabled={!!busy} placeholder="Saved collections" menuWidth={240}
+              onChange={id => void openCollection(id)} options={library.map(id => ({ value: id, label: id.slice(prefix.length + 14) }))} />
           )}
           <button className={ghost} disabled={!!busy} onClick={() => void openCollection('')}><Plus className="size-4" /> New collection</button>
         </div>
@@ -338,7 +337,7 @@ export default function NftMaker({ userId, provider }: { userId?: string; provid
                 <p className="pb-1 text-right text-xs text-muted-foreground">{supply} pieces × {editions} edition{editions === 1 ? '' : 's'}</p>
               </div>
             ) : <p role="alert" className="text-sm text-amber-300">Use whole numbers within the limits above.</p>}
-            {valid && apiKeys && <p className="mt-3 border-t border-white/[0.06] pt-3 text-xs text-muted-foreground">{isFreePeriod() ? 'Free to make and download until January 1' : `${cost} credits a piece · ${supply * cost} for the set · ${DOWNLOAD_PRICE} to download a piece or the ZIP`}</p>}
+            {valid && apiKeys && <p className="mt-3 border-t border-white/[0.06] pt-3 text-xs text-muted-foreground">{isFreePeriod() ? 'Free to make and download until January 31' : `${cost} credits a piece · ${supply * cost} for the set · ${DOWNLOAD_PRICE} to download a piece or the ZIP`}</p>}
           </div>
 
           {error && <p role="alert" className="mt-4 rounded-2xl border border-amber-300/25 bg-amber-300/[0.07] px-4 py-3 text-sm text-amber-200 [overflow-wrap:anywhere]">{error}</p>}

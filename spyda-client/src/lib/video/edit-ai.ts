@@ -1,7 +1,7 @@
 import { makeCaption, type Cue } from './captions'
 /**
  * Spyda AI on the Edit page: captions from the transcript, on-screen titles
- * and transitions, planned by Claude Opus 5.5 on the server and applied here
+ * and transitions, planned by Claude Opus 5.6 on the server and applied here
  * as one undoable change.
  */
 import { call, type Word } from './cut-ai'

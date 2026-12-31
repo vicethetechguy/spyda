@@ -26,7 +26,7 @@ export type ChatEdit = {
   tokensAwarded?: number
 }
 
-/** A motion design Claude Opus 5.5 wrote for this conversation. */
+/** A motion design Claude Opus 5.6 wrote for this conversation. */
 export type ChatMotion = {
   status: 'generating' | 'done' | 'failed'
   brief: string

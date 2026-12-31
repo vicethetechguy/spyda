@@ -26,7 +26,7 @@ const STEPS: Array<{ id: Step; label: string }> = [
   { id: 'listen', label: 'Listening to your edit' },
   { id: 'transcribe', label: 'Writing down every word' },
   { id: 'look', label: 'Looking at the shots' },
-  { id: 'plan', label: 'Claude Opus 5.5 is planning the cuts' },
+  { id: 'plan', label: 'Claude Opus 5.6 is planning the cuts' },
 ]
 
 type Phase =
@@ -36,7 +36,7 @@ type Phase =
   | { step: 'applied'; count: number; saved: number }
 
 /**
- * Spyda AI on the Cut page: say what to cut, Claude Opus 5.5 proposes the
+ * Spyda AI on the Cut page: say what to cut, Claude Opus 5.6 proposes the
  * cuts (shown on the timeline), you untick any you want to keep and apply
  * them as one ripple cut that Ctrl+Z undoes.
  */
@@ -99,7 +99,7 @@ export default function CutAssistant({ project, media, selected, captureStills, 
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <SpydaAiHeader page="Cut" subtitle="Claude Opus 5.5 plans the cuts; you approve them" busy={working} onClose={onClose} />
+      <SpydaAiHeader page="Cut" subtitle="Claude Opus 5.6 plans the cuts; you approve them" busy={working} onClose={onClose} />
 
       <div className="min-h-0 flex-1 overflow-y-auto p-4">
         {!project.clips.length ? (

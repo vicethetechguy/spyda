@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
 import { HttpError } from './_billing.js';
-import { recordClaudeUsage } from './_claude-usage.js';
+import { missedSchema, recordClaudeUsage } from './_claude-usage.js';
 import { VIDEO_AI_FALLBACK_BETA, VIDEO_AI_MODEL } from './_video-ai.js';
 
 /**
@@ -299,6 +299,7 @@ export async function planAssist(input: AssistInput, limits: AssistLimits, clien
   await recordClaudeUsage(`video-${input.page}`, message, client);
   if (message.stop_reason === 'refusal') throw new HttpError(422, 'Spyda AI declined this request. Your credits were refunded; try asking differently.');
   if (message.stop_reason === 'max_tokens') throw new HttpError(502, 'The plan was too long to finish. Your credits were refunded; try a smaller request.');
+  if (missedSchema(message)) throw new HttpError(502, 'Spyda AI returned an unreadable plan. Your credits were refunded; try again.');
   const text = message.content.filter(block => block.type === 'text').map(block => (block as { text: string }).text).join('');
   return readAssistReply(input.page, text, limits);
 }

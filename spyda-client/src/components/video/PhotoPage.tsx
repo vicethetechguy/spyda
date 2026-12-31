@@ -1,3 +1,4 @@
+import { ColorInput } from '../ui/ColorPicker'
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import SpydaSelect from '../ui/SpydaSelect'
 import type { MediaItem } from '../../lib/video/timeline'
@@ -343,7 +344,7 @@ export default function PhotoPage({ photos, onSave, onImport, aiOpen = false, on
       intro="What should this photo look like?"
       placeholder="e.g. “brighter, remove the background”"
       credits={ASSIST_CREDITS}
-      steps={['Looking at your photo', 'Claude Opus 5.5 is editing', 'Writing the changes']}
+      steps={['Looking at your photo', 'Claude Opus 5.6 is editing', 'Writing the changes']}
       blocked={photo ? null : 'Import a photo first.'}
       suggestions={[
         { label: 'Brighter and cleaner', request: 'Make the photo brighter and cleaner: fix the exposure and any colour cast, a little more clarity. Keep it natural.' },
@@ -520,8 +521,8 @@ export default function PhotoPage({ photos, onSave, onImport, aiOpen = false, on
                     className="flex h-8 w-full rounded-md bg-white/[0.05] px-2.5 text-[12px] hover:bg-white/[0.08]"
                   />
                   <div onPointerDown={snapshot}><Range label="Size" value={selectedText.size} min={0.02} max={0.4} step={0.005} reset={0.08} onChange={size => updateText({ size })} format={value => `${Math.round(value * 100)}`} /></div>
-                  <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
-                    <input type="color" value={selectedText.color} onChange={event => updateText({ color: event.target.value })} onFocus={snapshot} className="h-7 w-10 cursor-pointer rounded border-0 bg-transparent" aria-label="Text colour" />
+                  <div className="flex flex-wrap items-center gap-2 text-[10px] text-muted-foreground">
+                    <ColorInput label="Text colour" value={selectedText.color} onChange={color => updateText({ color })} onOpen={snapshot} />
                     <button type="button" onClick={() => updateText({ weight: selectedText.weight >= 700 ? 400 : 800 }, true)} className={`h-7 rounded-md px-2 font-bold ${selectedText.weight >= 700 ? 'bg-primary text-primary-foreground' : 'bg-white/[0.05]'}`}>B</button>
                     <button type="button" onClick={() => updateText({ shadow: !selectedText.shadow }, true)} className={`h-7 rounded-md px-2 ${selectedText.shadow ? 'bg-primary text-primary-foreground' : 'bg-white/[0.05]'}`}>Shadow</button>
                     <button type="button" onClick={() => updateText({ background: selectedText.background ? null : 'rgba(0,0,0,0.6)' }, true)} className={`h-7 rounded-md px-2 ${selectedText.background ? 'bg-primary text-primary-foreground' : 'bg-white/[0.05]'}`}>Box</button>
@@ -542,7 +543,7 @@ export default function PhotoPage({ photos, onSave, onImport, aiOpen = false, on
               <div className="grid grid-cols-8 gap-1">{STICKERS.map(sticker => <button key={sticker} type="button" onClick={() => addShape('sticker', sticker)} className="h-8 rounded-md bg-white/[0.04] text-[16px] hover:bg-white/[0.1]">{sticker}</button>)}</div>
               {selectedShape ? (
                 <div className="space-y-2 rounded-lg border border-white/[0.07] p-2" onPointerDown={snapshot}>
-                  {selectedShape.kind !== 'sticker' ? <label className="flex items-center gap-2 text-[10px] text-muted-foreground"><span className="w-[72px] shrink-0">Colour</span><input type="color" value={selectedShape.color} onChange={event => updateShape({ color: event.target.value })} onFocus={snapshot} className="h-7 w-10 cursor-pointer rounded border-0 bg-transparent" /></label> : null}
+                  {selectedShape.kind !== 'sticker' ? <label className="flex items-center gap-2 text-[10px] text-muted-foreground"><span className="w-[72px] shrink-0">Colour</span><ColorInput label="Shape colour" value={selectedShape.color} onChange={color => updateShape({ color })} /></label> : null}
                   <Range label="Opacity" value={selectedShape.opacity} min={0.05} max={1} reset={1} onChange={opacity => updateShape({ opacity })} />
                   <Range label="Width" value={selectedShape.width} min={0.02} max={1.5} reset={0.25} onChange={width => updateShape({ width })} />
                   <Range label="Height" value={selectedShape.height} min={0.01} max={1.5} reset={0.25} onChange={height => updateShape({ height })} />
@@ -561,7 +562,7 @@ export default function PhotoPage({ photos, onSave, onImport, aiOpen = false, on
                       <button key={label} type="button" onClick={() => setEdit(current => ({ ...current, backdrop: color }))} className={`h-8 rounded-md text-[10px] font-semibold ${edit.backdrop === color ? 'ring-2 ring-primary' : ''}`} style={{ background: color ?? 'repeating-conic-gradient(#2a2b30 0% 25%, #1a1b1f 0% 50%) 50% / 10px 10px', color: color === '#ffffff' || color === '#9dfab0' ? '#000' : '#fff' }}>{label}</button>
                     ))}
                   </div>
-                  <label className="flex items-center gap-2 text-[10px] text-muted-foreground"><span className="w-[72px] shrink-0">Any colour</span><input type="color" value={edit.backdrop ?? '#3355ff'} onChange={event => setEdit(current => ({ ...current, backdrop: event.target.value }), false)} onFocus={snapshot} className="h-7 w-10 cursor-pointer rounded border-0 bg-transparent" /></label>
+                  <label className="flex items-center gap-2 text-[10px] text-muted-foreground"><span className="w-[72px] shrink-0">Any colour</span><ColorInput label="Background colour" value={edit.backdrop ?? '#3355ff'} onChange={backdrop => setEdit(current => ({ ...current, backdrop }), false)} onOpen={snapshot} /></label>
                   <button type="button" onClick={restoreBackground} className="h-8 w-full rounded-md bg-white/[0.04] text-[10px] text-muted-foreground hover:text-foreground">Bring the original background back</button>
                 </>
               ) : (

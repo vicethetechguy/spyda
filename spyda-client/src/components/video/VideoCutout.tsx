@@ -1,3 +1,5 @@
+import { ColorInput } from '../ui/ColorPicker'
+import SpydaSelect from '../ui/SpydaSelect'
 import { useEffect, useRef, useState } from 'react'
 import type { Clip } from '../../lib/video/timeline'
 import type { Cutout, CutoutMessage, Matte } from '../../lib/video/cutout'
@@ -64,7 +66,7 @@ export default function VideoCutout({ clip, url, overlay, matte, stop, apply, up
               onClick={() => update({ ...data, mode })}>{mode}</button>)}
         </div>
         {data.mode === 'colour' && <label className="flex items-center justify-between">Background colour
-          <input type="color" value={data.colour} onChange={e => update({ ...data, colour: e.target.value })} />
+          <ColorInput label="Background colour" value={data.colour} onChange={colour => update({ ...data, colour })} />
         </label>}
         <label className="flex items-center justify-between">Edge softness
           <input type="range" className="w-28 accent-primary" min="0.02" max="0.5" step="0.01" value={data.feather} onChange={e => update({ ...data, feather: Number(e.target.value) })} />
@@ -78,11 +80,9 @@ export default function VideoCutout({ clip, url, overlay, matte, stop, apply, up
       {data && <button type="button" className={btn + ' bg-white/10'} onClick={() => { setError(''); update() }}>Restore original</button>}
       {(!data || missing || extended) && <>
         <p className="leading-4 text-muted-foreground">Isolate the main subject on this device. The first run downloads an AI model. Try a short shot first.</p>
-        <label className="flex items-center justify-between">Mask detail
-          <select className="rounded bg-[#26262b] p-1" value={fps} onChange={e => setFps(Number(e.target.value))}>
-            <option value={6}>Quick · 6 fps</option><option value={12}>Balanced · 12 fps</option><option value={24}>Fine · 24 fps</option>
-          </select>
-        </label>
+        <div className="flex items-center justify-between">Mask detail
+          <SpydaSelect ariaLabel="Mask detail" value={fps} onChange={setFps} options={[{ value: 6, label: 'Quick · 6 fps' }, { value: 12, label: 'Balanced · 12 fps' }, { value: 24, label: 'Fine · 24 fps' }]} />
+        </div>
         <button type="button" className={btn + ' bg-primary text-primary-foreground'} onClick={() => run('gpu' in navigator ? 'gpu' : 'cpu')}>{data ? 'Rebuild mask' : 'Remove background'}</button>
       </>}
       <p className="leading-4 text-muted-foreground">{overlay ? 'Transparent areas show the tracks below this clip.' : 'For a different video behind the subject, put this clip on an overlay track.'}</p>

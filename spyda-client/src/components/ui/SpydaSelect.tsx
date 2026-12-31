@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, ChevronDown } from './icons'
+import { portalHost } from '../../lib/portal-host'
 
 /**
  * Spyda's dropdown. Native <select> menus are drawn by the operating system
@@ -37,7 +38,9 @@ type Props<T extends string | number> = {
 }
 
 const MENU_GAP = 6
-const MAX_HEIGHT = 300
+const MAX_HEIGHT = 340
+/** Rows are taller under a finger. */
+const rowHeight = () => (window.matchMedia?.('(pointer: coarse)').matches ? 46 : 36)
 
 export default function SpydaSelect<T extends string | number>({ value, options, onChange, ariaLabel, disabled, className, menuWidth, placeholder, id, onOpen }: Props<T>) {
   const [open, setOpen] = useState(false)
@@ -56,10 +59,10 @@ export default function SpydaSelect<T extends string | number>({ value, options,
   const position = useCallback(() => {
     const rect = button.current?.getBoundingClientRect()
     if (!rect) return
-    const width = Math.max(menuWidth ?? rect.width, 160)
+    const width = Math.min(window.innerWidth - 16, Math.max(menuWidth ?? rect.width, 160))
     const below = window.innerHeight - rect.bottom - MENU_GAP - 8
     const above = rect.top - MENU_GAP - 8
-    const up = below < Math.min(MAX_HEIGHT, options.length * 34 + 12) && above > below
+    const up = below < Math.min(MAX_HEIGHT, options.length * rowHeight() + 14) && above > below
     const left = Math.min(Math.max(8, rect.left), window.innerWidth - width - 8)
     setPlace({ left, width, up, top: up ? rect.top - MENU_GAP : rect.bottom + MENU_GAP, maxHeight: Math.min(MAX_HEIGHT, up ? above : below) })
   }, [menuWidth, options.length])
@@ -154,7 +157,7 @@ export default function SpydaSelect<T extends string | number>({ value, options,
         disabled={disabled}
         onClick={() => (open ? close() : openMenu())}
         onKeyDown={onKeyDown}
-        className={`group inline-flex min-w-0 items-center justify-between gap-1.5 text-left text-foreground outline-none transition-colors focus-visible:ring-1 focus-visible:ring-primary/70 disabled:cursor-not-allowed disabled:opacity-40 ${open ? 'ring-1 ring-primary/50' : ''} ${className ?? 'h-7 rounded-md bg-white/[0.05] px-2 text-[11px] hover:bg-white/[0.08]'}`}
+        className={`group inline-flex min-w-0 items-center justify-between gap-1.5 text-left text-foreground outline-none transition-colors focus-visible:ring-1 focus-visible:ring-primary/70 disabled:cursor-not-allowed disabled:opacity-40 ${open ? '!bg-primary/[0.14]' : ''} ${className ?? 'h-7 rounded-md bg-white/[0.05] px-2 text-[11px] hover:bg-white/[0.08]'}`}
       >
         <span className="min-w-0 truncate" style={selected?.style}>{selected ? selected.label : <span className="text-muted-foreground">{placeholder ?? 'Choose…'}</span>}</span>
         <ChevronDown className={`h-3 w-3 shrink-0 text-muted-foreground transition-transform duration-200 ${open ? 'rotate-180 text-primary' : ''}`} aria-hidden />
@@ -169,7 +172,7 @@ export default function SpydaSelect<T extends string | number>({ value, options,
           data-up={place.up}
           data-closing={!open && closing}
           onKeyDown={onKeyDown}
-          className="spyda-select-menu fixed z-[1000] overflow-y-auto overscroll-contain rounded-xl border border-white/[0.1] bg-[#15161a]/95 p-1 text-foreground shadow-[0_18px_50px_rgba(0,0,0,0.55)] backdrop-blur-xl [scrollbar-width:thin]"
+          className="spyda-select-menu fixed z-[1000] overflow-y-auto overscroll-contain rounded-[18px] bg-[#1f2024] p-1.5 text-foreground shadow-[0_18px_50px_rgba(0,0,0,0.55)]"
           style={{
             left: place.left,
             width: place.width,
@@ -191,16 +194,16 @@ export default function SpydaSelect<T extends string | number>({ value, options,
                 style={{ '--i': index } as CSSProperties}
                 onPointerEnter={() => !option.disabled && setActive(index)}
                 onClick={() => choose(index)}
-                className={`flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-[7px] text-[12px] transition-colors ${option.disabled ? 'cursor-not-allowed opacity-40' : ''} ${index === active ? 'bg-white/[0.08]' : ''} ${isSelected ? 'text-primary' : 'text-foreground/90'}`}
+                className={`flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-[12.5px] transition-colors [@media(pointer:coarse)]:min-h-[46px] [@media(pointer:coarse)]:text-[14px] ${option.disabled ? 'cursor-not-allowed opacity-40' : ''} ${isSelected ? 'bg-primary/[0.14] font-medium text-foreground' : index === active ? 'bg-white/[0.08] text-foreground' : 'text-foreground/85'}`}
               >
                 <span className="min-w-0 flex-1 truncate" style={option.style}>{option.label}</span>
                 {option.hint ? <span className="shrink-0 text-[10px] text-muted-foreground">{option.hint}</span> : null}
-                <Check className={`h-3.5 w-3.5 shrink-0 ${isSelected ? 'opacity-100' : 'opacity-0'}`} aria-hidden />
+                <Check className={`h-3.5 w-3.5 shrink-0 text-primary ${isSelected ? 'opacity-100' : 'opacity-0'}`} aria-hidden />
               </div>
             )
           })}
         </div>,
-        document.body,
+        portalHost(button.current),
       ) : null}
     </>
   )

@@ -44,8 +44,8 @@ describe('paying for a download', () => {
   })
 })
 
-describe('downloads over Christmas', () => {
-  it('leaves the wallet alone until January 1 is over, then charges again', async () => {
+describe('downloads in the free period', () => {
+  it('leaves the wallet alone until January is over, then charges again', async () => {
     setFreeClock(() => FREE_UNTIL - 1)
     expect(await chargeForDownload('image', true, 'a.png', 'flyer:1')).toEqual({ balance: null, charged: 0 })
     expect(generationCreditCost('openai', false)).toBe(0)

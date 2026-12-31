@@ -4,12 +4,12 @@ import { MOTION_CODE_CONTRACT, motionCreativeTemplate } from './_motion-template
 import { recordClaudeUsage } from './_claude-usage.js';
 
 /**
- * Motion designs are written by Claude Opus 5.5 and nothing else: it reads the
+ * Motion designs are written by Claude Opus 5.6 and nothing else: it reads the
  * reference design and writes canvas animation code that the app's player
  * runs and records to video.
  */
 
-export const MOTION_MODEL = 'claude-opus-5-5';
+export const MOTION_MODEL = 'claude-opus-5-6';
 export const MOTION_FALLBACK_BETA = 'server-side-fallback-2026-07-01';
 
 export const MOTION_FORMATS = {
@@ -70,7 +70,6 @@ export function buildMotionRequest(input: MotionInput) {
     max_tokens: MOTION_MAX_TOKENS,
     betas: [MOTION_FALLBACK_BETA],
     fallbacks: 'default' as const,
-    speed: 'fast' as 'fast' | undefined,
     thinking: { type: 'adaptive' as const, display: 'summarized' as const },
     output_config: { effort: 'medium' as const },
     // The two fixed parts come first and are cached; only the brief changes.
@@ -109,49 +108,27 @@ export const MOTION_MAX_TOKENS = 32000;
 export const MOTION_TIME_LIMIT_MS = 270_000;
 
 /** What the person can watch while Claude works: its plan (summarized thinking), then the code. */
-export type ClaudeWorkEvent = { type: 'thinking'; text: string } | { type: 'code'; text: string } | { type: 'retry'; reason: string } | { type: 'status'; text: string };
-
-/** Fast mode is not on every account (or its rate limit is spent): those calls run at standard speed. */
-function fastModeUnavailable(error: any) {
-  const status = Number(error?.status);
-  return status === 429 || ((status === 400 || status === 403) && /speed|fast/i.test(String(error?.message || '')));
-}
+export type ClaudeWorkEvent = { type: 'thinking'; text: string } | { type: 'code'; text: string } | { type: 'status'; text: string };
 
 async function streamOnce(client: Anthropic, request: any, onEvent: ((event: ClaudeWorkEvent) => void) | undefined, deadline: number) {
   const stream = client.beta.messages.stream(request);
-  let started = false;
   let timedOut = false;
-  stream.on('thinking', text => { started = true; onEvent?.({ type: 'thinking', text }); });
-  stream.on('text', text => { started = true; onEvent?.({ type: 'code', text }); });
+  stream.on('thinking', text => onEvent?.({ type: 'thinking', text }));
+  stream.on('text', text => onEvent?.({ type: 'code', text }));
   const timer = setTimeout(() => { timedOut = true; stream.abort(); }, Math.max(1000, deadline - Date.now()));
   try {
     return await stream.finalMessage();
   } catch (error) {
     if (timedOut) throw new HttpError(504, 'Claude needed more than Spyda\'s time limit for this animation, so it was stopped. Your credits were refunded; try again, or ask for something simpler.');
-    if (error && typeof error === 'object') (error as any).spydaStarted = started;
     throw error;
   } finally {
     clearTimeout(timer);
   }
 }
 
-/**
- * Streams a Claude request in fast mode, falling back to standard speed when
- * fast mode is unavailable, and stops it before the server's time limit so the
- * caller's refund still runs.
- */
-export async function streamWithinLimit(client: Anthropic, request: any, onEvent?: (event: ClaudeWorkEvent) => void) {
-  const deadline = Date.now() + MOTION_TIME_LIMIT_MS;
-  try {
-    return await streamOnce(client, request, onEvent, deadline);
-  } catch (error) {
-    if (!request.speed || (error as any)?.spydaStarted || !fastModeUnavailable(error)) throw error;
-    const standard = { ...request };
-    delete standard.speed;
-    onEvent?.({ type: 'retry', reason: 'Fast mode is busy, so Claude is working at standard speed.' });
-    return streamOnce(client, standard, onEvent, deadline);
-  }
-}
+/** Streams a Claude request, and stops it before the server's time limit so the caller's refund still runs. */
+export const streamWithinLimit = (client: Anthropic, request: any, onEvent?: (event: ClaudeWorkEvent) => void) =>
+  streamOnce(client, request, onEvent, Date.now() + MOTION_TIME_LIMIT_MS);
 
 export async function generateMotion(input: MotionInput, client = new Anthropic()): Promise<MotionResult> {
   const message = await streamWithinLimit(client, buildMotionRequest(input));

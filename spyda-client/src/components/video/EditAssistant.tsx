@@ -1,3 +1,4 @@
+import SpydaSelect from '../ui/SpydaSelect'
 import { timedCues } from '../../lib/video/captions'
 import { useEffect, useState } from 'react'
 import BrandMentionMenu from '../brand/BrandMentionMenu'
@@ -23,7 +24,7 @@ const STEPS: Array<{ id: Step; label: string }> = [
   { id: 'listen', label: 'Listening to your edit' },
   { id: 'transcribe', label: 'Writing down every word' },
   { id: 'look', label: 'Looking at the shots' },
-  { id: 'plan', label: 'Claude Opus 5.5 is planning the edit' },
+  { id: 'plan', label: 'Claude Opus 5.6 is planning the edit' },
 ]
 
 type Phase =
@@ -36,7 +37,7 @@ const transitionName = (id: string) => TRANSITIONS.find(item => item.id === id)?
 
 /**
  * Spyda AI on the Edit page: captions from the transcript, titles and
- * transitions. Claude Opus 5.5 proposes them; you untick any you don't want
+ * transitions. Claude Opus 5.6 proposes them; you untick any you don't want
  * and apply the rest as one change that Ctrl+Z undoes.
  */
 export default function EditAssistant({ initialRequest, project, media, captureStills, onApply, onSeek, onClose }: {
@@ -130,7 +131,7 @@ export default function EditAssistant({ initialRequest, project, media, captureS
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <SpydaAiHeader page="Edit" subtitle="Captions, titles and transitions by Claude Opus 5.5" busy={working} onClose={onClose} />
+      <SpydaAiHeader page="Edit" subtitle="Captions, titles and transitions by Claude Opus 5.6" busy={working} onClose={onClose} />
 
       <div className="min-h-0 flex-1 overflow-y-auto p-4">
         {!project.clips.length ? (
@@ -139,11 +140,9 @@ export default function EditAssistant({ initialRequest, project, media, captureS
           <div className="space-y-3">
             <fieldset disabled={working} className="space-y-2 rounded-xl border border-white/10 p-3 text-[11px]">
               <legend className="px-1 font-semibold">Caption options</legend>
-              {hasVoice && <label className="flex items-center justify-between gap-2">Transcribe
-                <select className="rounded bg-[#26262b] p-1.5" value={source} onChange={e => setSpeech(e.target.value as SpeechSource)}>
-                  <option value="video">Main video</option><option value="voice">Voice-over</option><option value="both">Video + voice-over</option>
-                </select>
-              </label>}
+              {hasVoice && <div className="flex items-center justify-between gap-2">Transcribe
+                <SpydaSelect<SpeechSource> ariaLabel="Transcribe" disabled={working} value={source} onChange={setSpeech} options={[{ value: 'video', label: 'Main video' }, { value: 'voice', label: 'Voice-over' }, { value: 'both', label: 'Video + voice-over' }]} />
+              </div>}
               <input className="w-full rounded bg-white/5 p-2" value={language} maxLength={48} onChange={e => setLanguage(e.target.value)} aria-label="Second caption language" placeholder="Second language, e.g. French (optional)" />
               <label className="flex items-center gap-2"><input type="checkbox" checked={speakers} onChange={e => setSpeakers(e.target.checked)} /> Suggest speaker labels</label>
               {speakers && <p className="text-muted-foreground">Based on dialogue cues. Check names and speaker changes before applying.</p>}

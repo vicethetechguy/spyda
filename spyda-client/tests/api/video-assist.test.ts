@@ -20,7 +20,7 @@ describe('Spyda AI on the other studio pages', () => {
     expect(() => readAssistInput({ page: 'sound', request: '  ' })).toThrow(HttpError);
   });
 
-  it('builds an Opus 5.5 request with the page schema, the stills and the fallback', () => {
+  it('builds an Opus 5.6 request with the page schema, the stills and the fallback', () => {
     const request = buildAssistRequest(readAssistInput({ page: 'export', request: 'tiktok', context: 'now: landscape', frames: [{ label: 'Still', image: still }] }));
     expect(request.model).toBe(VIDEO_AI_MODEL);
     expect(request.fallbacks).toBe('default');

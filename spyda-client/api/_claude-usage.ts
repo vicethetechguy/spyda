@@ -12,7 +12,7 @@ const PRICES: Record<string, { input: number; output: number; cacheWrite: number
   'claude-opus-5-6': { input: 4, output: 20, cacheWrite: 5, cacheRead: 0.2 },
   'claude-opus-5-5': { input: 4, output: 20, cacheWrite: 5, cacheRead: 0.2 },
 };
-const FALLBACK = PRICES['claude-opus-5-5'];
+const FALLBACK = PRICES['claude-opus-5-6'];
 
 export type ClaudeUsage = {
   input_tokens?: number | null;
@@ -32,6 +32,9 @@ export function claudeCostUsd(model: string, usage: ClaudeUsage): number {
   return Math.round(cost * (usage.speed === 'fast' ? 2 : 1)) / 1_000_000;
 }
 
+/** Opus 5.6 can stop with a reply that breaks the JSON shape it was asked for: never use that reply. */
+export const missedSchema = (message: { stop_reason?: string | null }) => message.stop_reason === 'schema_enforcement_failed';
+
 /** True when the call ran on the person's own key rather than Spyda's. */
 function onOwnKey(client: { apiKey?: string | null } | undefined) {
   const key = client?.apiKey || '';
@@ -45,7 +48,7 @@ export async function recordClaudeUsage(
 ): Promise<void> {
   try {
     const usage = message.usage ?? {};
-    const model = String(message.model || 'claude-opus-5-5');
+    const model = String(message.model || 'claude-opus-5-6');
     const row = {
       feature,
       model,

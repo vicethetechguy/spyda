@@ -65,7 +65,7 @@ export default function LandingHeader({ onInstall }: { onInstall: (() => void) |
         <div className={`lp-fold relative ${scrolled || open ? '' : 'is-open'}`}>
           <div className="min-h-0 overflow-hidden">
             <a href="#pricing" tabIndex={scrolled || open ? -1 : 0} className="lp-notice flex h-9 items-center justify-center gap-2 px-4 text-[12px] font-medium text-white">
-              <span className="truncate">{isFreePeriod() ? 'Merry Christmas: free until January 1' : 'Free to use. Pay only when you download'}</span>
+              <span className="truncate">{isFreePeriod() ? 'Happy New Year: free until January 31' : 'Free to use. Pay only when you download'}</span>
               <ArrowRight className="h-3 w-3 shrink-0" />
             </a>
           </div>

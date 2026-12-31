@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildDirectorRequest, planDirector, readDirectorInput, readDirectorReply } from '../../api/_video-ai.js'
 
-vi.mock('../../api/_claude-usage.js', () => ({ recordClaudeUsage: vi.fn() }))
+vi.mock('../../api/_claude-usage.js', async original => ({ ...await original<object>(), recordClaudeUsage: vi.fn() }))
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
 
 const body = { request: 'Show the highlights', duration: 12, target: 8, voice: 'amara', clips: [{ name: 'A', start: 0, end: 12 }] }

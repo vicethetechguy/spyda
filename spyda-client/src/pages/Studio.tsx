@@ -2,7 +2,7 @@ import ElementsButton from '../components/editor/ElementsButton'
 import { spydaConfirm } from '../components/SpydaDialog'
 import type { Reference } from '../lib/references'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
-import { ColorSourcesProvider, ColorSwatch, usePhotoPalettesFromUrls } from '../components/ui/ColorPicker'
+import { ColorInput, ColorSourcesProvider, usePhotoPalettesFromUrls } from '../components/ui/ColorPicker'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { AnimatePresence } from 'motion/react'
 import * as m from 'motion/react-m'
@@ -181,8 +181,7 @@ function ColorField({ label, value, onChange, allowNone }: { label: string; valu
   return (
     <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
       <span className="w-[70px] shrink-0">{label}</span>
-      <ColorSwatch label={label} value={value || null} allowNone={allowNone} size={28} className="!w-9" onChange={hex => onChange(hex ?? '')} />
-      <span className="font-mono text-foreground/80">{value || 'None'}</span>
+      {allowNone ? <ColorInput allowNone label={label} value={value || null} onChange={hex => onChange(hex ?? '')} /> : <ColorInput label={label} value={value || null} onChange={onChange} />}
       {allowNone && value ? <button type="button" onClick={() => onChange('')} className="ml-auto text-[10px] text-muted-foreground hover:text-foreground">Clear</button> : null}
     </div>
   )

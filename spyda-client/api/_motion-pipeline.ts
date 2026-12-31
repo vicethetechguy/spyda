@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { HttpError } from './_billing.js';
 import { DEFAULT_OPENAI_TEXT_MODEL, samplingFor } from './_models.js';
 import { MOTION_CODE_CONTRACT, motionCreativeTemplate } from './_motion-template.js';
+import { missedSchema } from './_claude-usage.js';
 import { MOTION_FALLBACK_BETA, MOTION_MAX_TOKENS, MOTION_MODEL, readMotionReply, streamWithinLimit, type ClaudeWorkEvent, type MotionResult } from './_motion.js';
 import { recordClaudeUsage } from './_claude-usage.js';
 import { readWebsite, siteFactsText, type SiteFacts } from './_brand-site.js';
@@ -17,13 +18,13 @@ declare const process: {
  *
  *   1 discovery    GPT (vision) reads the brand assets
  *   2 direction    GPT develops concepts           -> approval gate
- *   3 research     Claude Opus 5.5 studies references
+ *   3 research     Claude Opus 5.6 studies references
  *   4 script       Groq writes hook, story and call to action
- *   5 storyboard   Claude Opus 5.5 suggests scenes -> approval gate
- *   6 spec         Claude Opus 5.5 specifies motion -> approval gate
+ *   5 storyboard   Claude Opus 5.6 suggests scenes -> approval gate
+ *   6 spec         Claude Opus 5.6 specifies motion -> approval gate
  *   7 assets       the person uploads; nothing to call
- *   8 production   Claude Opus 5.5 writes the animation (only after all three gates)
- *   9 qc           Claude Opus 5.5 inspects rendered frames
+ *   8 production   Claude Opus 5.6 writes the animation (only after all three gates)
+ *   9 qc           Claude Opus 5.6 inspects rendered frames
  *  10 delivery     rendered in the browser; nothing to call
  */
 
@@ -289,6 +290,7 @@ export async function runStage(input: StageInput, client?: Anthropic) {
     const message = await (client ?? new Anthropic()).beta.messages.stream(buildClaudeStageRequest(input) as any).finalMessage();
     await recordClaudeUsage(`motion-${input.stage}`, message, client);
     if (message.stop_reason === 'refusal') throw new HttpError(422, 'Claude declined this stage. Your credits were refunded; adjust the inputs and try again.');
+    if (message.stop_reason === 'max_tokens' || missedSchema(message)) throw new HttpError(502, 'Spyda returned an incomplete answer for this stage. Your credits were refunded; try again.');
     raw = message.content.filter(block => block.type === 'text').map(block => (block as { text: string }).text).join('');
   } else if (model === 'gpt') {
     const key = process.env.OPENAI_API_KEY || '';
@@ -391,12 +393,11 @@ export function buildProductionRequest(input: ProductionInput) {
   content.push({ type: 'text', text: lines.join('\n\n') });
   return {
     model: MOTION_MODEL,
-    // Sized to finish inside the 300-second server limit: fast mode writes up to
-    // 2.5x quicker, medium effort plans briefly, and 32k tokens is ample code.
+    // Medium effort plans briefly and 32k tokens is ample code; a run that would
+    // pass the 300-second server limit is stopped and refunded.
     max_tokens: MOTION_MAX_TOKENS,
     betas: [MOTION_FALLBACK_BETA],
     fallbacks: 'default' as const,
-    speed: 'fast' as 'fast' | undefined,
     thinking: { type: 'adaptive' as const, display: 'summarized' as const },
     output_config: { effort: 'medium' as const },
     system: [

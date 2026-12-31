@@ -347,7 +347,7 @@ export default function CreateDesignDialog({ open, onClose, startAt, current, on
           ? (
             <section>
               <h3 className="font-heading text-[18px] font-semibold">{heading}</h3>
-              <p className="mt-1 text-[13px] text-muted-foreground">Claude Opus 5.5 animates your flyer in Spyda AI. Pick a shape and say what should move.</p>
+              <p className="mt-1 text-[13px] text-muted-foreground">Claude Opus 5.6 animates your flyer in Spyda AI. Pick a shape and say what should move.</p>
               <div className="mt-5 grid grid-cols-2 gap-x-4 gap-y-6 [&>button]:w-full sm:grid-cols-[repeat(auto-fill,minmax(160px,1fr))]">{motionRow}</div>
             </section>
           )

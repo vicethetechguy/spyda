@@ -69,7 +69,6 @@ export type ProduceRequest = {
 export type ProductionProgress =
   | { type: 'thinking'; text: string }
   | { type: 'code'; text: string }
-  | { type: 'retry'; reason: string }
   | { type: 'status'; text: string }
 
 /**
@@ -112,7 +111,7 @@ export async function produce(request: ProduceRequest, onProgress?: (event: Prod
       try { event = JSON.parse(json) } catch { continue }
       if (event.type === 'done') return settle(request.pipelineId, event)
       if (event.type === 'error') throw new Error(event.error || 'Spyda could not finish the animation.')
-      if (event.type === 'thinking' || event.type === 'code' || event.type === 'retry' || event.type === 'status') onProgress?.(event)
+      if (event.type === 'thinking' || event.type === 'code' || event.type === 'status') onProgress?.(event)
     }
     if (done) break
   }

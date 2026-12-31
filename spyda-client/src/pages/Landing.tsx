@@ -96,7 +96,7 @@ function Hero() {
             <span aria-hidden="true" className="lp-focus-in block whitespace-nowrap text-primary" style={{ animationDelay: '0.4s' }}>Change <ChangingWords /></span>
           </h1>
           <p className="lp-focus-in mt-5 max-w-[330px] text-balance text-[14.5px] leading-[1.55] text-white/70 md:max-w-[480px] md:text-[16px]" style={{ animationDelay: '0.6s' }}>
-            Import a design, say what to change, and Spyda makes it yours. {isFreePeriod() ? 'Over Christmas, downloads and AI are free too.' : 'Free to use: pay only when you download.'}
+            Import a design, say what to change, and Spyda makes it yours. {isFreePeriod() ? 'Until January 31, downloads and AI are free too.' : 'Free to use: pay only when you download.'}
           </p>
           <div className="lp-focus-in mt-7" style={{ animationDelay: '0.75s' }}><Link to="/auth" className={BUTTON}>Start designing free</Link></div>
         </div>
@@ -112,7 +112,7 @@ const MADE_FOR = ['Social media flyers', 'Campaign posters', 'Product launches',
 const TOOLS = [
   { icon: Sparkles, name: 'Spyda AI', copy: 'Type or talk in plain words. The cost shows before anything runs.' },
   { icon: Layers3, name: 'Magic Layers', copy: 'Split a flat flyer into live layers and edit each one.' },
-  { icon: Clapperboard, name: 'Motion', copy: 'Claude Opus 5.5 animates any design for posts, stories and reels.' },
+  { icon: Clapperboard, name: 'Motion', copy: 'Claude Opus 5.6 animates any design for posts, stories and reels.' },
   { icon: VideoLibrary, name: 'Video editor', copy: 'Cut, colour, add music, titles and effects, then export MP4.' },
   { icon: Palette, name: 'Brand constants', copy: 'Your fonts, colours and logo on every version you make.' },
   { icon: Download, name: 'Small downloads', copy: 'Files up to 90% smaller that look the same.' },
@@ -149,11 +149,11 @@ const PRICES = [
   { name: 'Spyda', price: 'Free', detail: 'Always. No subscription.', features: ['Spyda AI chat and voice', 'Canvas editor and Magic Layers', 'Video editor with effects and transitions', 'Templates and the marketplace'], cta: 'Start free' },
   { name: 'Recharge', price: 'From $1', detail: '$1 = 1,000 Spyda credits', features: ['Recharge any amount from $1', 'Credits never expire', 'No recurring payment, ever', 'Paid securely through Paystack'], cta: 'Recharge', featured: true },
   { name: 'Downloads', price: '100 credits', detail: 'per flyer or video', features: ['Compressor: +50 credits', 'Up to 90% smaller, same quality', 'Pay once: download it again free', 'Eligible spend accrues SPYDA'], cta: 'Start designing' },
-  { name: 'AI work', price: 'From 5 credits', detail: 'per generation', features: ['20 credits: Qwen 3.8 27B + GPT-Image 2.6', '30 credits: GPT-6.2 Sol', '60 credits: GPT-6.3 Astra', '1,500 credits: a motion video by Claude Opus 5.5', '5 credits with your own API key'], cta: 'Try Spyda AI' },
+  { name: 'AI work', price: 'From 5 credits', detail: 'per generation', features: ['20 credits: Qwen 3.8 27B + GPT-Image 2.6', '30 credits: GPT-6.2 Sol', '60 credits: GPT-6.3 Astra', '1,500 credits: a motion video by Claude Opus 5.6', '5 credits with your own API key'], cta: 'Try Spyda AI' },
 ]
 
 const QUESTIONS: ReadonlyArray<readonly [string, string]> = [
-  ['What does Spyda actually do?', 'It turns a design you like into your own. Import a flyer, say what to change by typing or talking, and Spyda makes your version while keeping the look. You can animate it with Claude Opus 5.5 or edit every layer by hand.'],
+  ['What does Spyda actually do?', 'It turns a design you like into your own. Import a flyer, say what to change by typing or talking, and Spyda makes your version while keeping the look. You can animate it with Claude Opus 5.6 or edit every layer by hand.'],
   ['Is Spyda free?', 'Yes, and it always will be: no subscription, now or later. You spend Spyda credits only to download your work or run AI. A $1 recharge adds 1,000 credits.'],
   ['What does a download cost?', '100 credits for a flyer, animation or video. The compressor adds 50 and makes the file up to 90% smaller at the same quality; if it cannot shrink the file, it is free. Credits are taken only once your file is ready, and downloading the same project again is free on all your devices.'],
   ['Can I edit designs and videos by hand?', 'Yes. Canvas mode splits a flat flyer into live text, subject, logos and background for you to edit, and the video studio cuts, colours and mixes clips into an MP4 with sound.'],

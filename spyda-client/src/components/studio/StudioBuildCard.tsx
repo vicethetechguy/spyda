@@ -78,7 +78,7 @@ export default function StudioBuildCard({ build, kind, existing, onStart, onCont
         <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
           {progress.stage === 'outline' ? `${isFreePeriod() ? '' : 'Planning is free. Each batch is charged only when it is written. '}You can leave this page; it keeps going while Spyda is open.`
             : progress.stage === 'finished' && progress.stopped ? `${progress.stopped}${isFreePeriod() ? '' : ` The ${noun} here cost ${progress.spent.toLocaleString()} credits.`}`
-              : progress.stage === 'writing' ? `${isFreePeriod() ? 'Free until January 1.' : `${progress.spent.toLocaleString()} credits so far.`} Every batch is saved as it lands, and you can leave this page while it works.`
+              : progress.stage === 'writing' ? `${isFreePeriod() ? 'Free until January 31.' : `${progress.spent.toLocaleString()} credits so far.`} Every batch is saved as it lands, and you can leave this page while it works.`
                 : isFreePeriod() ? 'No credits used.' : `${progress.spent.toLocaleString()} credits.`}
         </p>
         {progress.stage === 'writing' || progress.stage === 'outline' ? (
@@ -157,7 +157,7 @@ export default function StudioBuildCard({ build, kind, existing, onStart, onCont
         <span className="text-[11px] text-muted-foreground">{count} {noun} · {BUILD_LEVELS.find(item => item.id === level)?.label}</span>
         <span className="text-[13px] font-semibold">{creditLabel(price)}</span>
       </div>
-      <p className="mt-1.5 text-[10.5px] leading-4 text-muted-foreground">{isFreePeriod() ? 'Free until January 1. No credits are taken.' : `Charged a few ${noun} at a time as they are written. Anything that fails is refunded, and stopping early costs only what was written.`}{!isFreePeriod() && ownKey && engine !== 'gpt' ? ' Claude runs on your own key, so Spyda only takes its small fee for that part.' : ''}</p>
+      <p className="mt-1.5 text-[10.5px] leading-4 text-muted-foreground">{isFreePeriod() ? 'Free until January 31. No credits are taken.' : `Charged a few ${noun} at a time as they are written. Anything that fails is refunded, and stopping early costs only what was written.`}{!isFreePeriod() && ownKey && engine !== 'gpt' ? ' Claude runs on your own key, so Spyda only takes its small fee for that part.' : ''}</p>
 
       <div className="mt-3 flex gap-2">
         <button type="button" onClick={() => onStart({ pages: count, level, engine, replace: Boolean(existing) && replace })} className="h-9 flex-1 rounded-full bg-primary text-[12px] font-semibold text-primary-foreground transition-transform active:scale-[0.98]">

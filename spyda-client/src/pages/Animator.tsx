@@ -1,3 +1,4 @@
+import { ColorInput } from '../components/ui/ColorPicker'
 import ElementsButton from '../components/editor/ElementsButton'
 import { useMotionPlans } from '../lib/animator/useMotionPlans'
 import { AnimatorDirector } from './AnimatorDirector'
@@ -588,7 +589,7 @@ export default function Animator({tab,show:showTab,easy:focused,simplify,menu,fr
               <Range name="Angle" min={-180} max={180} step={1} v={l.yaw} change={yaw=>modify({yaw},true)}/>
               <Range name="Turns" min={-4} max={4} step={0.25} v={l.turns} change={turns=>modify({turns},true)}/>
             </>}
-            {!l.src&&l.kind!=='group'&&<label>Colour <input type="color" value={l.color} onChange={e=>modify({color:e.target.value},true)}/></label>}
+            {!l.src&&l.kind!=='group'&&<label className="sa-colour">Colour <ColorInput label="Layer colour" value={l.color} onChange={color=>modify({color},true)}/></label>}
             {l.kind!=='group'&&l.kind!=='flyer'&&(['width','height'] as const).map(name=><Range key={name} name={name} min={0.1} max={200} step={0.1} v={l[name]} change={v=>modify({[name]:v},true)}/>)}
             <Pick name={l.role==='Auto'?'Role · '+inferRole(l):'Role'} v={l.role} options={roles} change={role=>modify({role})}/>
           </Part>
@@ -631,8 +632,8 @@ export default function Animator({tab,show:showTab,easy:focused,simplify,menu,fr
         {tab==='Looks'&&<>
           <Part name="Colours" now={phone?part:null}>
           <div className="sa-styles">{[['Lagoon','#10151e','#73e8b4'],['Solar','#301427','#ff945e'],['Velvet','#190d2c','#bb84ff'],['Paper','#ede8e0','#9ac1f8']].map(([name,bg,accent])=><button key={name} onClick={()=>change({bg,accent,photo:''})}><span style={{color:accent}}>●</span> {name}</button>)}</div>
-          <label>Backdrop <input type="color" value={s.bg} onChange={e=>change({bg:e.target.value},true)}/></label>
-          <label>Accent <input type="color" value={s.accent} onChange={e=>change({accent:e.target.value},true)}/></label>
+          <label className="sa-colour">Backdrop <ColorInput label="Backdrop colour" value={s.bg} onChange={bg=>change({bg},true)}/></label>
+          <label className="sa-colour">Accent <ColorInput label="Accent colour" value={s.accent} onChange={accent=>change({accent},true)}/></label>
           {upload('photo')}{s.photo&&<button onClick={()=>change({photo:''})}>Remove backdrop photo</button>}
           </Part>
           <Part name="Effects" now={phone?part:null}>

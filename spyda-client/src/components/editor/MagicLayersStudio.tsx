@@ -94,7 +94,7 @@ export default function MagicLayersStudio({ design,target,flyer,pictureBlob,clos
     finally { status('') }
   }
   return <dialog ref={ref} aria-label="Magic Layers" onCancel={e=>{e.preventDefault(); if (!busy) close()}}
-    className="fixed m-auto max-h-[92dvh] w-[min(940px,95vw)] overflow-y-auto slim-scroll rounded-2xl border border-white/10 bg-[#15161b] p-5 text-sm text-white shadow-2xl backdrop:bg-black/75">
+    className="fixed m-auto max-h-[92dvh] w-[min(940px,95vw)] overflow-y-auto slim-scroll rounded-2xl bg-[#15161b] p-5 text-sm text-white shadow-2xl backdrop:bg-black/75">
     <header className="mb-4 flex items-center justify-between gap-2">
       <div><h2 className="text-xl font-semibold">Magic Layers</h2>
         <p className="text-xs text-white/65">{target==='flyer' ? 'Whole flyer · Applying replaces the current layers with a new split of the original.' : target.name}</p></div>

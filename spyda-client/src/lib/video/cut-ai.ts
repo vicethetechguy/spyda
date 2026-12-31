@@ -2,7 +2,7 @@ import { withBrandContext } from '../brands'
 /**
  * Spyda AI on the Cut page, the browser's half: hear the edit (mix the main
  * track's sound, find the quiet parts, send it to be transcribed), ask
- * Claude Opus 5.5 for a cut plan, and apply the plan as a ripple cut.
+ * Claude Opus 5.6 for a cut plan, and apply the plan as a ripple cut.
  */
 import { supabase } from '../supabase'
 import { claudeKeyHeaders } from '../spyda-api'

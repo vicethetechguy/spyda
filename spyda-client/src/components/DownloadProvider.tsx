@@ -120,7 +120,7 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
     try { return window.localStorage.getItem('spyda.compressDownloads') === 'true' } catch { return false }
   })
   const [balance, setBalance] = useState<number | null>(null)
-  // Over Christmas every download is free and clean, paid for before or not.
+  // In the free period every download is free and clean, paid for before or not.
   const gift = isFreePeriod()
   // null while the server is asked whether this project is already paid for.
   const [paidBefore, setPaid] = useState<boolean | null>(false)
@@ -403,7 +403,7 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
                 {paid ? (
                   <p className="mt-4 flex items-start gap-2.5 rounded-xl bg-primary/[0.07] p-3 text-[12px] leading-5">
                     {gift ? <Gift className="mt-0.5 h-4 w-4 shrink-0 text-primary" /> : <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" />}
-                    {gift ? <span><b className="block font-semibold text-primary">Free for Christmas</b>Every download is free until January 1, with no watermark. No credits are taken.</span>
+                    {gift ? <span><b className="block font-semibold text-primary">Free all January</b>Every download is free until January 31, with no watermark. No credits are taken.</span>
                       : <span><b className="block font-semibold text-primary">Already paid for</b>You have downloaded this project before, so it is free now, on every device you sign in to.</span>}
                   </p>
                 ) : <dl className="mt-4 space-y-1.5 rounded-xl bg-white/[0.03] p-3 text-[12px]">
@@ -450,7 +450,7 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
                 ) : useCompressor ? (
                   <p className="rounded-xl bg-white/[0.03] p-3 text-[11px] text-muted-foreground">This file was already as small as it can be without losing quality, so it was kept as it is{gift ? '' : ' and the compressor was not charged'}.</p>
                 ) : null}
-                <p className="flex items-center gap-2 text-[12px]"><Check className="h-4 w-4 text-primary" /> {request.gratis ? 'Saved to your device' : phase.free ? 'Saved with the Spyda watermark · no credits used' : gift ? 'Free for Christmas · no credits used' : phase.repeat ? 'Free: you already paid for this project' : phase.charged ? `${phase.charged} credits used` : 'Saved (preview: no credits charged)'}{phase.balance != null ? ` · ${phase.balance.toLocaleString()} left` : ''}</p>
+                <p className="flex items-center gap-2 text-[12px]"><Check className="h-4 w-4 text-primary" /> {request.gratis ? 'Saved to your device' : phase.free ? 'Saved with the Spyda watermark · no credits used' : gift ? 'Free all January · no credits used' : phase.repeat ? 'Free: you already paid for this project' : phase.charged ? `${phase.charged} credits used` : 'Saved (preview: no credits charged)'}{phase.balance != null ? ` · ${phase.balance.toLocaleString()} left` : ''}</p>
               </div>
             ) : (
               <div className="mt-4 space-y-3">

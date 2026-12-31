@@ -2,7 +2,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import { z } from 'zod'
 import { directionReply, readDirections, type DirectionInput } from '../src/core/motion-direction.js'
 import { HttpError } from './_billing.js'
-import { recordClaudeUsage } from './_claude-usage.js'
+import { missedSchema, recordClaudeUsage } from './_claude-usage.js'
 import { VIDEO_AI_MODEL, VIDEO_AI_FALLBACK_BETA } from './_video-ai.js'
 
 const { $schema: _version, ...schema } = z.toJSONSchema(directionReply)
@@ -23,6 +23,7 @@ export async function planAnimation(input:DirectionInput,client=new Anthropic())
   } as any).finalMessage()
   await recordClaudeUsage('video-animator',message,client)
   if(message.stop_reason==='refusal')throw new HttpError(422,'Spyda AI declined this brief. Try different wording.')
+  if(missedSchema(message))throw new HttpError(502,'Spyda AI returned an incomplete motion plan. Try again.')
   try {
     const text=message.content.flatMap(block=>block.type==='text'?[block.text]:[]).join('')
     return readDirections(JSON.parse(text),input)

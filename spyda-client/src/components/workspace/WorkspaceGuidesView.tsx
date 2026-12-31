@@ -82,7 +82,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
           'Spyda AI (the chat) makes your version from plain words, typed or spoken.',
           'Canvas mode is the full flyer editor: every text, picture and shape is a layer you can edit by hand.',
           'The Video editor cuts, grades and exports videos with effects, transitions, titles and music.',
-          'Motion designs turn a flyer into a short animation, written by Claude Opus 5.5.',
+          'Motion designs turn a flyer into a short animation, written by Claude Opus 5.6.',
         ],
         proTip: 'The reference is a layout contract, not loose inspiration: what you do not ask to change stays as it is.',
       },
@@ -158,7 +158,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
         steps: [
           'Switch the chat to Motion and choose a size (post, story, wide).',
           'Attach the reference and describe the feel: calm, bold, playful, product reveal.',
-          'Claude Opus 5.5 writes the animation and it plays right in the chat. Each motion uses 1,500 credits.',
+          'Claude Opus 5.6 writes the animation and it plays right in the chat. Each motion uses 1,500 credits.',
           'Ask for changes in follow-up messages; if it ever shows an error, press Fix and it repairs itself.',
           'Download it as a video (or the HTML file) through the Spyda download card.',
         ],

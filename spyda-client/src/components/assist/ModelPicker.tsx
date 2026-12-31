@@ -13,7 +13,7 @@ import { creditLabel, isFreePeriod } from '../../lib/free-period'
 
 const WIDTH = 324
 const COPY: Record<ModelScope, { together: string; note: string }> = {
-  chat: { together: 'GPT drafts the answer, Claude sharpens it', note: isFreePeriod() ? 'Replies and new pictures are free until January 1.' : 'Replies are free. The credits are for each new picture.' },
+  chat: { together: 'GPT drafts the answer, Claude sharpens it', note: isFreePeriod() ? 'Replies and new pictures are free until January 31.' : 'Replies are free. The credits are for each new picture.' },
   tools: { together: 'Claude writes and designs, GPT checks every change', note: 'Edits are free. A whole ebook or deck shows its price before it starts.' },
 }
 

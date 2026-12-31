@@ -21,7 +21,7 @@ const REFUNDED = ' Your credits were refunded.'
 async function inventory(image: string, feature = 'magic-layers') {
   const client = new Anthropic({ maxRetries: 0, timeout: LIMITS.timeoutMs })
   const reply = await client.messages.create({
-    model: process.env.MAGIC_CLAUDE_MODEL || 'claude-opus-5-5', max_tokens: LIMITS.maxTokens,
+    model: process.env.MAGIC_CLAUDE_MODEL || 'claude-opus-5-6', max_tokens: LIMITS.maxTokens,
     messages: [{ role: 'user', content: [
       { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: image.split(',')[1] } },
       { type: 'text', text: prompt },

@@ -1,3 +1,4 @@
+import { ColorInput } from '../ui/ColorPicker'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -444,12 +445,7 @@ export default function BrandStudio({ onUseInChat }: { onUseInChat: (text: strin
               </div>
             ) : null}
             <div className="flex flex-wrap gap-2">
-              <label className={`${field} flex h-11 w-[170px] items-center gap-2 px-2`}>
-                <span className="relative h-7 w-7 shrink-0 overflow-hidden rounded-full" style={{ background: colour }}>
-                  <input type="color" aria-label="Pick a colour" value={colour} onChange={event => setColour(event.target.value.toUpperCase())} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
-                </span>
-                <input value={colour} onChange={event => setColour(event.target.value.toUpperCase())} aria-label="HEX colour" className="min-w-0 flex-1 bg-transparent font-mono text-[13px] outline-none" />
-              </label>
+              <ColorInput label="Brand colour" value={colour} onChange={setColour} size={28} className="h-11 w-[170px] !rounded-xl" />
               <SpydaSelect ariaLabel="Colour role" value={colourRole} onChange={setColourRole} options={COLOUR_ROLES.map(role => ({ value: role, label: role }))} menuWidth={160}
                 className="h-11 w-[140px] rounded-xl bg-white/[0.06] px-3 text-[13px] hover:bg-white/[0.1]" />
               <button type="button" onClick={() => { if (!/^#[0-9A-F]{6}$/i.test(colour)) return setError('Enter a six-digit HEX colour, like #22C55E.'); setError(''); addAsset({ kind: 'color', name: colourRole, value: colour.toUpperCase() }, colourRole) }}

@@ -37,9 +37,9 @@ describe('motion design', () => {
     expect(input).toMatchObject({ brief: 'Make it pop', format: 'portrait', duration: 15 })
   })
 
-  it('asks Claude Opus 5.5 with the image, the cached contract and the brief', () => {
+  it('asks Claude Opus 5.6 with the image, the cached contract and the brief', () => {
     const request = buildMotionRequest(readMotionInput({ image, brief: 'Launch teaser', format: 'story', duration: 6 }))
-    expect(request.model).toBe('claude-opus-5-5')
+    expect(request.model).toBe('claude-opus-5-6')
     expect(request.fallbacks).toBe('default')
     expect(request.system[request.system.length - 1]).toMatchObject({ text: MOTION_CODE_CONTRACT, cache_control: { type: 'ephemeral' } })
     const [picture, text] = request.messages[0].content
@@ -73,25 +73,19 @@ describe('motion design', () => {
     await expect(generateMotion(readMotionInput({ image }), refused.client)).rejects.toThrow(/declined/)
   })
 
-  it('asks for fast mode, sized to finish inside the server limit', async () => {
+  it('is sized to finish inside the server limit', async () => {
     const ok = fakeClient({ stop_reason: 'end_turn', content: [{ type: 'text', text: playable }] })
     await generateMotion(readMotionInput({ image }), ok.client)
-    expect(ok.calls[0]).toMatchObject({ speed: 'fast', max_tokens: 32000, output_config: { effort: 'medium' }, thinking: { display: 'summarized' } })
+    expect(ok.calls[0]).toMatchObject({ max_tokens: 32000, output_config: { effort: 'medium' }, thinking: { display: 'summarized' } })
+    // Opus 5.6 has no fast mode on the Claude API: asking for it is an error.
+    expect(ok.calls[0]).not.toHaveProperty('speed')
   })
 
   it('passes Claude\'s plan and code on as it works', async () => {
     const events: any[] = []
     const ok = fakeClient({ stop_reason: 'end_turn', content: [{ type: 'text', text: playable }] }, { thinking: 'Plan: three scenes', text: 'function draw' })
-    await streamWithinLimit(ok.client as any, { speed: 'fast' }, event => events.push(event))
+    await streamWithinLimit(ok.client as any, {}, event => events.push(event))
     expect(events).toEqual([{ type: 'thinking', text: 'Plan: three scenes' }, { type: 'code', text: 'function draw' }])
-  })
-
-  it('falls back to standard speed when fast mode is unavailable', async () => {
-    const events: any[] = []
-    const busy = fakeClient({ stop_reason: 'end_turn', content: [] }, { error: params => (params.speed === 'fast' ? Object.assign(new Error('rate limited'), { status: 429 }) : null) })
-    await expect(streamWithinLimit(busy.client as any, { speed: 'fast', model: 'm' }, event => events.push(event))).resolves.toMatchObject({ stop_reason: 'end_turn' })
-    expect(busy.calls.map(call => call.speed)).toEqual(['fast', undefined])
-    expect(events[0]).toMatchObject({ type: 'retry' })
   })
 
   it('stops a run that would pass the time limit, with a clear message', async () => {

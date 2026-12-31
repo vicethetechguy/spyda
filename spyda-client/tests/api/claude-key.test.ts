@@ -81,7 +81,7 @@ describe("Claude on the person's own key", () => {
 
 describe('what a Claude call costs', async () => {
   const { claudeCostUsd } = await import('../../api/_claude-usage.js')
-  it('prices tokens at Claude Opus 5.5 rates', () => {
+  it('prices tokens at Claude Opus 5.6 rates', () => {
     // 10,000 read ($0.04) + 20,000 written ($0.40) + 5,000 cached ($0.025) + 8,000 from cache ($0.0016)
     expect(claudeCostUsd('claude-opus-5-5', { input_tokens: 10_000, output_tokens: 20_000, cache_creation_input_tokens: 5_000, cache_read_input_tokens: 8_000 })).toBeCloseTo(0.4666, 6)
     expect(claudeCostUsd('claude-opus-5-5', {})).toBe(0)

@@ -123,7 +123,7 @@ export async function loadThemes(userId: string | null) {
     return
   }
   const row = rowOf(data), owned = ownedOf(row)
-  // Over Christmas any theme can be worn, on this device, without owning it.
+  // In the free period any theme can be worn, on this device, without owning it.
   const borrowed = isFreePeriod() && !owned.has(state.chosen)
   keep(borrowed ? state.chosen : isTheme(row?.active) && owned.has(row.active) ? row.active : 'spyda', { owned, balance: row?.wallet_balance ?? null, shop: 'open' })
 }

@@ -1,9 +1,9 @@
 /**
- * Christmas gift: Spyda is free until the end of January 1, 2027 (Lagos time).
+ * New Year gift: Spyda is free until the end of January 31, 2027 (Lagos time).
  * Downloads and AI take no credits; after that moment every price comes back by
  * itself. The app and the server (api/_billing.ts) both read this one date.
  */
-export const FREE_UNTIL = Date.parse('2027-01-02T00:00:00+01:00')
+export const FREE_UNTIL = Date.parse('2027-02-01T00:00:00+01:00')
 
 /**
  * Free AI still costs Spyda real money, so each account gets this many credits'

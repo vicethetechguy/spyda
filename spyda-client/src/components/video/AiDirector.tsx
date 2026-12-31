@@ -1,3 +1,5 @@
+import { spydaConfirm } from '../SpydaDialog'
+import SpydaSelect from '../ui/SpydaSelect'
 import { useVideoVoices } from '../../lib/video/useVideoVoices'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import BrandMentionMenu from '../brand/BrandMentionMenu'
@@ -10,6 +12,7 @@ import { layout, type MediaItem, type VideoProject } from '../../lib/video/timel
 import { isFreePeriod } from '../../lib/free-period'
 
 const field = 'mt-1 w-full rounded-lg border border-white/10 bg-[#222429] px-3 py-2 text-sm text-white'
+const pick = 'mt-1 h-10 w-full rounded-lg bg-white/[0.07] px-3 text-sm hover:bg-white/[0.1]'
 const action = 'rounded-lg bg-primary px-4 py-2 font-semibold text-primary-foreground disabled:opacity-40'
 const minor = 'rounded-md bg-white/5 px-2 py-1 hover:bg-white/10 disabled:opacity-30'
 
@@ -111,12 +114,12 @@ export default function AiDirector({ media, width, height, readFile, onClose, on
     setPlan({ ...plan, shots: next })
   }
 
-  function close() {
-    if (!busy && (!plan || window.confirm('Discard this unsaved plan? ' + (isFreePeriod() ? '' : 'Creating another plan costs credits.')))) onClose()
+  async function close() {
+    if (!busy && (!plan || await spydaConfirm({ title: 'Discard this unsaved plan?', message: isFreePeriod() ? undefined : 'Creating another plan costs credits.', confirmLabel: 'Discard', danger: true }))) onClose()
   }
 
-  return <dialog ref={dialog} aria-label="AI Director" onCancel={e => { e.preventDefault(); close() }}
-    className="fixed m-auto max-h-[90dvh] w-[min(880px,94vw)] overflow-y-auto rounded-2xl border border-white/10 bg-[#15161a] p-5 text-sm text-white backdrop:bg-black/70">
+  return <dialog ref={dialog} aria-label="AI Director" onCancel={e => { e.preventDefault(); void close() }}
+    className="fixed m-auto max-h-[90dvh] w-[min(880px,94vw)] overflow-y-auto rounded-3xl bg-[#1a1b1f] p-5 accent-primary text-sm text-white backdrop:bg-black/70">
     <header className="mb-5 flex items-start justify-between gap-3">
       <div><h2 className="text-xl font-semibold">AI Director</h2>
         <p className="text-white/60">Build a new editable project from raw media. Your current timeline stays intact.</p></div>
@@ -152,8 +155,8 @@ export default function AiDirector({ media, width, height, readFile, onClose, on
       <div className="min-w-0 space-y-3">
         {!plan ? <>
           <label className="block">Target length · {target}s<input type="range" className="w-full" min={5} max={60} value={target} onChange={e => setTarget(+e.target.value)} /></label>
-          <label className="block">Voice<select className={field} value={voice} onChange={e => setVoice(e.target.value)}>
-            <option value="none">Original sound</option>{voices.map(([id,name,detail]) => <option key={id} value={id}>{name} · {detail}</option>)}</select></label>
+          <div>Voice<SpydaSelect ariaLabel="Voice" className={pick} value={voice} onChange={setVoice}
+            options={[{ value: 'none', label: 'Original sound' }, ...voices.map(([id,name,detail]) => ({ value: id as string, label: `${name} · ${detail}` }))]} /></div>
           {!voices.length&&<p className="text-xs text-white/60">{voiceStatus||(loadingVoices?'Loading voices…':'No VoiceStudio voices connected.')}</p>}
           {selected.some(m => m.kind === 'video') && <label className="block"><input type="checkbox" checked={listen} onChange={e => setListen(e.target.checked)} /> Transcribe source speech</label>}
         </> : narrator && <>
@@ -164,14 +167,15 @@ export default function AiDirector({ media, width, height, readFile, onClose, on
         </>}
         {plan && !narration && <label className="block"><input type="checkbox" checked={sound} onChange={e => setSound(e.target.checked)} /> Original sound</label>}
         {plan && (narration || (sound && words.length > 0)) && <label className="block"><input type="checkbox" checked={captions} onChange={e => setCaptions(e.target.checked)} /> Captions {narration && '(estimated timing)'}</label>}
-        <label className="block">Music<select className={field} value={music} onChange={e => setMusic(e.target.value)}>
-          <option value="none">No music</option><option value="pulse">Pulse · upbeat</option><option value="dusk">Dusk · mellow</option>
-          {media.filter(m => m.kind==='audio' && !m.sfx).map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>
+        <div>Music<SpydaSelect ariaLabel="Music" className={pick} value={music} onChange={setMusic} options={[
+          { value: 'none', label: 'No music' }, { value: 'pulse', label: 'Pulse · upbeat' }, { value: 'dusk', label: 'Dusk · mellow' },
+          ...media.filter(m => m.kind==='audio' && !m.sfx).map(m => ({ value: m.id, label: m.name })),
+        ]} /></div>
         {music !== 'none' && <label className="block">Music volume · {level}%<input className="w-full" type="range" value={level} onChange={e => setLevel(+e.target.value)} /></label>}
         <label className="block"><input type="checkbox" checked={effects} onChange={e => setEffects(e.target.checked)} /> Include suggested sound effects</label>
         {plan && <><button className={action} disabled={!!tooLong} onClick={save}>Create editable project</button>
           <textarea className={field} maxLength={800} placeholder="What should change?" aria-label="Revision instructions" value={revision} onChange={e => revise(e.target.value)} /></>}
-        <p className="text-xs text-white/60">Planning sends your brief, mentioned brand details, file names and sampled frames to AI services. Transcription also sends audio. Narration sends the script to VoiceStudio. {isFreePeriod() ? 'Free until January 1.' : `Each plan or revision costs up to ${CUT_AI_CREDITS} credits. Saving is free.`}</p>
+        <p className="text-xs text-white/60">Planning sends your brief, mentioned brand details, file names and sampled frames to AI services. Transcription also sends audio. Narration sends the script to VoiceStudio. {isFreePeriod() ? 'Free until January 31.' : `Each plan or revision costs up to ${CUT_AI_CREDITS} credits. Saving is free.`}</p>
         <button className={plan ? minor : action} disabled={!ids.length || !brief.trim() || (!!plan && !revision.trim())} onClick={generate}>{plan ? 'Request revision' : 'Plan my video'}</button>
       </div>
     </fieldset>}

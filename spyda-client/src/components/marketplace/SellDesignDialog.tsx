@@ -1,9 +1,13 @@
+import SpydaSelect from '../ui/SpydaSelect'
 import { SecureImage } from '../secure/SecureMedia'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../lib/AuthContext'
 import { fetchTemplateCategories, listTemplate, TEMPLATE_LISTING_FEE, uploadDesignPackage, uploadTemplateImage } from '../../lib/marketplace'
 import { Check, Loader2, Store, X } from '../ui/icons'
+
+/** The choice that opens a box for a category of their own. */
+const OWN = '\u0000own'
 
 /**
  * Sell what you made, editable, on the Spyda marketplace. The buyer gets the
@@ -25,6 +29,7 @@ export default function SellDesignDialog({ kind, defaultName, makePreview, makeP
   const [categories, setCategories] = useState<string[]>([fallback])
   const [name, setName] = useState(defaultName.replace(/^Untitled /i, '').replace(/ · Page \d+$/, '') || defaultName)
   const [category, setCategory] = useState(fallback)
+  const [ownCategory, setOwnCategory] = useState(false)
   const [price, setPrice] = useState('50')
   const [description, setDescription] = useState('')
   const [preview, setPreview] = useState<string | null>(null)
@@ -112,11 +117,12 @@ export default function SellDesignDialog({ kind, defaultName, makePreview, makeP
                 <span className="text-[11px] font-semibold text-muted-foreground">Name</span>
                 <input value={name} onChange={event => setName(event.target.value)} maxLength={80} className="mt-1 h-9 w-full rounded-lg border border-white/[0.08] bg-black/30 px-3 text-[13px] outline-none focus:border-primary/50" />
               </label>
-              <label className="block">
+              <div>
                 <span className="text-[11px] font-semibold text-muted-foreground">Category</span>
-                <input list="sell-categories" value={category} onChange={event => setCategory(event.target.value)} maxLength={40} className="mt-1 h-9 w-full rounded-lg border border-white/[0.08] bg-black/30 px-3 text-[13px] outline-none focus:border-primary/50" />
-                <datalist id="sell-categories">{categories.map(item => <option key={item} value={item} />)}</datalist>
-              </label>
+                <SpydaSelect ariaLabel="Category" value={ownCategory ? OWN : category} onChange={next => { setOwnCategory(next === OWN); setCategory(next === OWN ? '' : next) }} className="mt-1 h-9 w-full rounded-lg bg-white/[0.07] px-3 text-[13px] hover:bg-white/[0.1]"
+                  options={[...categories.map(item => ({ value: item, label: item })), { value: OWN, label: 'Type my own…' }]} />
+                {ownCategory ? <input autoFocus aria-label="Your category" placeholder="Your category" value={category} onChange={event => setCategory(event.target.value)} maxLength={40} className="mt-1.5 h-9 w-full rounded-lg border border-white/[0.08] bg-black/30 px-3 text-[13px] outline-none focus:border-primary/50" /> : null}
+              </div>
               <label className="block">
                 <span className="text-[11px] font-semibold text-muted-foreground">Price in Spyda credits</span>
                 <div className="mt-1 flex items-center gap-2">

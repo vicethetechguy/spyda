@@ -1,3 +1,4 @@
+import { ColorInput } from '../ui/ColorPicker'
 import { useMemo, useRef, useState } from 'react'
 import { makeCaption, parseSubtitles, subtitles, subtitleTime, type Cue } from '../../lib/video/captions'
 import type { Title, VideoProject } from '../../lib/video/timeline'
@@ -95,7 +96,7 @@ export default function CaptionStudio({ project, name, time, selected, change, s
           <button type="button" className={button + ' aria-pressed:text-primary aria-pressed:bg-primary/10'} key={mode}
             aria-pressed={(current.captionMode ?? 'plain') === mode} onClick={() => patch({ captionMode: mode, animation: 'fade' }, true)}>{label}</button>)}</div>
         <div className="flex items-center justify-between">
-          <label className="flex items-center gap-1">Accent <input type="color" className="h-6 w-7 bg-transparent" value={current.accent ?? '#9dfab0'} onChange={e => patch({ accent: e.target.value }, true)} /></label>
+          <label className="flex items-center gap-1.5">Accent <ColorInput label="Caption accent" value={current.accent ?? '#9dfab0'} onChange={accent => patch({ accent }, true)} /></label>
           <label className="flex items-center gap-1"><input type="checkbox" checked={current.background} onChange={e => patch({ background: e.target.checked }, true)} /> Background</label>
         </div>
       </div>

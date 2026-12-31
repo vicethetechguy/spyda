@@ -289,7 +289,7 @@ export default function MotionPipeline() {
               {charged ? (
                 <span className="ml-auto inline-flex h-9 items-center gap-1.5 rounded-full border border-primary/20 bg-primary/[0.07] px-3 text-[12px] font-semibold text-primary">
                   <Coins className="h-3.5 w-3.5" />
-                  {isFreePeriod() ? 'Free until January 1' : stageCost(p, charged) ? `${STAGE_PRICES[charged].toLocaleString()} credits this stage` : `Free rework · ${freeReworksLeft(p, charged)} left`}
+                  {isFreePeriod() ? 'Free until January 31' : stageCost(p, charged) ? `${STAGE_PRICES[charged].toLocaleString()} credits this stage` : `Free rework · ${freeReworksLeft(p, charged)} left`}
                 </span>
               ) : null}
             </div>
@@ -654,7 +654,7 @@ function ResearchStage(props: StageProps) {
   return (
     <>
       <Panel>
-        <p className="mb-4 text-[13.5px] leading-relaxed text-muted-foreground">Upload motion design videos you love, or type <span className="rounded bg-white/[0.08] px-1.5 py-0.5 font-mono text-primary">@templates</span> to pick from Spyda templates. Claude Opus 5.5 studies their typography, composition, colour, transitions and motion.</p>
+        <p className="mb-4 text-[13.5px] leading-relaxed text-muted-foreground">Upload motion design videos you love, or type <span className="rounded bg-white/[0.08] px-1.5 py-0.5 font-mono text-primary">@templates</span> to pick from Spyda templates. Claude Opus 5.6 studies their typography, composition, colour, transitions and motion.</p>
         <Dropzone onFiles={files => void addFiles(files, 'reference')} accept="video/*" label="Upload reference videos" hint="MP4, MOV or WebM · up to 3 are studied" icon={<Clapperboard className="h-4 w-4" />} />
         <div className="mt-3"><AssetList p={p} update={update} kinds={['reference']} /></div>
         <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -667,7 +667,7 @@ function ResearchStage(props: StageProps) {
           ))}
         </div>
         <div className="mt-4"><Area label="What to look for (optional)" value={p.research.notes} onChange={setNotes} placeholder="e.g. the kinetic type in the first video, the glass transitions in the second · type @templates to pick templates" /></div>
-        <div className="mt-4"><RunButton onClick={analyse} busy={busy === 'research'} cost={stageCost(p, 'research')} model="Claude Opus 5.5">{analysis ? 'Analyse again' : 'Analyse references'}</RunButton></div>
+        <div className="mt-4"><RunButton onClick={analyse} busy={busy === 'research'} cost={stageCost(p, 'research')} model="Claude Opus 5.6">{analysis ? 'Analyse again' : 'Analyse references'}</RunButton></div>
       </Panel>
       {analysis ? (
         <Panel>
@@ -741,9 +741,9 @@ function StoryboardStage({ p, update, run, busy }: StageProps) {
   return (
     <>
       <Panel>
-        <p className="mb-4 text-[13.5px] leading-relaxed text-muted-foreground">Define what each scene looks like and what happens in it. Let Claude Opus 5.5 suggest a storyboard, edit any scene, add your own, or describe a change in a message.</p>
+        <p className="mb-4 text-[13.5px] leading-relaxed text-muted-foreground">Define what each scene looks like and what happens in it. Let Claude Opus 5.6 suggest a storyboard, edit any scene, add your own, or describe a change in a message.</p>
         <div className="flex flex-wrap gap-2">
-          <RunButton onClick={() => suggest(false)} busy={busy === 'storyboard' && !p.storyboard.message} cost={stageCost(p, 'storyboard')} model="Claude Opus 5.5">{scenes.length ? 'Suggest a new storyboard' : 'Suggest a storyboard'}</RunButton>
+          <RunButton onClick={() => suggest(false)} busy={busy === 'storyboard' && !p.storyboard.message} cost={stageCost(p, 'storyboard')} model="Claude Opus 5.6">{scenes.length ? 'Suggest a new storyboard' : 'Suggest a storyboard'}</RunButton>
           <button type="button" onClick={() => edit(list => [...list, { title: `Scene ${list.length + 1}`, visual: '', action: '', onScreenText: '', seconds: 3 }])}
             className="spyda-glass inline-flex h-11 items-center gap-1.5 rounded-full px-4 text-[13px] font-semibold"><Plus className="h-4 w-4" /> Write a scene myself</button>
         </div>
@@ -768,7 +768,7 @@ function StoryboardStage({ p, update, run, busy }: StageProps) {
         <>
           <Panel>
             <Area label="Ask Claude to change the storyboard" value={p.storyboard.message} onChange={message => update(current => ({ ...current, storyboard: { ...current.storyboard, message } }))} placeholder="e.g. Merge scenes 2 and 3, and end on a close-up of the logo." />
-            <div className="mt-3"><RunButton onClick={() => suggest(true)} busy={busy === 'storyboard' && Boolean(p.storyboard.message)} disabled={!p.storyboard.message.trim()} cost={stageCost(p, 'storyboard')} model="Claude Opus 5.5">Revise with this message</RunButton></div>
+            <div className="mt-3"><RunButton onClick={() => suggest(true)} busy={busy === 'storyboard' && Boolean(p.storyboard.message)} disabled={!p.storyboard.message.trim()} cost={stageCost(p, 'storyboard')} model="Claude Opus 5.6">Revise with this message</RunButton></div>
           </Panel>
           <ApproveBar label="Storyboard" approved={p.storyboard.approved} disabled={!scenes.length}
             onApprove={() => update(current => ({ ...current, storyboard: { ...current.storyboard, approved: true } }))}
@@ -806,7 +806,7 @@ function SpecStage({ p, update, run, busy }: StageProps) {
     <>
       <Panel>
         <Area label="Motion notes (optional)" value={p.spec.notes} onChange={notes => update(current => ({ ...current, spec: { ...current.spec, notes } }))} placeholder="e.g. Snappy, cuts on the beat, one slow push-in at the end." />
-        <div className="mt-4"><RunButton onClick={write} busy={busy === 'spec'} cost={stageCost(p, 'spec')} model="Claude Opus 5.5">{spec ? 'Rewrite the spec' : 'Write the motion spec'}</RunButton></div>
+        <div className="mt-4"><RunButton onClick={write} busy={busy === 'spec'} cost={stageCost(p, 'spec')} model="Claude Opus 5.6">{spec ? 'Rewrite the spec' : 'Write the motion spec'}</RunButton></div>
       </Panel>
       {spec ? (
         <>
@@ -869,7 +869,7 @@ function AssetsStage(props: StageProps) {
   return (
     <>
       <Panel>
-        <p className="text-[13.5px] leading-relaxed text-muted-foreground">Upload what must appear in the video. Claude Opus 5.5 takes care of the effects, sound effects and transitions from the motion spec, so you only bring your own material.</p>
+        <p className="text-[13.5px] leading-relaxed text-muted-foreground">Upload what must appear in the video. Claude Opus 5.6 takes care of the effects, sound effects and transitions from the motion spec, so you only bring your own material.</p>
         <ElementsButton onPicture={file => addFiles([file], 'illustration')} className="mt-3 inline-flex h-11 items-center gap-2 rounded-full bg-primary/15 px-4 text-[13px] font-semibold text-primary transition-transform active:scale-[0.97] lg:h-10"><Shapes className="h-4 w-4" /> Elements and Browser</ElementsButton>
       </Panel>
       {ASSET_ZONES.map(zone => (
@@ -947,7 +947,7 @@ async function produceVersion(p: Pipeline, fixes?: string, onProgress?: (event: 
 
 /* ── 8 production ────────────────────────────────────────────────── */
 
-type LiveBuild = { started: number; thinking: string; code: string; note?: string; connected?: boolean }
+type LiveBuild = { started: number; thinking: string; code: string; connected?: boolean }
 
 /**
  * Claude at work, the way Claude Code shows it: which step it is on, a running
@@ -968,7 +968,7 @@ function LiveBuildView({ live }: { live: LiveBuild }) {
   return (
     <div className="mt-4 overflow-hidden rounded-2xl border border-primary/20 bg-black/40" role="status" aria-live="polite" aria-label="Claude is building the animation">
       <div className="flex items-center justify-between gap-3 border-b border-white/[0.06] px-4 py-2.5">
-        <span className="flex items-center gap-2 text-[12.5px] font-semibold"><span className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary/60" /><span className="relative inline-flex h-2 w-2 rounded-full bg-primary" /></span>Claude Opus 5.5 is building your animation</span>
+        <span className="flex items-center gap-2 text-[12.5px] font-semibold"><span className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary/60" /><span className="relative inline-flex h-2 w-2 rounded-full bg-primary" /></span>Claude Opus 5.6 is building your animation</span>
         <span className="font-mono text-[12px] tabular-nums text-muted-foreground">{clock}</span>
       </div>
       <ol className="space-y-1.5 px-4 py-3">
@@ -979,7 +979,6 @@ function LiveBuildView({ live }: { live: LiveBuild }) {
           </li>
         ))}
       </ol>
-      {live.note ? <p className="px-4 pb-2 text-[12px] text-amber-100/80">{live.note}</p> : null}
       {plan && !live.code ? <p className="whitespace-pre-line border-t border-white/[0.06] px-4 py-3 text-[12.5px] italic leading-relaxed text-muted-foreground">{plan.slice(-600)}</p> : null}
       {live.code ? (
         <pre ref={codeRef} className="max-h-[300px] overflow-hidden border-t border-white/[0.06] px-4 py-3 font-mono text-[11px] leading-[1.55] text-primary/80 [mask-image:linear-gradient(to_bottom,transparent,black_28%)]">{tail}</pre>
@@ -1002,7 +1001,6 @@ function ProductionStage({ p, update, run, busy, onGo }: StageProps & { onGo: (s
     try {
       const result = await produceVersion(p, undefined, event => setLive(current => {
         if (!current) return current
-        if (event.type === 'retry') return { ...current, note: event.reason }
         if (event.type === 'status') return { ...current, connected: true }
         return { ...current, [event.type]: (current[event.type] + event.text).slice(-60_000) }
       }))
@@ -1033,8 +1031,8 @@ function ProductionStage({ p, update, run, busy, onGo }: StageProps & { onGo: (s
       {productionUnlocked(p) ? (
         <Panel>
           <Area label="Production notes (optional)" value={p.production.notes} onChange={notes => update(current => ({ ...current, production: { ...current.production, notes } }))} placeholder="Anything for the animator: e.g. keep the logo on screen for the last 2 seconds." />
-          <p className="mt-3 text-[12px] text-muted-foreground">Claude Opus 5.5 builds every scene from the approved plan with your {productionImages(p).length} images{p.assets.some(asset => asset.kind === 'font') ? ' and fonts' : ''}, and lines up the sound cues. You can watch it work below; it usually takes one to four minutes.</p>
-          <div className="mt-4"><RunButton onClick={build} busy={busy === 'production'} cost={stageCost(p, 'production')} model="Claude Opus 5.5">{p.production.code ? 'Rebuild from the plan' : 'Produce the animation'}</RunButton></div>
+          <p className="mt-3 text-[12px] text-muted-foreground">Claude Opus 5.6 builds every scene from the approved plan with your {productionImages(p).length} images{p.assets.some(asset => asset.kind === 'font') ? ' and fonts' : ''}, and lines up the sound cues. You can watch it work below; it usually takes one to four minutes.</p>
+          <div className="mt-4"><RunButton onClick={build} busy={busy === 'production'} cost={stageCost(p, 'production')} model="Claude Opus 5.6">{p.production.code ? 'Rebuild from the plan' : 'Produce the animation'}</RunButton></div>
           {busy === 'production' && live ? <LiveBuildView live={live} /> : null}
         </Panel>
       ) : null}
@@ -1097,9 +1095,9 @@ function QcStage({ p, update, run, busy }: StageProps) {
     <>
       <Panel>
         <PipelinePlayer config={config} markKey={p.production.code ? motionMarkKey(p.production.code) : undefined} scenes={specScenes(p)} onError={message => update(current => ({ ...current, production: { ...current.production, error: message } }))} />
-        <p className="mt-3 text-[12px] text-muted-foreground">Pick a scene to loop it on its own. Inspection renders frames from every scene and Claude Opus 5.5 reviews them.</p>
+        <p className="mt-3 text-[12px] text-muted-foreground">Pick a scene to loop it on its own. Inspection renders frames from every scene and Claude Opus 5.6 reviews them.</p>
         <div className="mt-4 flex flex-wrap gap-2">
-          <RunButton onClick={inspect} busy={busy === 'qc'} cost={stageCost(p, 'qc')} model="Claude Opus 5.5">{qc ? 'Inspect again' : 'Render previews and inspect'}</RunButton>
+          <RunButton onClick={inspect} busy={busy === 'qc'} cost={stageCost(p, 'qc')} model="Claude Opus 5.6">{qc ? 'Inspect again' : 'Render previews and inspect'}</RunButton>
         </div>
       </Panel>
       {shots.length ? (
@@ -1140,7 +1138,7 @@ function QcStage({ p, update, run, busy }: StageProps) {
       {fixes ? (
         <Panel>
           <p className="text-[13px] text-muted-foreground">Claude rebuilds the animation with the checked fixes and keeps everything else.</p>
-          <div className="mt-3"><RunButton onClick={refine} busy={busy === 'refine'} cost={stageCost(p, 'production')} model="Claude Opus 5.5"><Wrench className="h-4 w-4" /> Refine with these fixes</RunButton></div>
+          <div className="mt-3"><RunButton onClick={refine} busy={busy === 'refine'} cost={stageCost(p, 'production')} model="Claude Opus 5.6"><Wrench className="h-4 w-4" /> Refine with these fixes</RunButton></div>
         </Panel>
       ) : null}
     </>

@@ -12,7 +12,7 @@ export const SPYDA_GPT_IMAGE_ONLY_ROUND_CREDITS = 30
 /** GPT-6.3 Astra (OpenAI's flagship) thinks at about 4x GPT-6.2 Sol's token price; the image model is the same. */
 export const SPYDA_GPT_ASTRA_ROUND_CREDITS = 60
 export const SPYDA_BYOK_ROUND_CREDITS = 5
-/** One Claude Opus 5.5 motion design. Priced in the database; shown before sending. */
+/** One Claude Opus 5.6 motion design. Priced in the database; shown before sending. */
 export const SPYDA_MOTION_CREDITS = 1500
 /** SPYDA rates are quoted per 1,000 eligible credits used; the rate itself depends on signup order (see SPYDA_TIERS in rewards.ts). */
 export const CREDITS_PER_SPYDA = 1000

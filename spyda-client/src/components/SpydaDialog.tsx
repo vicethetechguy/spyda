@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { AlertTriangle, Info, Trash2 } from './ui/icons'
+import { portalHost } from '../lib/portal-host'
 
 /**
  * Spyda's own confirm and alert cards, used instead of the browser's
@@ -57,7 +58,7 @@ export function SpydaDialogHost() {
   const requests = useSyncExternalStore(subscribe, snapshot, snapshot)
   const current = requests[0]
   if (!current) return null
-  return createPortal(<DialogCard key={current.id} request={current} />, document.body)
+  return createPortal(<DialogCard key={current.id} request={current} />, portalHost())
 }
 
 const EXIT_MS = 180
@@ -103,7 +104,7 @@ function DialogCard({ request }: { request: Request }) {
         aria-labelledby={`spyda-dialog-${request.id}-title`}
         aria-describedby={request.message ? `spyda-dialog-${request.id}-message` : undefined}
         data-tone={tone}
-        className="spyda-dialog__card relative w-full max-w-[400px] overflow-hidden rounded-[26px] border border-white/[0.1] bg-[linear-gradient(180deg,#14201b_0%,#0d1210_55%,#0a0c0b_100%)] p-5 shadow-[0_30px_80px_rgba(0,0,0,0.6)]"
+        className="spyda-dialog__card relative w-full max-w-[400px] overflow-hidden rounded-[26px] bg-[linear-gradient(180deg,#14201b_0%,#0d1210_55%,#0a0c0b_100%)] p-5 shadow-[0_30px_80px_rgba(0,0,0,0.6)]"
       >
         {/* A soft light that sweeps across the card as it lands. */}
         <span aria-hidden="true" className="spyda-dialog__sheen pointer-events-none absolute inset-0" />

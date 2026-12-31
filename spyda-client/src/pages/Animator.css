@@ -26,7 +26,8 @@
   @apply w-full min-w-0 rounded-2xl border border-transparent bg-white/[0.07] px-3 py-2 text-[12.5px] outline-none focus:border-primary;
 }
 .sa-grid input { @apply accent-primary; }
-.sa-grid input[type=color] { @apply float-right cursor-pointer bg-transparent; }
+.sa-colour { @apply flex min-h-9 items-center justify-between gap-3; }
+.sa-grid aside .sa-colour input { @apply w-[84px] rounded-none bg-transparent p-0; }
 .sa-range { @apply grid grid-cols-2 items-center capitalize; }
 .sa-range output { @apply text-right tabular-nums; }
 .sa-range input { @apply col-span-2 w-full; }
@@ -68,10 +69,9 @@
 .sa-phone header { @apply mb-0 flex-nowrap gap-1 px-2 py-1.5; }
 .sa-phone header input { @apply min-w-0 text-ellipsis; }
 .sa-phone button.sa-icon:not([aria-haspopup]) { @apply w-11 shrink-0 bg-transparent px-0; }
-.sa-phone input:not([type=range]):not([type=checkbox]):not([type=color]), .sa-phone textarea { font-size: 16px !important; }
+.sa-phone input:not([type=range]):not([type=checkbox]), .sa-phone textarea { font-size: 16px !important; }
 .sa-phone input[type=range] { @apply h-9; touch-action: pan-y; }
 .sa-phone input[type=checkbox] { @apply h-5 w-5 shrink-0 align-middle; }
-.sa-phone input[type=color] { @apply h-9 w-14; }
 
 .sa-phone .sa-grid { @apply flex min-h-0 flex-1 flex-col gap-0; --sheet: 0px; }
 .sa-phone .sa-grid[data-sheet=half] { --sheet: 46%; }

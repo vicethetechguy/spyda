@@ -80,7 +80,7 @@ import ChristmasGift, { useChristmasGift } from '../ChristmasGift'
  * The workspace home: bring a reference design and say what to change. In
  * flyer mode a GPT model makes the reference yours, proposing the edit and
  * generating it only after the person confirms its credit cost. In motion mode
- * Claude Opus 5.5 turns the reference into a short animation. Canvas mode hands
+ * Claude Opus 5.6 turns the reference into a short animation. Canvas mode hands
  * the current flyer to the layer editor for manual work.
  */
 
@@ -121,7 +121,7 @@ const SUGGESTIONS: { icon: typeof WandSparkles; title: string; copy: string; pro
   {
     icon: Clapperboard,
     title: 'Animate it',
-    copy: 'Claude Opus 5.5 turns your design into a short motion video.',
+    copy: 'Claude Opus 5.6 turns your design into a short motion video.',
     prompt: 'Animate this for my brand. Make it ',
     mode: 'motion',
   },
@@ -200,8 +200,8 @@ function RewardsStrip({ standing, onOpenWallet, mode }: { standing: RewardStandi
     >
       <BrandMark size={18} animated />
       <span className="min-w-0 flex-1 truncate">
-        {mode === 'motion' ? `Motion by Claude Opus 5.5 · ${creditLabel(SPYDA_MOTION_CREDITS)} a video · ` : ''}
-        {isFreePeriod() ? 'Merry Christmas: everything here is free until January 1' : 'Join early: the first 1,000 users earn 10,000 SPYDA per 1,000 credits'}
+        {mode === 'motion' ? `Motion by Claude Opus 5.6 · ${creditLabel(SPYDA_MOTION_CREDITS)} a video · ` : ''}
+        {isFreePeriod() ? 'Happy New Year: everything here is free until January 31' : 'Join early: the first 1,000 users earn 10,000 SPYDA per 1,000 credits'}
         {standing && !isFreePeriod() ? <span className="text-white/50"> · {standing.toNextSpyda.toLocaleString()} credits to your next</span> : null}
       </span>
       {standing ? (
@@ -343,7 +343,7 @@ function Composer({
           </button>
         ) : motionMention ? (
           <p className="mx-1 mb-1 flex items-center gap-2 rounded-2xl bg-primary/[0.07] px-3 py-2 text-[12px] text-primary">
-            <Clapperboard className="h-3.5 w-3.5 shrink-0" /> Send to open Motion studio: your message and pictures start the 10-stage pipeline ({isFreePeriod() ? 'free until January 1' : `${MOTION_TOTAL_CREDITS.toLocaleString()} credits for the whole video, charged stage by stage`}).
+            <Clapperboard className="h-3.5 w-3.5 shrink-0" /> Send to open Motion studio: your message and pictures start the 10-stage pipeline ({isFreePeriod() ? 'free until January 31' : `${MOTION_TOTAL_CREDITS.toLocaleString()} credits for the whole video, charged stage by stage`}).
           </p>
         ) : null}
         <ReferenceMentionMenu draft={draft} setDraft={setDraft} onPicked={() => textareaRef.current?.focus()} />
@@ -534,7 +534,7 @@ function EditCard({ edit, project, cost, imagesOff, canAfford, onGenerate, onDec
           <p className="mt-1 text-[11px] text-muted-foreground">
             {imagesOff
               ? 'Qwen 3.8 on its own cannot make pictures. Pick another model beside the message box to generate this.'
-              : cost ? `Uses ${cost} credits · counts toward your SPYDA rewards` : 'Free until January 1'}
+              : cost ? `Uses ${cost} credits · counts toward your SPYDA rewards` : 'Free until January 31'}
           </p>
         </div>
       </div>

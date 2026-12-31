@@ -74,7 +74,7 @@ export default function ThemesView({ onOpenWallet }: { onOpenWallet: () => void 
       <header className="flex flex-wrap items-end justify-between gap-4 border-b border-white/[0.06] pb-6">
         <div>
           <h2 className="font-heading text-3xl font-bold text-foreground">Themes</h2>
-          <p className="mt-2 max-w-xl text-sm leading-6 text-muted-foreground">Change how all of Spyda looks. {gift ? 'Merry Christmas: use any theme free until January 1. Buy one to keep it after that, on every device.' : 'Try any theme free, then pay once to keep it on every device.'} Your designs keep their own colours.</p>
+          <p className="mt-2 max-w-xl text-sm leading-6 text-muted-foreground">Change how all of Spyda looks. {gift ? 'Happy New Year: use any theme free until January 31. Buy one to keep it after that, on every device.' : 'Try any theme free, then pay once to keep it on every device.'} Your designs keep their own colours.</p>
         </div>
         {balance !== null ? <p className="text-sm text-muted-foreground">Your wallet: <b className="font-semibold text-foreground">{balance.toLocaleString()} credits</b></p> : null}
       </header>

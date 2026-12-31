@@ -27,14 +27,14 @@ describe('video AI cut plan', () => {
     expect(() => readCutInput({ request: 'cut', duration: 0 })).toThrow(HttpError);
   });
 
-  it('builds an Opus 5.5 request with structured output, stills and the transcript', () => {
+  it('builds an Opus 5.6 request with structured output, stills and the transcript', () => {
     const input = readCutInput({
       request: 'remove filler words', duration: 10, range: { start: 0, end: 10 },
       words: [{ word: 'um', start: 1.234, end: 1.5 }], silences: [], clips: [], frames: [{ t: 2, image: still }],
     });
     const request = buildCutRequest(input) as any;
     expect(request.model).toBe(VIDEO_AI_MODEL);
-    expect(request.model).toBe('claude-opus-5-5');
+    expect(request.model).toBe('claude-opus-5-6');
     expect(request.thinking).toBeUndefined();
     expect(request.output_config.format.type).toBe('json_schema');
     expect(request.fallbacks).toBe('default');

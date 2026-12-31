@@ -1,3 +1,4 @@
+import { ColorInput } from '../components/ui/ColorPicker'
 import ElementsButton from '../components/editor/ElementsButton'
 import AiDirector from '../components/video/AiDirector'
 import { PanelHead, StudioDock, useStudioPanels, type DockItem } from '../components/video/StudioShell'
@@ -271,7 +272,7 @@ function ColourRow({ label, value, onChange }: { label: string; value: string; o
     <div>
       <p className="mb-1 text-[10px] text-muted-foreground">{label}</p>
       <div className="flex flex-wrap items-center gap-1.5">
-        <input type="color" value={value} onChange={event => onChange(event.target.value.toUpperCase())} aria-label={label} className="h-7 w-9 cursor-pointer rounded-md bg-transparent" />
+        <ColorInput label={label} value={value} onChange={onChange} />
         {SWATCHES.map(colour => (
           <button key={colour} type="button" onClick={() => onChange(colour)} aria-label={`${label} ${colour}`} aria-pressed={value.toUpperCase() === colour}
             className={`h-6 w-6 rounded-full transition-transform active:scale-90 ${value.toUpperCase() === colour ? 'scale-110 shadow-[0_0_0_2px_hsl(var(--primary))]' : 'shadow-[inset_0_0_0_1px_rgba(255,255,255,0.18)]'}`} style={{ background: colour }} />
@@ -3029,7 +3030,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
                     </div>
                     {mix.key.on ? (
                       <>
-                        <label className="flex items-center gap-2 text-[10px] text-muted-foreground"><span className="w-[72px] shrink-0">Key colour</span><input type="color" value={mix.key.color} onChange={event => setMix(clip, { key: { color: event.target.value } }, `mix:${clip.id}:keycolor`)} className="h-6 w-10 cursor-pointer rounded border-0 bg-transparent" /><span className="font-mono text-foreground/80">{mix.key.color.toUpperCase()}</span></label>
+                        <label className="flex items-center gap-2 text-[10px] text-muted-foreground"><span className="w-[72px] shrink-0">Key colour</span><ColorInput label="Key colour" value={mix.key.color} onChange={color => setMix(clip, { key: { color } }, `mix:${clip.id}:keycolor`)} /></label>
                         <Slider label="Tolerance" value={mix.key.tolerance} min={0} max={0.5} step={0.005} reset={DEFAULT_KEY.tolerance} onChange={tolerance => setMix(clip, { key: { tolerance } }, `mix:${clip.id}:tolerance`)} format={value => `${Math.round(value * 200)}`} />
                         <Slider label="Softness" value={mix.key.softness} min={0} max={0.4} step={0.005} reset={DEFAULT_KEY.softness} onChange={softness => setMix(clip, { key: { softness } }, `mix:${clip.id}:softness`)} format={value => `${Math.round(value * 250)}`} />
                         <Slider label="Remove spill" value={mix.key.spill} min={0} max={1} step={0.01} reset={DEFAULT_KEY.spill} onChange={spill => setMix(clip, { key: { spill } }, `mix:${clip.id}:spill`)} format={value => `${Math.round(value * 100)}%`} />
@@ -3069,7 +3070,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
                     </div>
                     <Slider label="Round corners" value={withStyle(clip.style).radius} min={0} max={0.5} step={0.005} reset={0} onChange={radius => updateClip(clip.id, current => ({ style: { ...withStyle(current.style), radius } }), `style:${clip.id}:radius`)} format={value => `${Math.round(value * 200)}`} />
                     <Slider label="Border" value={withStyle(clip.style).border} min={0} max={0.08} step={0.001} reset={0} onChange={border => updateClip(clip.id, current => ({ style: { ...withStyle(current.style), border } }), `style:${clip.id}:border`)} format={value => `${Math.round(value * 1000)}`} />
-                    {withStyle(clip.style).border > 0 ? <label className="flex items-center gap-2 text-[10px] text-muted-foreground"><span className="w-[72px] shrink-0">Border colour</span><input type="color" value={withStyle(clip.style).borderColor} onChange={event => updateClip(clip.id, current => ({ style: { ...withStyle(current.style), borderColor: event.target.value } }), `style:${clip.id}:bordercolor`)} className="h-6 w-10 cursor-pointer rounded border-0 bg-transparent" /></label> : null}
+                    {withStyle(clip.style).border > 0 ? <label className="flex items-center gap-2 text-[10px] text-muted-foreground"><span className="w-[72px] shrink-0">Border colour</span><ColorInput label="Border colour" value={withStyle(clip.style).borderColor} onChange={borderColor => updateClip(clip.id, current => ({ style: { ...withStyle(current.style), borderColor } }), `style:${clip.id}:bordercolor`)} /></label> : null}
                     <Slider label="Shadow" value={withStyle(clip.style).shadow} min={0} max={1} step={0.01} reset={0} onChange={shadow => updateClip(clip.id, current => ({ style: { ...withStyle(current.style), shadow } }), `style:${clip.id}:shadow`)} format={value => `${Math.round(value * 100)}%`} />
                     {withStyle(clip.style).shadow > 0 ? <Slider label="Shadow blur" value={withStyle(clip.style).shadowSoftness} min={0.005} max={0.3} step={0.005} reset={DEFAULT_STYLE.shadowSoftness} onChange={shadowSoftness => updateClip(clip.id, current => ({ style: { ...withStyle(current.style), shadowSoftness } }), `style:${clip.id}:shadowsoft`)} format={value => `${Math.round(value * 100)}`} /> : null}
                   </Section>
@@ -3387,8 +3388,8 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
                       </Toggle>
                     ))}
                   </div>
-                  <label className="flex items-center gap-2 text-[10px] text-muted-foreground"><span className="w-[72px]">Colour</span><input type="color" value={title.color} onChange={event => set({ color: event.target.value.toUpperCase() })} className="h-7 w-10 cursor-pointer rounded border border-white/10 bg-transparent" /><span className="font-mono text-foreground/80">{title.color}</span></label>
-                  {titleLook(title.look) ? <label className="flex items-center gap-2 text-[10px] text-muted-foreground"><span className="w-[72px]">Second colour</span><input type="color" value={title.accent ?? titleLook(title.look)!.patch.accent} onChange={event => set({ accent: event.target.value.toUpperCase() })} className="h-7 w-10 cursor-pointer rounded border border-white/10 bg-transparent" /><span className="font-mono text-foreground/80">{title.accent ?? titleLook(title.look)!.patch.accent}</span></label> : null}
+                  <label className="flex items-center gap-2 text-[10px] text-muted-foreground"><span className="w-[72px]">Colour</span><ColorInput label="Title colour" value={title.color} onChange={color => set({ color })} /></label>
+                  {titleLook(title.look) ? <label className="flex items-center gap-2 text-[10px] text-muted-foreground"><span className="w-[72px]">Second colour</span><ColorInput label="Second colour" value={title.accent ?? titleLook(title.look)!.patch.accent ?? null} onChange={accent => set({ accent })} /></label> : null}
                   <Slider label="Size" value={title.size} min={0.02} max={0.25} step={0.005} reset={0.085} onChange={size => set({ size })} format={value => `${Math.round(value * 100)}%`} />
                 </Section>
                 <Section title="Spacing">
@@ -3400,11 +3401,11 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
                 </Section>
                 <Section title="Style & position">
                   {!title.look ? <Slider label="Outline" value={title.outlineWidth} min={0} max={0.15} step={0.005} reset={0} onChange={outlineWidth => set({ outlineWidth })} format={value => `${Math.round(value * 100)}`} /> : null}
-                  {title.outlineWidth > 0 && !title.look ? <label className="flex items-center gap-2 text-[10px] text-muted-foreground"><span className="w-[72px]">Outline colour</span><input type="color" value={title.outlineColor} onChange={event => set({ outlineColor: event.target.value.toUpperCase() })} className="h-7 w-10 cursor-pointer rounded border border-white/10 bg-transparent" /></label> : null}
+                  {title.outlineWidth > 0 && !title.look ? <label className="flex items-center gap-2 text-[10px] text-muted-foreground"><span className="w-[72px]">Outline colour</span><ColorInput label="Outline colour" value={title.outlineColor} onChange={outlineColor => set({ outlineColor })} /></label> : null}
                   <div className="flex gap-1">
                     {!title.look ? <Toggle label="Drop shadow" active={title.shadow} onClick={() => set({ shadow: !title.shadow })}>Shadow</Toggle> : null}
                     <Toggle label="Background pill" active={title.background} onClick={() => set({ background: !title.background })}>Background</Toggle>
-                    {title.background ? <input type="color" value={title.backgroundColor} onChange={event => set({ backgroundColor: event.target.value.toUpperCase() })} aria-label="Background colour" className="h-7 w-9 cursor-pointer rounded border border-white/10 bg-transparent" /> : null}
+                    {title.background ? <ColorInput label="Background colour" value={title.backgroundColor} onChange={backgroundColor => set({ backgroundColor })} className="flex-1" /> : null}
                   </div>
                   <Slider label="Across" value={title.x} min={0} max={1} step={0.005} reset={0.5} onChange={x => set({ x })} format={value => `${Math.round(value * 100)}%`} />
                   <Slider label="Down" value={title.y} min={0} max={1} step={0.005} reset={0.5} onChange={y => set({ y })} format={value => `${Math.round(value * 100)}%`} />

@@ -3,7 +3,7 @@ declare const process: {
 };
 
 /**
- * Motion design prompts for Claude Opus 5.5.
+ * Motion design prompts for Claude Opus 5.6.
  *
  * Two parts, kept apart on purpose:
  *

@@ -1,3 +1,4 @@
+import SpydaSelect from '../components/ui/SpydaSelect'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ElementType, FormEvent } from 'react'
 import { Link } from 'react-router-dom'
@@ -824,14 +825,10 @@ function ClaudeCostsTab() {
           <h2 id="claude-costs-heading" className="font-heading text-xl font-semibold">Claude costs</h2>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">What each Claude call really cost at Anthropic, from the token counts Claude returns, next to what Spyda charges. Calls on a user's own Claude key cost Spyda nothing and are listed separately.</p>
         </div>
-        <label className="flex items-center gap-2 text-xs text-muted-foreground">Period
-          <select value={days} onChange={event => setDays(Number(event.target.value))} className="h-9 rounded-lg border border-white/[0.1] bg-surface px-2 text-sm text-foreground">
-            <option value={1}>Last 24 hours</option>
-            <option value={7}>Last 7 days</option>
-            <option value={30}>Last 30 days</option>
-            <option value={365}>Last year</option>
-          </select>
-        </label>
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">Period
+          <SpydaSelect ariaLabel="Period" value={days} onChange={setDays} className="h-9 min-w-36 rounded-lg bg-white/[0.06] px-3 text-sm hover:bg-white/[0.1]"
+            options={[{ value: 1, label: 'Last 24 hours' }, { value: 7, label: 'Last 7 days' }, { value: 30, label: 'Last 30 days' }, { value: 365, label: 'Last year' }]} />
+        </div>
       </div>
 
       {error ? <p role="alert" className="mt-5 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p> : null}
@@ -879,7 +876,7 @@ function ClaudeCostsTab() {
               </tbody>
             </table>
           </div>
-          <p className="mt-3 text-xs text-muted-foreground">Priced at Claude Opus 5.5 and 5.6 rates: $4 per million tokens read, $20 per million written (reasoning counts as written), $5 per million cached, $0.20 per million read from cache. Motion studio stages are charged on the first run only; the two free reruns still cost Claude calls.</p>
+          <p className="mt-3 text-xs text-muted-foreground">Priced at Claude Opus 5.6 rates: $4 per million tokens read, $20 per million written (reasoning counts as written), $5 per million cached, $0.20 per million read from cache. Motion studio stages are charged on the first run only; the two free reruns still cost Claude calls.</p>
         </>
       ) : null}
     </section>

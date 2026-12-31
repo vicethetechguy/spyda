@@ -148,14 +148,14 @@ export default function StepRail({ animator, p, stage, list, expanded, spent, on
       <div className={`relative mt-2 flex flex-col gap-2 border-t border-white/10 pt-2.5 ${expanded ? 'px-3' : 'items-center px-1'}`}>
         {animator ? null : expanded ? (
           <div className="pill-label rounded-2xl bg-black/25 p-3 ring-1 ring-white/10">
-            <p className="flex items-center gap-1.5 text-[11.5px] font-semibold text-white"><Coins className="h-3.5 w-3.5 text-[#9dfab0]" /> {isFreePeriod() ? 'Free until January 1' : `${MOTION_TOTAL_CREDITS.toLocaleString()} credits a video`}</p>
+            <p className="flex items-center gap-1.5 text-[11.5px] font-semibold text-white"><Coins className="h-3.5 w-3.5 text-[#9dfab0]" /> {isFreePeriod() ? 'Free until January 31' : `${MOTION_TOTAL_CREDITS.toLocaleString()} credits a video`}</p>
             <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10">
               <div className="h-full rounded-full bg-[#9dfab0] transition-[width] duration-500" style={{ width: `${used * 100}%` }} />
             </div>
             <p className="mt-1.5 text-[10.5px] text-white/60">{isFreePeriod() ? 'No credits used' : `${spent.toLocaleString()} used · two free reworks per stage`}</p>
           </div>
         ) : (
-          <span title={isFreePeriod() ? 'Free until January 1' : `${spent.toLocaleString()} of ${MOTION_TOTAL_CREDITS.toLocaleString()} credits used`} className="grid h-10 w-10 place-items-center rounded-full bg-black/25 text-[#9dfab0] ring-1 ring-white/10"><Coins className="h-4 w-4" /></span>
+          <span title={isFreePeriod() ? 'Free until January 31' : `${spent.toLocaleString()} of ${MOTION_TOTAL_CREDITS.toLocaleString()} credits used`} className="grid h-10 w-10 place-items-center rounded-full bg-black/25 text-[#9dfab0] ring-1 ring-white/10"><Coins className="h-4 w-4" /></span>
         )}
         {actions ? (
           <div className="pill-label grid grid-cols-2 gap-2 text-[12.5px] font-semibold">
