@@ -22,16 +22,13 @@ function wrapText(context: CanvasRenderingContext2D, text: string, width: number
   return out
 }
 
-/** Draws a title onto the output at its frame of animation. */
-export function drawTitle(context: CanvasRenderingContext2D, raw: Title, t: number, W: number, H: number) {
-  const title = { ...TITLE_DEFAULTS, ...raw }
-  const frame = titleFrame(title, t)
-  if (!frame || frame.opacity <= 0.001) return
+type Frame = NonNullable<ReturnType<typeof titleFrame>>
+
+/** Sets the title's font, wraps its words and works out where the block sits. */
+function placeTitle(context: CanvasRenderingContext2D, title: Title, frame: Frame, W: number, H: number) {
   const look = titleLook(title.look)
   // A premium style moves its own letters, so the block itself keeps still.
   const size = title.size * H * (look ? 1 : frame.scale)
-  context.save()
-  context.globalAlpha = look ? 1 : frame.opacity
   context.font = `${title.italic ? 'italic ' : ''}${title.weight} ${size}px "${title.font}", sans-serif`
   ;(context as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = `${title.letterSpacing * size}px`
   context.textBaseline = 'middle'
@@ -40,12 +37,7 @@ export function drawTitle(context: CanvasRenderingContext2D, raw: Title, t: numb
   const main = title.uppercase ? title.text.toUpperCase() : title.text
   const prefix = speaker ? speaker + ' · ' : ''
   const text = prefix + main + (translation ? '\n' + translation : '')
-  const word = title.caption && title.captionMode && title.captionMode !== 'plain' ? activeWord(title, t) : -1
-  let tokenIndex = -(prefix.match(/\S+/g)?.length ?? 0)
   const lines = wrapText(context, text, Math.max(size * 2, title.maxWidth * W))
-  // Typewriter: reveal characters across the wrapped lines.
-  let budget = Math.ceil(text.replace(/\n/g, '').length * frame.reveal)
-  const shown = lines.map(line => { const part = line.text.slice(0, Math.max(0, budget)); budget -= line.text.length; return { ...line, text: part } })
   const lineGap = size * title.lineHeight
   const paragraphGap = size * title.paragraphSpacing
   const paragraphs = lines.length ? lines[lines.length - 1].paragraph : 0
@@ -57,7 +49,36 @@ export function drawTitle(context: CanvasRenderingContext2D, raw: Title, t: numb
   const padX = size * 0.45, padY = size * 0.25
   // Keep the block (and its pill) inside a small safe margin of the frame.
   const margin = W * 0.04 + (title.background ? padX : 0)
-  const left = widest + margin * 2 <= W ? clamp(cx - widest / 2, margin, W - margin - widest) : cx - widest / 2
+  const left = !title.free && widest + margin * 2 <= W ? clamp(cx - widest / 2, margin, W - margin - widest) : cx - widest / 2
+  /** The middle of the words as drawn, which the title turns about. */
+  const middle = look || title.caption || title.align !== 'center' ? left + widest / 2 : cx
+  return { look, size, main, prefix, text, lines, lineGap, paragraphGap, height, widest, cx, cy, left, middle, padX, padY }
+}
+
+/** Where a title sits once it has arrived, as shares of the frame: what you take hold of on the picture. */
+export function titleBounds(context: CanvasRenderingContext2D, raw: Title, W: number, H: number) {
+  const title = { ...TITLE_DEFAULTS, ...raw }
+  context.save()
+  const { size, height, widest, cy, middle, padX, padY } = placeTitle(context, title, { opacity: 1, dx: 0, dy: 0, scale: 1, reveal: 1 }, W, H)
+  context.restore()
+  const edge = title.background ? 1 : 0.35
+  return { x: middle / W, y: cy / H, width: (widest + padX * 2 * edge) / W, height: Math.max(size, height + padY * 2 * (title.background ? 1 : 0)) / H, rotate: title.rotate ?? 0 }
+}
+
+/** Draws a title onto the output at its frame of animation. */
+export function drawTitle(context: CanvasRenderingContext2D, raw: Title, t: number, W: number, H: number) {
+  const title = { ...TITLE_DEFAULTS, ...raw }
+  const frame = titleFrame(title, t)
+  if (!frame || frame.opacity <= 0.001) return
+  context.save()
+  const { look, size, main, prefix, text, lines, lineGap, paragraphGap, height, widest, cx, cy, left, middle, padX, padY } = placeTitle(context, title, frame, W, H)
+  context.globalAlpha = look ? 1 : frame.opacity
+  if (title.rotate) { context.translate(middle, cy); context.rotate((title.rotate * Math.PI) / 180); context.translate(-middle, -cy) }
+  const word = title.caption && title.captionMode && title.captionMode !== 'plain' ? activeWord(title, t) : -1
+  let tokenIndex = -(prefix.match(/\S+/g)?.length ?? 0)
+  // Typewriter: reveal characters across the wrapped lines.
+  let budget = Math.ceil(text.replace(/\n/g, '').length * frame.reveal)
+  const shown = lines.map(line => { const part = line.text.slice(0, Math.max(0, budget)); budget -= line.text.length; return { ...line, text: part } })
   if (title.background) {
     context.fillStyle = title.backgroundColor
     context.globalAlpha = frame.opacity * 0.62

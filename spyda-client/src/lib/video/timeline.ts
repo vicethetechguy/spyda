@@ -222,6 +222,10 @@ export type Title = {
   outlineColor: string
   outlineWidth: number
   shadow: boolean
+  /** Clockwise turn, in degrees. */
+  rotate?: number
+  /** Placed by hand on the picture: it goes exactly there, past the safe margins too. */
+  free?: boolean
   /** Lines wrap at this width (fraction of the frame). */
   maxWidth: number
   /** Made by Spyda AI's captions, so a new set of captions replaces it. */

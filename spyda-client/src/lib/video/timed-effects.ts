@@ -27,8 +27,8 @@ export function fitEffect<T extends { start: number; duration: number }>(item: T
 export const effectsAt = (effects: readonly TimedEffect[] | undefined, t: number) =>
   (effects ?? []).filter(item => t >= item.start && t < item.start + item.duration).sort((a, b) => a.start - b.start)
 
-/** Which row each effect sits in, so ones that overlap in time stay readable. */
-export function effectRows(effects: readonly TimedEffect[] | undefined) {
+/** Which row each effect (or title) sits in, so ones that overlap in time stay readable. */
+export function effectRows(effects: ReadonlyArray<{ id: string; start: number; duration: number }> | undefined) {
   const ends: number[] = []
   const rows = new Map<string, number>()
   for (const item of [...(effects ?? [])].sort((a, b) => a.start - b.start)) {

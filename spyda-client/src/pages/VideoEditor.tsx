@@ -6,7 +6,9 @@ import Waveform from '../components/video/Waveform'
 import VideoCutout from '../components/video/VideoCutout'
 import { MATTE_TYPE, matteIds, openMatte, type Matte } from '../lib/video/cutout'
 import CaptionStudio from '../components/video/CaptionStudio'
-import { drawTitle } from '../lib/video/draw-title'
+import { drawTitle, titleBounds } from '../lib/video/draw-title'
+import { clipBox, type StageItem, type StageMove } from '../lib/video/stage'
+import StageHandles from '../components/video/StageHandles'
 import { PREMIUM_EFFECTS, PREMIUM_TRANSITIONS, isPremiumEffect, isPremiumTransition } from '../lib/video/premium-fx'
 import { TITLE_LOOKS, titleLook } from '../lib/video/title-looks'
 import { EFFECT_LENGTH, EFFECT_MIN, effectRows, effectsAt, fitEffect, type TimedEffect } from '../lib/video/timed-effects'
@@ -613,12 +615,12 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
   }
   const lastSeek = useRef(new WeakMap<HTMLMediaElement, number>())
   const clock = useRef({ startedAt: 0, from: 0 })
-  const history = useRef({ past: [] as VideoProject[], future: [] as VideoProject[], key: '', at: 0 })
+  const history = useRef({ past: [] as VideoProject[], future: [] as VideoProject[], key: '', at: 0, /** A finger is down: the whole drag is one step, pauses and all. */ held: false, /** The project as it was when something on the picture was taken hold of: until it is let go, only the picture redraws. */ live: null as { project: VideoProject; future: VideoProject[] } | null })
   const pendingScroll = useRef<number | null>(null)
   const dragIndex = useRef<number | null>(null)
   const trimming = useRef(false)
   const projectRef = useRef(project)
-  projectRef.current = project
+  if (!history.current.live) projectRef.current = project
   const mediaRef = useRef(media)
   mediaRef.current = media
   const timeRef = useRef(time)
@@ -627,10 +629,10 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
   pageRef.current = page
   const { placed, total } = useMemo(() => layout(project.clips), [project.clips])
   const placedRef = useRef(placed)
-  placedRef.current = placed
+  if (!history.current.live) placedRef.current = placed
   const overlays = useMemo(() => placeOverlays(project.overlays), [project.overlays])
   const overlaysRef = useRef(overlays)
-  overlaysRef.current = overlays
+  if (!history.current.live) overlaysRef.current = overlays
   const end = Math.max(total, ...overlays.map(item => item.end), ...project.titles.map(title => title.start + title.duration), ...project.audio.map(item => item.start + item.out - item.in), 0)
   // The timeline fits the whole edit by default; Shift/Ctrl + wheel (or the slider) zooms.
   const lane = Math.max(100, viewWidth - GUTTER * 2)
@@ -649,7 +651,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
     if (next === current) return
     const memory = history.current
     const now = performance.now()
-    if (!(key && key === memory.key && now - memory.at < 900)) {
+    if (!(key && key === memory.key && (memory.held || now - memory.at < 900))) {
       memory.past.push(current)
       if (memory.past.length > 200) memory.past.shift()
     }
@@ -657,12 +659,18 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
     memory.at = now
     memory.future = []
     projectRef.current = next
+    if (memory.live) {
+      placedRef.current = layout(next.clips).placed
+      overlaysRef.current = placeOverlays(next.overlays)
+      return
+    }
     setProject(next)
     setHistoryTick(n => n + 1)
   }, [])
 
   const undo = useCallback(() => {
     const memory = history.current
+    if (memory.live) return
     const previous = memory.past.pop()
     if (!previous) return
     const current = projectRef.current
@@ -676,6 +684,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
 
   const redo = useCallback(() => {
     const memory = history.current
+    if (memory.live) return
     const following = memory.future.pop()
     if (!following) return
     const current = projectRef.current
@@ -1720,7 +1729,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
         if (FRAME_RATES.includes(data.fps as (typeof FRAME_RATES)[number])) setFps(data.fps as (typeof FRAME_RATES)[number])
         const nextQuality = QUALITIES.find(item => item.value === data.quality)
         if (nextQuality) setQuality(nextQuality.value)
-        history.current = { past: [], future: [], key: '', at: 0 }
+        history.current = { past: [], future: [], key: '', at: 0, held: false, live: null }
         projectRef.current = next
         setProject(next)
         setProjectName('Marketplace project')
@@ -2024,6 +2033,8 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
     if (saved) setNotice(`Exported a ${formatTime(length)} video at ${project.width} × ${project.height}, ${fps} fps.`)
   }
 
+  const nudgeRef = useRef((_dx: number, _dy: number) => {})
+
   /* ── keyboard ────────────────────────────────────────────────────── */
 
   useEffect(() => {
@@ -2044,6 +2055,12 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
       if (mod && key === 'y') { event.preventDefault(); redo(); return }
       if (mod && key === 'd') { event.preventDefault(); duplicateSelected(); return }
       if (mod) return
+      if (event.altKey) {
+        const step = event.shiftKey ? 0.02 : 0.002
+        const way = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, [number, number]>)[event.key]
+        if (way) { event.preventDefault(); nudgeRef.current(way[0] * step, way[1] * step * (format.width / format.height)) }
+        return
+      }
       if (event.key === ' ') { event.preventDefault(); if (playing) stop(); else play() }
       if (key === 's') { event.preventDefault(); split() }
       if (key === 'm') { event.preventDefault(); addMarker() }
@@ -2076,21 +2093,39 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
     return best
   }
 
-  const dragStart = (event: ReactPointerEvent, apply: (dx: number) => void, key: string) => {
+  const dragStart = (event: ReactPointerEvent, apply: (dx: number) => void, key: string, onTap?: () => void) => {
     event.preventDefault()
     event.stopPropagation()
-    const x0 = event.clientX
+    const x0 = event.clientX, pointer = event.pointerId
+    let moved = false
     history.current.key = ''
-    const move = (moveEvent: PointerEvent) => apply((moveEvent.clientX - x0) / zoomRef.current)
-    const up = () => {
+    history.current.held = true
+    const move = (moveEvent: PointerEvent) => {
+      if (moveEvent.pointerId !== pointer) return
+      // A tap that trembles is still a tap.
+      if (!moved && Math.abs(moveEvent.clientX - x0) < 3) return
+      moved = true
+      apply((moveEvent.clientX - x0) / zoomRef.current)
+    }
+    const up = (upEvent: PointerEvent) => {
+      if (upEvent.pointerId !== pointer) return
       trimming.current = false
       history.current.key = ''
+      history.current.held = false
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
+      if (!moved && upEvent.type === 'pointerup') onTap?.()
     }
     void key
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
+  }
+  /** Brings the playhead to something tapped on the timeline, so it is on the picture, ready to move. */
+  const showOnPicture = (start: number, length: number) => {
+    if (playing || (timeRef.current >= start + Math.min(0.3, length / 3) && timeRef.current < start + length)) return
+    seek(start + Math.min(1.2, length / 2))
   }
 
   const trimClip = (event: ReactPointerEvent, clip: Clip, side: 'in' | 'out') => {
@@ -2121,11 +2156,14 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
   const overlayLanes = [3, 2].filter(track => carrying || overlays.some(item => (item.clip.track ?? 2) === track))
   const showTitles = project.titles.length > 0 || dropAt?.kind === 'title'
   const effectLanes = effectRows(project.effects)
+  /** Titles on screen together each get a row, so none hides another. */
+  const titleLanes = effectRows(project.titles)
+  const titleRowCount = showTitles ? Math.max(1, titleLanes.count) : 0
   /** One row to receive an effect while one is being dragged in. */
   const effectRowCount = Math.max(effectLanes.count, dropAt?.kind === 'effect' ? 1 : 0)
   const soundLanes = (['voice', 'music', 'sfx'] as const).filter(lane => carrying || project.audio.some(track => (track.lane ?? 'music') === lane))
   const soundHeight = (lane: AudioLane) => (lane === 'sfx' ? LANE.sfx : LANE.sound)
-  const tracksHeight = LANE.ruler + LANE.overlay * overlayLanes.length + LANE.video + effectRowCount * LANE.titles + (showTitles ? LANE.titles : 0) + soundLanes.reduce((sum, lane) => sum + soundHeight(lane), 0) + (zoomState.fit ? 6 : LANE.foot)
+  const tracksHeight = LANE.ruler + LANE.overlay * overlayLanes.length + LANE.video + effectRowCount * LANE.titles + titleRowCount * LANE.titles + soundLanes.reduce((sum, lane) => sum + soundHeight(lane), 0) + (zoomState.fit ? 6 : LANE.foot)
 
   const trimOverlay = (event: ReactPointerEvent, clip: Clip, side: 'in' | 'out') => {
     const info = mediaFor(clip)
@@ -2189,8 +2227,142 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
     if (event.dataTransfer.files.length) void importFiles([...event.dataTransfer.files], track === 'v2' || track === 'v3' ? { at: t, track: track === 'v2' ? 2 : 3 } : track === 'voice' || track === 'music' || track === 'sfx' ? { at: t, index: insertIndex(t), lane: track } : { index: insertIndex(t), at: t })
   }
 
-  /* ── dragging titles and clips in the preview ────────────────────── */
+  /* ── hands on the picture: select, move, resize, turn ─────────────── */
 
+  /** Pages where things on the picture can be taken hold of; elsewhere a tap plays. */
+  const touchable = (page === 'edit' || page === 'cut') && exporting == null && !picking
+  const measure = useRef<CanvasRenderingContext2D | null>(null)
+  const stageBox = (title: Title) => {
+    const shown = followTitle(title, time, format.width / format.height)
+    if (!shown) return null
+    measure.current ??= document.createElement('canvas').getContext('2d')
+    return measure.current ? titleBounds(measure.current, shown, format.width, format.height) : null
+  }
+  const stageItems: StageItem[] = []
+  if (touchable) {
+    for (const title of project.titles) {
+      // Not while it is still invisible, on its way in or out.
+      if ((titleFrame(title, time)?.opacity ?? 0) < 0.05) continue
+      const box = stageBox(title)
+      if (box) stageItems.unshift({ kind: 'title', id: title.id, name: title.text.split('\n')[0], caption: Boolean(title.caption), ...box })
+    }
+    const under = overlays.filter(item => time >= item.start && time < item.end).sort((x, y) => (x.clip.track ?? 2) - (y.clip.track ?? 2)).reverse()
+    const main = mainAt(time)
+    for (const item of main ? [...under, main] : under) {
+      const info = mediaFor(item.clip)
+      if (!info?.width || !info.height) continue
+      const aspect = format.width / format.height
+      stageItems.push({ kind: 'clip', id: item.clip.id, name: info.name, main: item === main, ...clipBox(movedLayer(item, time, info, aspect).transform, item.clip.fit, info.width / info.height, aspect) })
+    }
+  }
+  /** While a finger is on the picture the side panel keeps still, so nothing slides away under it. */
+  const [handling, setHandling] = useState(false)
+  /** Takes hold of something on the picture. What it returns moves it, counted from here. */
+  const grabStage = (item: StageItem) => {
+    const key = `stage:${item.id}`
+    const now = projectRef.current
+    history.current.key = ''
+    history.current.held = true
+    history.current.live = { project: now, future: history.current.future }
+    if (item.kind === 'title') {
+      const from = now.titles.find(title => title.id === item.id)
+      const box = from && stageBox(from), shown = from && followTitle(from, time, format.width / format.height)
+      if (!from || !box || !shown) return () => item
+      const origin = { ...TITLE_DEFAULTS, ...from }
+      // It may have been drawn a little inside the safe margin: start from where it is seen.
+      const x = origin.x + box.x - shown.x, y = origin.y + box.y - shown.y
+      // Captions placed together stay together.
+      const group = new Set(from.caption ? now.titles.filter(title => title.caption && title.x === from.x && title.y === from.y && title.size === from.size).map(title => title.id) : [from.id])
+      return (move: StageMove) => {
+        const patch: Partial<Title> = {}
+        if (move.dx || move.dy) Object.assign(patch, { x: x + move.dx, y: y + move.dy, free: true })
+        if (move.scale !== 1) {
+          const size = clamp(origin.size * move.scale, 0.012, 1)
+          Object.assign(patch, { x, y, free: true, size, maxWidth: (origin.maxWidth * size) / origin.size })
+        }
+        if (move.stretch !== 1) Object.assign(patch, { x, y, free: true, maxWidth: clamp(box.width * move.stretch, 0.05, 3) })
+        if (move.turn) patch.rotate = (from.rotate ?? 0) + move.turn
+        if (move.scale !== 1 && (move.dx || move.dy)) Object.assign(patch, { x: x + move.dx, y: y + move.dy })
+        // Back where it began counts too: the last step may have left it elsewhere.
+        change(current => ({ ...current, titles: current.titles.map(title => (group.has(title.id) ? { ...title, x: from.x, y: from.y, size: from.size, maxWidth: from.maxWidth, rotate: from.rotate, free: from.free, ...patch } : title)) }), key)
+        draw(time)
+        const after = projectRef.current.titles.find(title => title.id === item.id)
+        return { ...item, ...(after && stageBox(after)) }
+      }
+    }
+    const clip = [...now.clips, ...(now.overlays ?? [])].find(entry => entry.id === item.id)
+    if (!clip) return () => item
+    const own = { ...IDENTITY_TRANSFORM, ...clip.transform, ...keyframeValues(clip, localTime(clip)) }
+    return (move: StageMove) => {
+      updateTransform(clip, { x: own.x + move.dx, y: own.y + move.dy, scale: clamp(own.scale * move.scale, 0.03, 12), rotate: own.rotate + move.turn }, key)
+      draw(time)
+      const after = placedOf(clip.id), info = mediaFor(clip), aspect = format.width / format.height
+      return after && info?.width && info.height ? { ...item, ...clipBox(movedLayer(after, time, info, aspect).transform, clip.fit, info.width / info.height, aspect) } : item
+    }
+  }
+  /** Lets go: the rest of the editor catches up with the picture. */
+  const releaseStage = () => {
+    const memory = history.current, live = memory.live
+    memory.key = ''
+    memory.held = false
+    memory.live = null
+    if (!live || live.project === projectRef.current) return
+    setProject(projectRef.current)
+    setHistoryTick(n => n + 1)
+  }
+  /** Escape in the middle of a drag: back to how it was, as if it never happened. */
+  const cancelStage = () => {
+    const memory = history.current, live = memory.live
+    if (!live || live.project === projectRef.current) return
+    memory.past.pop()
+    memory.future = live.future
+    projectRef.current = live.project
+    placedRef.current = layout(live.project.clips).placed
+    overlaysRef.current = placeOverlays(live.project.overlays)
+    draw(time)
+  }
+  const editTitleOnStage = (id: string) => {
+    if (playing) stop()
+    if (page !== 'edit') goToPage('edit')
+    setSelection({ kind: 'title', id })
+    setTab('titles'); openLeft(); editWords()
+  }
+  /** A copy beside the original, at the same moment, so you see it appear. */
+  const duplicateOnStage = () => {
+    const title = selectedTitle
+    if (title && !title.caption) {
+      const copy = { ...structuredClone(title), id: newId('title'), x: title.x + 0.04, y: title.y + 0.06, free: true }
+      change(current => ({ ...current, titles: [...current.titles, copy] }))
+      setSelection({ kind: 'title', id: copy.id })
+      return
+    }
+    const overlay = selection?.kind === 'clip' ? project.overlays?.find(clip => clip.id === selection.id) : undefined
+    if (overlay && (overlay.track ?? 2) === 2 && !overlay.keyframes?.length) {
+      const move = { ...IDENTITY_TRANSFORM, ...overlay.transform }
+      const copy: Clip = { ...structuredClone(overlay), id: newId('clip'), track: 3, transform: { ...move, x: move.x + 0.04, y: move.y + 0.06 } }
+      change(current => ({ ...current, overlays: [...(current.overlays ?? []), copy] }))
+      setSelection({ kind: 'clip', id: copy.id })
+      return
+    }
+    duplicateSelected()
+  }
+  /** Moves what is selected on the picture a hair (Alt + arrows). */
+  const nudge = (dx: number, dy: number) => {
+    const item = stageItems.find(entry => entry.id === selection?.id)
+    if (!item) return
+    // Presses in quick succession are one undo step.
+    const key = history.current.key
+    const apply = grabStage(item)
+    history.current.key = key
+    history.current.held = false
+    apply({ dx, dy, scale: 1, turn: 0, stretch: 1 })
+    const merged = history.current.key
+    releaseStage()
+    history.current.key = merged
+  }
+  nudgeRef.current = nudge
+
+  /** The picture itself: picks a screen colour, or plays and pauses on pages without hands on it. */
   const onPreviewPointerDown = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     const rect = event.currentTarget.getBoundingClientRect()
     if (pickingRef.current && selectedClip) {
@@ -2208,30 +2380,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
       setPicking(false)
       return
     }
-    const x0 = event.clientX, y0 = event.clientY
-    const title = selectedTitle
-    const clip = selection?.kind === 'clip' ? selectedClip : null
-    const origin = title ? { x: title.x, y: title.y } : clip ? { x: clip.transform?.x ?? 0, y: clip.transform?.y ?? 0 } : null
-    let moved = false
-    history.current.key = ''
-    const move = (moveEvent: PointerEvent) => {
-      const dx = (moveEvent.clientX - x0) / rect.width, dy = (moveEvent.clientY - y0) / rect.height
-      if (!moved && Math.hypot(moveEvent.clientX - x0, moveEvent.clientY - y0) < 4) return
-      moved = true
-      if (!origin) return
-      // Snap to the centre lines.
-      const snapTo = (value: number, centre: number) => (Math.abs(value - centre) < 0.012 ? centre : value)
-      if (title) updateTitle(title.id, { x: snapTo(origin.x + dx, 0.5), y: snapTo(origin.y + dy, 0.5) }, `move:${title.id}`)
-      else if (clip) updateTransform(clip, { x: snapTo(origin.x + dx, 0), y: snapTo(origin.y + dy, 0) }, `move:${clip.id}`)
-    }
-    const up = () => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-      history.current.key = ''
-      if (!moved) { if (playing) stop(); else play() }
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
+    if (event.button === 0) { if (playing) stop(); else play() }
   }
 
   /* ── layout ──────────────────────────────────────────────────────── */
@@ -2339,7 +2488,9 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
     (page === 'cut' ? setCutAiOpen : page === 'edit' ? setEditAiOpen : setAssistOpen)(open)
     if (open) shell.closeSheet()
   }
-  const showRight = !aiOpen && page !== 'cut' && shell.right && (page !== 'edit' || shell.compact || selection != null || detailsAsked)
+  const detailsWanted = useRef(false)
+  if (!handling) detailsWanted.current = selection != null || detailsAsked
+  const showRight = !aiOpen && page !== 'cut' && shell.right && (page !== 'edit' || shell.compact || detailsWanted.current)
   const showLeft = shell.left && !(shell.compact ? aiOpen : shell.narrow && (aiOpen || showRight))
   const closeLeft = () => shell.set('left', false)
   const closeRight = () => { setDetailsAsked(false); shell.set('right', false) }
@@ -2913,23 +3064,32 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
             <canvas ref={ambientRef} aria-hidden="true" width={64} height={36} className="studio-ambient" />
             {/* Zoom into the frame (Ctrl + scroll, or the controls) to check a detail up close. */}
             <ZoomViewport className="flex-1" aspect={format.width / format.height} padding={shell.compact ? 8 : 10} spacePan={false}>
-              {() => (
-                <canvas
-                  ref={outputRef}
-                  className={`block h-full w-full rounded-[14px] bg-black shadow-[0_18px_50px_rgba(0,0,0,0.55)] ${selectedTitle || selection?.kind === 'clip' ? 'cursor-move' : 'cursor-pointer'}`}
-                  onPointerDown={onPreviewPointerDown}
-                  onDoubleClick={event => {
-                    // The text nearest the pointer opens for editing.
-                    const box = event.currentTarget.getBoundingClientRect()
-                    const y = (event.clientY - box.top) / box.height
-                    const near = project.titles.filter(title => !title.caption && time >= title.start && time < title.start + title.duration)
-                      .map(title => ({ title, far: Math.abs(title.y - y) - (title.size * title.text.split('\n').length) / 2 })).sort((a, b) => a.far - b.far)[0]
-                    if (!near || near.far > 0.06 || page !== 'edit') return
-                    if (playing) stop()
-                    setSelection({ kind: 'title', id: near.title.id })
-                    setTab('titles'); openLeft(); editWords()
-                  }}
-                />
+              {stageWidth => (
+                <>
+                  <canvas ref={outputRef} className={`block h-full w-full rounded-[14px] bg-black shadow-[0_18px_50px_rgba(0,0,0,0.55)] ${picking ? 'cursor-crosshair touch-none' : 'cursor-pointer'}`} onPointerDown={onPreviewPointerDown} />
+                  {touchable && stageItems.length ? (
+                    <StageHandles
+                      items={stageItems}
+                      selected={selection?.kind === 'title' || selection?.kind === 'clip' ? selection.id : null}
+                      width={stageWidth}
+                      aspect={format.width / format.height}
+                      playing={playing}
+                      onPause={stop}
+                      onHold={setHandling}
+                      onSelect={item => setSelection(item && { kind: item.kind, id: item.id })}
+                      onGrab={grabStage}
+                      onRelease={releaseStage}
+                      onCancel={cancelStage}
+                      onEdit={item => editTitleOnStage(item.id)}
+                      onDuplicate={duplicateOnStage}
+                      onDelete={removeSelected}
+                      onReset={(() => {
+                        const clip = selection?.kind === 'clip' ? selectedClip : null, move = clip?.transform
+                        return clip && move && !clip.keyframes?.length && (move.x || move.y || move.rotate || move.scale !== 1) ? () => updateTransform(clip, { x: 0, y: 0, scale: 1, rotate: 0 }) : undefined
+                      })()}
+                    />
+                  ) : null}
+                </>
               )}
             </ZoomViewport>
             {!project.clips.length ? (
@@ -3409,7 +3569,8 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
                   </div>
                   <Slider label="Across" value={title.x} min={0} max={1} step={0.005} reset={0.5} onChange={x => set({ x })} format={value => `${Math.round(value * 100)}%`} />
                   <Slider label="Down" value={title.y} min={0} max={1} step={0.005} reset={0.5} onChange={y => set({ y })} format={value => `${Math.round(value * 100)}%`} />
-                  <p className="text-[9px] leading-3 text-muted-foreground">Or drag the title in the preview.</p>
+                  <Slider label="Turn" value={title.rotate ?? 0} min={-180} max={180} step={1} reset={0} onChange={rotate => set({ rotate })} format={value => `${Math.round(value)}°`} />
+                  <p className="text-[9px] leading-3 text-muted-foreground">Or drag, resize and turn it right on the picture.</p>
                 </Section>
                 <Section title="Timing & animation">
                   {!title.look ? <div className="grid grid-cols-3 gap-1">
@@ -3476,6 +3637,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
                 <li><b className="text-foreground">Ctrl+Z</b> undo · <b className="text-foreground">Ctrl+Shift+Z</b> redo · <b className="text-foreground">Ctrl+D</b> duplicate</li>
                 <li><b className="text-foreground">← →</b> one frame · <b className="text-foreground">Shift</b> one second</li>
                 <li><b className="text-foreground">Shift/Ctrl + wheel</b> zoom the timeline · <b className="text-foreground">\</b> fit</li>
+                <li>Tap anything on the picture to move, resize or turn it · <b className="text-foreground">Alt + arrows</b> nudge it</li>
                 <li>Drag media onto a track · drag a clip&apos;s edges to trim · drag clips to reorder</li>
               </ul>
             </div>
@@ -3498,7 +3660,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
             {overlayLanes.map(track => <span key={track} className="text-[10px] font-semibold" style={{ height: LANE.overlay }} title={`Video track ${track}: drawn on top of the tracks below it`}>V{track}</span>)}
             <span style={{ height: LANE.video }} title="Main video track (V1)"><Clapperboard className="h-4 w-4" /></span>
             {effectRowCount ? <span style={{ height: effectRowCount * LANE.titles }} title="Effects"><Sparkles className="h-3.5 w-3.5" /></span> : null}
-            {showTitles ? <span style={{ height: LANE.titles }} title="Titles"><Type className="h-3.5 w-3.5" /></span> : null}
+            {showTitles ? <span style={{ height: titleRowCount * LANE.titles }} title="Titles"><Type className="h-3.5 w-3.5" /></span> : null}
             {soundLanes.map(lane => <span key={lane} style={{ height: soundHeight(lane) }} title={lane === 'voice' ? 'Voice' : lane === 'music' ? 'Music' : 'Sound effects'}>{lane === 'voice' ? <Mic className="h-3.5 w-3.5" /> : lane === 'music' ? <MusicNote className="h-3.5 w-3.5" /> : <Zap className="h-3.5 w-3.5" />}</span>)}
           </div>
           <div className="flex min-w-0 flex-1 flex-col">
@@ -3574,7 +3736,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
                           onPointerDown={event => {
                             setSelection({ kind: 'clip', id: item.clip.id })
                             const start = item.start
-                            dragStart(event, dx => updateClip(item.clip.id, { start: snap(Math.max(0, start + dx), item.clip.id) }, `drag:${item.clip.id}`), `drag:${item.clip.id}`)
+                            dragStart(event, dx => updateClip(item.clip.id, { start: snap(Math.max(0, start + dx), item.clip.id) }, `drag:${item.clip.id}`), `drag:${item.clip.id}`, () => showOnPicture(item.start, item.length))
                           }}
                           className={`group timeline-tile absolute top-[2px] cursor-grab active:cursor-grabbing ${selected ? 'is-selected touch-none' : ''}`}
                           style={{ height: LANE.overlay - 4, left: item.start * zoom, width: Math.max(8, item.length * zoom), backgroundImage: info?.thumbnail ? `url(${info.thumbnail})` : undefined, backgroundSize: 'auto 100%', backgroundRepeat: 'repeat-x', backgroundColor: '#1a1530' }}
@@ -3683,7 +3845,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
               </div> : null}
 
               {/* Titles */}
-              {showTitles ? <div className="relative" style={{ height: LANE.titles }} onPointerDown={event => { if (event.target === event.currentTarget) setSelection(null) }}>
+              {showTitles ? <div className="relative" style={{ height: titleRowCount * LANE.titles }} onPointerDown={event => { if (event.target === event.currentTarget) setSelection(null) }}>
                 {project.titles.map(title => {
                   const selected = selection?.kind === 'title' && selection.id === title.id
                   return (
@@ -3692,11 +3854,11 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
                       onPointerDown={event => {
                         setSelection({ kind: 'title', id: title.id })
                         const start = title.start
-                        dragStart(event, dx => updateTitle(title.id, { start: snap(Math.max(0, start + dx), title.id) }, `drag:${title.id}`), `drag:${title.id}`)
+                        dragStart(event, dx => updateTitle(title.id, { start: snap(Math.max(0, start + dx), title.id) }, `drag:${title.id}`), `drag:${title.id}`, () => showOnPicture(title.start, title.duration))
                       }}
                       title={`${title.text.split('\n')[0]}: drag to move, drag the end to change its length`}
-                      className={`timeline-chip absolute top-[2px] px-2.5 text-[10px] font-semibold [--chip:124,199,255] ${selected ? 'is-selected touch-none' : ''}`}
-                      style={{ height: LANE.titles - 4, left: title.start * zoom, width: Math.max(16, title.duration * zoom) }}
+                      className={`timeline-chip absolute px-2.5 text-[10px] font-semibold [--chip:124,199,255] ${selected ? 'is-selected touch-none' : ''}`}
+                      style={{ height: LANE.titles - 4, top: (titleLanes.rows.get(title.id) ?? 0) * LANE.titles + 2, left: title.start * zoom, width: Math.max(16, title.duration * zoom) }}
                     >
                       <span className="truncate">{title.text.split('\n')[0]}</span>
                       <span onPointerDown={event => { const duration = title.duration; dragStart(event, dx => updateTitle(title.id, { duration: Math.max(0.5, snap(title.start + duration + dx, title.id) - title.start) }, `len:${title.id}`), `len:${title.id}`) }} className="timeline-grip right-0" />

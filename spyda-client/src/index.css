@@ -1183,6 +1183,31 @@
 @container (max-width: 860px) { .video-transport .transport-extra { display: none; } }
 @container (min-width: 1240px) { .studio-card .video-transport .transport-label { display: inline; } }
 
+/* Hands on the picture: the frame and handles of what is selected. */
+.stage-frame { fill: none; stroke: #9dfab0; stroke-width: 1.75; filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.55)); }
+.stage-hover { fill: rgba(157, 250, 176, 0.07); stroke: rgba(157, 250, 176, 0.7); stroke-width: 1.25; }
+.stage-guide { stroke: #9dfab0; stroke-width: 1.25; stroke-dasharray: 5 4; filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.7)); }
+.stage-grab { position: absolute; z-index: 2; display: flex; width: 28px; height: 28px; margin: -14px 0 0 -14px; align-items: center; justify-content: center; touch-action: none; }
+.stage-grab > i { display: flex; width: 12px; height: 12px; align-items: center; justify-content: center; border-radius: 50%; background: #fff; box-shadow: 0 1px 5px rgba(0, 0, 0, 0.55); transition: scale 120ms ease; }
+.stage-grab--side { z-index: 1; }
+.stage-grab--side > i { width: 6px; height: 18px; border-radius: 6px; }
+.stage-grab--turn { cursor: grab; }
+.stage-grab--turn > i { width: 22px; height: 22px; color: #0b130e; }
+.stage-grab:active > i { scale: 1.2; }
+@media (hover: hover) { .stage-grab:hover > i { scale: 1.2; } }
+.stage-bar { position: absolute; z-index: 3; display: flex; gap: 2px; border-radius: 12px; background: rgba(16, 21, 18, 0.94); padding: 3px; color: #fff; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); transform: translateX(-50%); animation: spyda-tip-in 120ms ease-out; }
+.stage-bar button { display: flex; width: 34px; height: 30px; align-items: center; justify-content: center; border-radius: 9px; transition: background-color 120ms ease; }
+.stage-bar button:active { background: rgba(255, 255, 255, 0.2); }
+@media (hover: hover) { .stage-bar button:hover { background: rgba(255, 255, 255, 0.13); } }
+.stage-readout { position: absolute; z-index: 3; border-radius: 8px; background: rgba(16, 21, 18, 0.9); padding: 2px 8px; color: #fff; font-size: 11px; font-variant-numeric: tabular-nums; font-weight: 600; line-height: 18px; pointer-events: none; transform: translate(-50%, -50%); white-space: nowrap; }
+@media (pointer: coarse) {
+  .stage-grab { width: 40px; height: 40px; margin: -20px 0 0 -20px; }
+  .stage-grab > i { width: 15px; height: 15px; }
+  .stage-grab--side > i { width: 7px; height: 22px; }
+  .stage-grab--turn > i { width: 25px; height: 25px; }
+  .stage-bar button { width: 42px; height: 34px; }
+}
+
 /* Timeline pieces */
 .studio-bottom { position: relative; z-index: 0; isolation: isolate; }
 .timeline-tile { overflow: hidden; border-radius: 11px; background-color: #1d2723; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16); }
