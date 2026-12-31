@@ -100,7 +100,7 @@ export default function LandingHeader({ onInstall }: { onInstall: (() => void) |
             <Link to="/auth" className={`${link} hidden sm:flex`}>Sign in</Link>
             <Link to="/auth" className="lp-soft-button inline-flex h-10 items-center rounded-[7px] px-4 text-[13.5px] font-semibold text-white">Open Spyda</Link>
             <button type="button" onClick={() => setOpen(value => !value)} aria-label={open ? 'Close menu' : 'Open menu'} aria-expanded={open} className="-mr-2 grid h-11 w-11 place-items-center lg:hidden">
-              {open ? <X className="h-5 w-5" /> : <span aria-hidden="true" className="grid gap-[6px]"><span className="h-[2px] w-5 rounded bg-white" /><span className="ml-1.5 h-[2px] w-3.5 rounded bg-white" /></span>}
+              {open ? <X className="h-5 w-5" /> : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" className="h-6 w-6"><path d="M21 8.5H3M21 15.5H10" /></svg>}
             </button>
           </div>
         </div>
