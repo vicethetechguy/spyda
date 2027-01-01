@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { SOUND_CATEGORIES } from '../../lib/video/sound-effects'
 import { formatTime, type AudioTrackItem, type MediaItem, type SoundLane, type SoundMix } from '../../lib/video/timeline'
 import { Mic, MusicNote, Pause, Play, Trash2, Upload, Zap, Clapperboard } from '../ui/icons'
+import type { Song } from '../../lib/video/songs'
+import MusicLibrary from './MusicLibrary'
 import VolumeSlider from './VolumeSlider'
 
 /**
@@ -71,11 +73,13 @@ export default function SoundPage(props: {
   onUpdate: (id: string, patch: Partial<AudioTrackItem>, key?: string) => void
   onRemove: (id: string) => void
   onImport: () => void
+  /** Puts a song from the music library on the music track. */
+  onSong: (song: Song, progress: (share: number) => void) => Promise<void>
   /** Opens the voice recorder. */
   onRecord?: () => void
 }) {
-  const { media, audio, videoClipsWithSound, sound, onSound, duck, onDuck, time, end, playing, onPlay, onStop, onSeek, levels, onAdd, onUpdate, onRemove, onImport, onRecord } = props
-  const [filter, setFilter] = useState<'all' | 'music' | 'sfx'>('all')
+  const { media, audio, videoClipsWithSound, sound, onSound, duck, onDuck, time, end, playing, onPlay, onStop, onSeek, levels, onAdd, onUpdate, onRemove, onImport, onSong, onRecord } = props
+  const [filter, setFilter] = useState<'songs' | 'all' | 'music' | 'sfx'>('songs')
   const [listening, setListening] = useState<string | null>(null)
   const preview = useRef<HTMLAudioElement | null>(null)
   useEffect(() => () => preview.current?.pause(), [])
@@ -106,9 +110,9 @@ export default function SoundPage(props: {
             <button type="button" onClick={onImport} className="inline-flex h-7 items-center gap-1 rounded-md bg-white/[0.06] px-2 text-[10px] font-semibold hover:bg-white/[0.1]"><Upload className="h-3 w-3" /> Import</button>
           </div>
         </div>
-        <div role="radiogroup" aria-label="Show" className="mb-2 grid grid-cols-3 gap-0.5 rounded-md bg-white/[0.04] p-0.5">
-          {([['all', 'All'], ['music', 'Music & voice'], ['sfx', 'Effects']] as const).map(([id, label]) => (
-            <button key={id} type="button" role="radio" aria-checked={filter === id} onClick={() => setFilter(id)} className={`h-6 rounded text-[10px] font-semibold ${filter === id ? 'bg-white/[0.12] text-foreground' : 'text-muted-foreground hover:text-foreground'}`}>{label}</button>
+        <div role="radiogroup" aria-label="Show" className="mb-2 grid grid-cols-4 gap-0.5 rounded-md bg-white/[0.04] p-0.5">
+          {([['songs', 'Songs'], ['all', 'All'], ['music', 'Yours'], ['sfx', 'Effects']] as const).map(([id, label]) => (
+            <button key={id} type="button" role="radio" aria-checked={filter === id} onClick={() => { preview.current?.pause(); setListening(null); setFilter(id) }} className={`h-6 rounded text-[10px] font-semibold ${filter === id ? 'bg-white/[0.12] text-foreground' : 'text-muted-foreground hover:text-foreground'}`}>{label}</button>
           ))}
         </div>
         {filter === 'sfx' && groups.length ? (
@@ -118,7 +122,7 @@ export default function SoundPage(props: {
             ))}
           </div>
         ) : null}
-        <ul className="space-y-1.5">
+        {filter === 'songs' ? <MusicLibrary onAdd={onSong} onListen={onStop} /> : <ul className="space-y-1.5">
           {library.map(item => (
             <li key={item.id} className="rounded-lg border border-white/[0.07] bg-black/20 p-1.5">
               <div className="flex items-center gap-2">
@@ -140,7 +144,7 @@ export default function SoundPage(props: {
             </li>
           ))}
           {!library.length ? <li><button type="button" onClick={onImport} className="w-full rounded-lg border border-dashed border-white/[0.14] px-3 py-6 text-[10px] text-muted-foreground hover:border-primary/50">Import music or a voice-over (MP3, WAV, M4A)</button></li> : null}
-        </ul>
+        </ul>}
       </aside>
 
       {/* Tracks */}

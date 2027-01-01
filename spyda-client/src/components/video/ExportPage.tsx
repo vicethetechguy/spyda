@@ -26,7 +26,7 @@ const PRESETS: Preset[] = [
 export type ExportRequest = { from: number; to: number; name: string }
 export type ExportRecord = { name: string; length: number; size: string; at: string }
 
-export default function ExportPage({ projectName, format, onFormat, fps, onFps, quality, qualities, onQuality, end, clipCount, cover, exporting, onExport, history }: {
+export default function ExportPage({ projectName, format, onFormat, fps, onFps, quality, qualities, onQuality, end, clipCount, cover, exporting, onExport, history, credits }: {
   projectName: string
   format: FormatId
   onFormat: (id: FormatId) => void
@@ -41,7 +41,11 @@ export default function ExportPage({ projectName, format, onFormat, fps, onFps, 
   exporting: number | null
   onExport: (request: ExportRequest) => void
   history: ExportRecord[]
+  /** The credits owed for library songs in the edit. */
+  credits: string[]
 }) {
+  const [copied, setCopied] = useState<'yes' | 'no' | null>(null)
+  useEffect(() => setCopied(null), [credits.length])
   const [range, setRange] = useState<'all' | 'part'>('all')
   const [from, setFrom] = useState('0')
   const [to, setTo] = useState(end.toFixed(1))
@@ -155,6 +159,20 @@ export default function ExportPage({ projectName, format, onFormat, fps, onFps, 
             </button>
             {!clipCount ? <p className="mt-2 text-center text-[11px] text-muted-foreground">Add a clip on the Edit page first.</p> : null}
           </div>
+
+          {credits.length ? (
+            <div className="rounded-xl bg-primary/[0.1] p-4">
+              <div className="flex items-center gap-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-[12px] font-semibold">Credit the music</p>
+                  <p className="mt-0.5 text-[11px] text-muted-foreground">Paste this in your video's description. It is what makes the music free.</p>
+                </div>
+                <button type="button" onClick={() => { navigator.clipboard.writeText(credits.join('\n\n')).then(() => setCopied('yes'), () => setCopied('no')) }} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-primary px-3.5 text-[11px] font-semibold text-primary-foreground active:scale-[0.97]">{copied === 'yes' ? <><Check className="h-3.5 w-3.5" /> Copied</> : 'Copy credit'}</button>
+              </div>
+              <p className="mt-3 select-text whitespace-pre-line break-words text-[11px] leading-4 text-muted-foreground">{credits.join('\n\n')}</p>
+              {copied === 'no' ? <p className="mt-2 text-[11px]">Select the text above to copy it.</p> : null}
+            </div>
+          ) : null}
 
           {history.length ? (
             <div>

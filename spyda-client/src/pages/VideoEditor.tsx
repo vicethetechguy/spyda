@@ -3,6 +3,8 @@ import ElementsButton from '../components/editor/ElementsButton'
 import AiDirector from '../components/video/AiDirector'
 import { PanelHead, StudioDock, useStudioPanels, type DockItem } from '../components/video/StudioShell'
 import Waveform from '../components/video/Waveform'
+import MusicLibrary from '../components/video/MusicLibrary'
+import { fetchSong, musicCredits, songCredit, songPlacement, type Song } from '../lib/video/songs'
 import { ApplyAll, ApplyAllRow } from '../components/video/ApplyAll'
 import { applyClipPart, applySoundPart, applyTitlePart, clipReach, soundReach, titleReach, type ClipPart, type SoundPart, type TitlePart } from '../lib/video/apply-all'
 import { CardArt, Filmstrip, type Art } from '../components/video/ClipPictures'
@@ -162,7 +164,7 @@ function SoundWave({ seed }: { seed: string }) {
   )
 }
 
-type LeftTab = 'media' | 'timeline' | 'effects' | 'transitions' | 'titles' | 'captions'
+type LeftTab = 'media' | 'music' | 'timeline' | 'effects' | 'transitions' | 'titles' | 'captions'
 type MediaFilter = 'all' | 'video' | 'image' | 'audio' | 'sfx' | 'unused'
 type AudioLane = 'voice' | 'music' | 'sfx'
 type LaneId = 'video' | AudioLane | 'v2' | 'v3'
@@ -1522,12 +1524,30 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
   }
 
   /** A new file (an edited photo) into the media library, kept on this device. */
-  const addMediaFile = async (file: File) => {
-    const item = { ...(await readMedia(file)), size: file.size, addedAt: new Date().toISOString() }
+  const addMediaFile = async (file: File, extra: Partial<MediaItem> = {}) => {
+    const item = { ...(await readMedia(file)), size: file.size, addedAt: new Date().toISOString(), ...extra }
     await storeMediaFile(item.id, file).catch(() => setNotice('This device is out of space: the photo is in the edit but will not be there after a refresh.'))
     mediaRef.current = [...mediaRef.current, item]
     setMedia(mediaRef.current)
     return item
+  }
+
+  /** A song from the music library: kept with the project like an imported file, so it mixes and exports the same way. */
+  const addSong = async (song: Song, progress: (share: number) => void) => {
+    const credit = songCredit(song.title)
+    let item = mediaRef.current.find(entry => entry.credit === credit)
+    if (!item) {
+      item = await addMediaFile(await fetchSong(song, progress), { name: song.title, credit })
+    }
+    const mediaId = item.id, duration = item.duration
+    const id = newId('audio')
+    change(current => {
+      const picture = Math.max(layout(current.clips).total, ...placeOverlays(current.overlays).map(entry => entry.end))
+      const place = songPlacement(duration, picture, timeRef.current, current.audio.some(track => (track.lane ?? 'music') === 'music'))
+      return { ...current, audio: [...current.audio, { id, mediaId, volume: 0.8, in: 0, fadeIn: 0, lane: 'music', ...place }] }
+    })
+    setSelection({ kind: 'audio', id })
+    setNotice(`Added “${song.title}”. Its credit is ready to copy on the Export page.`)
   }
 
   const removeSelected = () => {
@@ -2154,7 +2174,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
         }
       },
     })
-    if (saved) setNotice(`Exported a ${formatTime(length)} video at ${project.width} × ${project.height}, ${fps} fps.`)
+    if (saved) setNotice(`Exported a ${formatTime(length)} video at ${project.width} × ${project.height}, ${fps} fps.${musicCredits(projectRef.current.audio, mediaRef.current).length ? ' Copy the music credit on the Export page for its description.' : ''}`)
   }
 
   const nudgeRef = useRef((_dx: number, _dy: number) => {})
@@ -2629,6 +2649,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
   const step = tickStep(zoom)
   const tabs: Array<{ id: LeftTab; label: string; icon: typeof Layers }> = [
     { id: 'media', label: 'Media', icon: ImagePlus },
+    { id: 'music', label: 'Music', icon: MusicNote },
     { id: 'timeline', label: 'In use', icon: ListCheck },
     { id: 'effects', label: 'Effects', icon: Sparkles },
     { id: 'transitions', label: 'Transitions', icon: Transition },
@@ -2932,6 +2953,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
           onUpdate={(id, patch, key) => updateAudio(id, patch, key)}
           onRemove={id => { musicElements.current.get(id)?.pause(); change(current => ({ ...current, audio: current.audio.filter(item => item.id !== id) })) }}
           onImport={() => fileRef.current?.click()}
+          onSong={addSong}
           onRecord={() => { stop(); setRecordingVoice(timeRef.current) }}
         />
       ) : null}
@@ -2951,6 +2973,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
           exporting={exporting}
           onExport={request => { void exportVideo(request) }}
           history={exportsDone}
+          credits={musicCredits(project.audio, media)}
         />
       ) : null}
       </div>
@@ -3155,6 +3178,8 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
                 {media.length && !shownMedia.length ? <p className="text-[10px] text-muted-foreground">Nothing here. Try another filter or search.</p> : null}
                 <p className="text-[10px] leading-4 text-muted-foreground">{media.length ? 'Drag a file onto the video, music or SFX track to place it, or click it to add it. Green files are in your edit. Press S to split the selected clip or music at the playhead.' : 'Imported files stay on this device.'}</p>
               </div>
+            ) : tab === 'music' ? (
+              <MusicLibrary onAdd={addSong} onListen={stop} />
             ) : tab === 'captions' ? (
               <CaptionStudio project={project} time={time} name={projectName} selected={selectedTitle?.id} change={change}
                 select={line => {

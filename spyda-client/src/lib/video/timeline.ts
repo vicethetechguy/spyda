@@ -23,6 +23,8 @@ export type MediaItem = {
   sfx?: boolean
   /** A built-in sound effect's group: Transitions, Impacts, Risers… */
   sfxCategory?: string
+  /** How to credit its maker, for songs from the music library. */
+  credit?: string
   /** Media page organisation. */
   favourite?: boolean
   folder?: string | null

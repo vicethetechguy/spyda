@@ -46,7 +46,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (request.method !== "GET" || url.pathname.startsWith("/api/")) return;
+  if (request.method !== "GET" || url.pathname.startsWith("/api/") || url.pathname.startsWith("/music-files/")) return;
 
   // Asked for fresh on purpose, such as the check for a new version.
   if (request.mode !== "navigate" && request.cache === "no-store") return;

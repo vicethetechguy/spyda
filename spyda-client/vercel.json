@@ -22,6 +22,12 @@
   },
   "headers": [
     {
+      "source": "/music-files/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=604800, s-maxage=2592000" }
+      ]
+    },
+    {
       "source": "/sw.js",
       "headers": [
         { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" },
@@ -38,8 +44,9 @@
   ],
   "rewrites": [
     { "source": "/beta", "destination": "/beta.html" },
+    { "source": "/music-files/:song", "destination": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/:song" },
     {
-      "source": "/((?!api/|assets/|favicon.ico|manifest.webmanifest|sw.js|icons.svg).*)",
+      "source": "/((?!api/|music-files/|assets/|favicon.ico|manifest.webmanifest|sw.js|icons.svg).*)",
       "destination": "/index.html"
     }
   ]

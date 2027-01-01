@@ -108,6 +108,8 @@ export default defineConfig({
     },
   },
   server: {
+    // The music library's songs, as vercel.json does in production.
+    proxy: { '/music-files': { target: 'https://incompetech.com', changeOrigin: true, rewrite: url => url.replace('/music-files', '/music/royalty-free/mp3-royaltyfree') } },
     // Transform the main pages as soon as the dev server starts, so the first
     // visit to each one doesn't wait for dozens of files to compile on demand.
     warmup: {
