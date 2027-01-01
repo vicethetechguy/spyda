@@ -1643,6 +1643,13 @@
 .lp-mark-glow { background: radial-gradient(closest-side, hsl(var(--primary) / 0.22), transparent); }
 .lp-ring-still { background: radial-gradient(circle, hsl(var(--background)) min(38vh, 44vw), transparent min(62vh, 74vw)), radial-gradient(46% 62% at 0% 50%, hsl(var(--primary) / 0.9), hsl(var(--primary) / 0.35) 42%, transparent 78%), radial-gradient(46% 62% at 100% 50%, hsl(var(--primary) / 0.9), hsl(var(--primary) / 0.35) 42%, transparent 78%); }
 
+/* Sign in and sign up (pages/Auth.tsx), in the same room. */
+.auth-field { background: linear-gradient(hsl(var(--primary) / 0.1), hsl(var(--primary) / 0.1)), hsl(var(--background) / 0.92); transition: box-shadow 200ms ease; }
+.auth-field:focus-within { box-shadow: 0 0 0 2px hsl(var(--primary) / 0.6); }
+.auth-field input:-webkit-autofill { -webkit-text-fill-color: #fff; caret-color: #fff; transition: background-color 99999s; }
+.auth-note { border-radius: 9px; background: linear-gradient(hsl(var(--primary) / 0.16), hsl(var(--primary) / 0.16)), hsl(var(--background)); padding: 0.75rem 1rem; color: #fff; font-size: 13.5px; line-height: 1.5; }
+.auth-note--wrong { background: linear-gradient(rgba(248, 113, 113, 0.2), rgba(248, 113, 113, 0.2)), hsl(var(--background)); color: #fecaca; }
+
 /* The hero stays put while you scroll through its ring; the next part rises into the dark it leaves. */
 .lp-stage-track { height: 190svh; margin-bottom: -58svh; }
 .lp-hero-text { opacity: calc(1 - var(--gone, 0) * 2.6); filter: blur(calc(var(--gone, 0) * 18px)); transform: scale(calc(1 + var(--gone, 0) * 0.12)); }

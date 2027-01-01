@@ -27,6 +27,7 @@ import HowItWorks, { DemoFlyer, Tick, WhoItsFor } from '../components/landing/Ho
 import IdeaPit from '../components/landing/IdeaPit'
 import LandingHeader, { Go, MENUS } from '../components/landing/LandingHeader'
 import LightRing from '../components/landing/LightRing'
+import { BUTTON, CORNER, Clock, SIGN_UP, SOFT_BUTTON } from '../components/landing/parts'
 import { Kicker, Title, useReveal } from '../components/landing/reveal'
 import { SecureImage } from '../components/secure/SecureMedia'
 import { isFreePeriod } from '../lib/free-period'
@@ -46,19 +47,6 @@ function ChangingWords() {
   }, [])
   return <span key={index} className={`inline-block ${index ? 'lp-word' : ''}`}>{CHANGES[index]}</span>
 }
-
-function Clock() {
-  const [now, setNow] = useState(() => new Date())
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(new Date()), 1000)
-    return () => window.clearInterval(timer)
-  }, [])
-  return <>{now.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}<br />{now.toLocaleTimeString('en-GB')}</>
-}
-
-const CORNER = 'absolute text-[10.5px] font-medium uppercase leading-[1.5] tracking-[0.14em] tabular-nums text-white/80 [text-shadow:0_0_10px_rgba(0,0,0,0.9)]'
-const BUTTON = 'inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-[7px] bg-primary px-6 text-[14px] font-semibold tracking-tight text-primary-foreground transition-[filter,transform] duration-200 hover:brightness-110 active:scale-[0.98]'
-const SOFT_BUTTON = 'lp-soft-button inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-[7px] px-6 text-[14px] font-semibold tracking-tight text-white transition-transform duration-200 active:scale-[0.98]'
 
 function Hero() {
   const gone = useRef(0)
@@ -98,7 +86,7 @@ function Hero() {
           <p className="lp-focus-in mt-5 max-w-[330px] text-balance text-[14.5px] leading-[1.55] text-white/70 md:max-w-[480px] md:text-[16px]" style={{ animationDelay: '0.6s' }}>
             Import a design, say what to change, and Spyda makes it yours. {isFreePeriod() ? 'Until January 31, downloads and AI are free too.' : 'Free to use: pay only when you download.'}
           </p>
-          <div className="lp-focus-in mt-7" style={{ animationDelay: '0.75s' }}><Link to="/auth" className={BUTTON}>Start designing free</Link></div>
+          <div className="lp-focus-in mt-7" style={{ animationDelay: '0.75s' }}><Link to={SIGN_UP} className={BUTTON}>Start designing free</Link></div>
         </div>
       </div>
     </section>
@@ -328,7 +316,7 @@ export default function Landing() {
                   <li key={title} data-reveal><h3 className="text-[15px] font-medium text-white">{title}</h3><p className="mt-1 text-[12.5px] leading-[1.55] text-white/60">{copy}</p></li>
                 ))}
               </ol>
-              <div data-reveal className="mt-8 flex flex-wrap gap-3"><Link to="/auth" className={BUTTON}>Start earning</Link><Link to="/auth" className={SOFT_BUTTON}>Read the whitepaper</Link></div>
+              <div data-reveal className="mt-8 flex flex-wrap gap-3"><Link to={SIGN_UP} className={BUTTON}>Start earning</Link><Link to="/auth" className={SOFT_BUTTON}>Read the whitepaper</Link></div>
               <p className="mt-6 max-w-[520px] text-[11.5px] leading-[1.6] text-white/50">Pre-launch SPYDA is a non-transferable reward record, not cash or a guaranteed value. Launch also needs security and legal readiness.</p>
             </div>
             <SpydaCoin />
@@ -349,7 +337,7 @@ export default function Landing() {
                 <p className="mt-4 text-[30px] font-medium leading-none tracking-[-0.04em] text-white">{item.price}</p>
                 <p className="mt-2 text-[12.5px] font-medium text-primary">{item.detail}</p>
                 <ul className="mb-7 mt-6 flex-1 space-y-2.5">{item.features.map(feature => <Tick key={feature}>{feature}</Tick>)}</ul>
-                <Link to="/auth" className={item.featured ? BUTTON : SOFT_BUTTON}>{item.cta}</Link>
+                <Link to={item.price === 'Free' ? SIGN_UP : '/auth'} className={item.featured ? BUTTON : SOFT_BUTTON}>{item.cta}</Link>
               </article>
             ))}
           </div>
@@ -364,7 +352,7 @@ export default function Landing() {
           <h2 data-reveal className="mx-auto max-w-[820px] text-[clamp(35px,5.4vw,62px)] font-medium leading-[1.04] tracking-[-0.045em] text-white">Stop rebuilding good designs from zero</h2>
           <p data-reveal className="mx-auto mt-5 max-w-[400px] text-balance text-[15px] leading-[1.6] text-white/[0.65]">Bring the reference, choose the changes, keep the look.</p>
           <div data-reveal className="mt-8 flex flex-wrap items-center justify-center gap-3">
-            <Link to="/auth" className={BUTTON}>Start designing free</Link>
+            <Link to={SIGN_UP} className={BUTTON}>Start designing free</Link>
             {install ? <button type="button" onClick={install} className={SOFT_BUTTON}><Download className="h-4 w-4" /> Install the app</button> : null}
           </div>
         </section>
@@ -398,7 +386,7 @@ export default function Landing() {
             <p className="max-w-[190px] text-[15px] font-medium leading-[1.35] text-white">Keep the design you like, change what you need</p>
           </div>
           <div className="grid grid-cols-2 gap-8 md:grid-cols-4">
-            {[...MENUS, { label: 'Start', items: [{ label: 'Pricing', to: '#pricing' }, { label: 'Sign in', to: '/auth' }, { label: 'Create an account', to: '/auth' }] }].map(group => (
+            {[...MENUS, { label: 'Start', items: [{ label: 'Pricing', to: '#pricing' }, { label: 'Sign in', to: '/auth' }, { label: 'Create an account', to: SIGN_UP }] }].map(group => (
               <div key={group.label}>
                 <h3 className="mb-3.5 text-[13.5px] font-semibold text-white">{group.label}</h3>
                 <ul className="grid gap-2.5">{group.items.map(item => <li key={item.label}><Go to={item.to} className="text-[13.5px] text-white/60 transition-colors hover:text-white">{item.label}</Go></li>)}</ul>
