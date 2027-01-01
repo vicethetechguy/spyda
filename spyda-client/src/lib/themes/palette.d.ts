@@ -6,4 +6,6 @@ export function rgbToHex(rgb: Rgb): string
 export function rgbToOklch(rgb: Rgb): Rgb
 export function oklchToRgb(lch: Rgb): Rgb
 export function recolor(id: PaletteId, rgb: Rgb, options?: { tint?: boolean }): Rgb | null
+export function spydaGreen(rgb: Rgb): Rgb | null
 export function recolorToken(id: PaletteId, value: string): string
+export function spydaToken(value: string): string

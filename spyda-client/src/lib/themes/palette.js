@@ -3,8 +3,8 @@
  *
  * Plain JavaScript because two readers share it: postcss.config.js, which
  * writes every theme's colours into the CSS at build time, and the app, for
- * the few colours drawn by script. The free look is never touched: every colour
- * keeps its original value as the fallback.
+ * the few colours drawn by script. The free look goes through `spydaGreen`: one
+ * pure green, as on the landing page. Themes start from the colours as written.
  *
  * h/c: the tint of dark surfaces. accent: what Spyda green becomes (hue, colour
  * strength, brightness). accent2: the hue the sky-blue partner colour becomes.
@@ -73,12 +73,40 @@ export function recolor(id, rgb, { tint = false } = {}) {
   return null
 }
 
+/** The landing page's green, as a hue. */
+const GREEN = 148
+/** Blues that only ever decorate beside the green; the free look has one colour. */
+const DECOR = new Set([...PARTNERS, '#082f48'])
+
+/** A colour in the free look: teal and blue decoration becomes the landing page's green. Null when it stays. */
+export function spydaGreen(rgb) {
+  const hex = rgbToHex(rgb)
+  if (FIXED.has(hex)) return null
+  const [L, C, h] = rgbToOklch(rgb)
+  if (DECOR.has(hex)) return oklchToRgb([L, L < 0.6 ? C * 1.45 : C, GREEN])
+  // Teals turn to green, a little stronger so they glow as the ring of light does.
+  if (C > 0.022 && h > 153 && h < 196) return oklchToRgb([L, C * 1.45, GREEN])
+  // Grey surfaces take a breath of green; the black page stays black.
+  if (L > 0.125 && L < 0.34 && C <= 0.022) return oklchToRgb([L, 0.007 + L * 0.03, GREEN])
+  return null
+}
+
 /** The colour tokens, "hue saturation% lightness%" as index.css writes them. */
 export function recolorToken(id, value) {
+  return retoken(value, rgb => recolor(id, rgb, { tint: true }))
+}
+/** The same tokens in the free look: blue-greys become green-greys. */
+export function spydaToken(value) {
+  return retoken(value, rgb => {
+    const [L, C, h] = rgbToOklch(rgb)
+    return spydaGreen(rgb) ?? (C > 0.004 && C < 0.04 && h > 200 && h < 300 && L > 0.34 ? oklchToRgb([L, 0.014, GREEN]) : null)
+  })
+}
+function retoken(value, change) {
   const [H, S, Li] = value.match(/[\d.]+/g).map(Number)
   const s = S / 100, l = Li / 100, k = n => (n + H / 30) % 12, a = s * Math.min(l, 1 - l)
   const rgb = [0, 8, 4].map(n => Math.round(255 * (l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1)))))
-  const next = recolor(id, rgb, { tint: true })
+  const next = change(rgb)
   if (!next) return value
   const [r, g, b] = next.map(v => v / 255), max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min, mid = (max + min) / 2
   const hue = d === 0 ? 0 : max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4

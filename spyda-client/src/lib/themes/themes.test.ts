@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import postcss from 'postcss'
 import { describe, expect, it } from 'vitest'
-import { PALETTES, hexToRgb, oklchToRgb, recolor, recolorToken, rgbToHex, rgbToOklch, type PaletteId, type Rgb } from './palette.js'
+import { PALETTES, hexToRgb, oklchToRgb, recolor, recolorToken, rgbToHex, spydaGreen, spydaToken, rgbToOklch, type PaletteId, type Rgb } from './palette.js'
 // @ts-expect-error a build-time plugin, in plain JavaScript
 import spydaThemes from './postcss-themes.js'
 
@@ -27,11 +27,19 @@ describe('themes', () => {
     expect(new Set(IDS.map(id => rgbToHex(recolor(id, hexToRgb('#9dfab0'))!))).size).toBe(IDS.length)
     for (const id of IDS) for (const hex of ['#ff5f57', '#28c840', '#ffd36e', '#1a73e8', '#ffffff', '#000000', '#721320']) expect(recolor(id, hexToRgb(hex))).toBeNull()
   })
-  it('keeps the original as the fallback, so the free look cannot change', () => {
+  it('gives the free look one green: no teal, no blue beside it', () => {
+    for (const hex of ['#0f7a59', '#12866f', '#0c5b86', '#8bd3ff', '#0b5a42']) expect(Math.abs(rgbToOklch(spydaGreen(hexToRgb(hex))!)[2] - 148)).toBeLessThan(4)
+    // Spyda's own greens, the black page and colours that mean something stay.
+    for (const hex of ['#9dfab0', '#22c55e', '#050606', '#34d399', '#ff5f57', '#1a73e8', '#ffffff', '#000000']) expect(spydaGreen(hexToRgb(hex))).toBeNull()
+    expect(contrast([255, 255, 255], spydaGreen(hexToRgb('#0f7a59'))!)).toBeGreaterThan(4.5)
+    expect(contrast(hsl(spydaToken('218 11% 62%')), hsl(spydaToken('220 14% 10%')))).toBeGreaterThan(4.5)
+    expect(spydaToken('130 90% 68%')).toBe('130 90% 68%')
+  })
+  it('writes the free look as the fallback', () => {
     const css = postcss([spydaThemes()]).process('.a{color:#9dfab0;background:rgba(157, 250, 176, 0.15)}.b{color:#ff5f57}.c{background:rgb(12 13 15 / var(--o, 1))}.nft-x{color:#9dfab0}', { from: undefined }).css
     expect(css).toContain('.a{color:rgb(var(--c-9dfab0, 157 250 176));background:rgb(var(--c-9dfab0, 157 250 176) / 0.15)}')
     expect(css).toContain('.b{color:#ff5f57}')
-    expect(css).toContain('rgb(var(--c-0c0d0f, 12 13 15) / var(--o, 1))')
+    expect(css).toMatch(/rgb\(var\(--c-0c0d0f, \d+ \d+ \d+\) \/ var\(--o, 1\)\)/)
     expect(css).toContain('.nft-x{color:#9dfab0}')
     expect(css).not.toContain(':root')
   })

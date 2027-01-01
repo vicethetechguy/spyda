@@ -145,7 +145,7 @@ function firstName(value: string | null | undefined) {
 function SpydaOrb({ busy = false }: { busy?: boolean }) {
   return (
     <div className="relative mx-auto h-32 w-32 sm:h-36 sm:w-36" aria-hidden="true">
-      <div className={`absolute -inset-3 rounded-full bg-[conic-gradient(from_0deg,#9dfab0,#8bd3ff,#0c5b86,#12866f,#ffab84,#9dfab0)] opacity-70 blur-xl motion-safe:animate-[spin_14s_linear_infinite] ${busy ? 'opacity-100' : ''}`} />
+      <div className={`absolute -inset-3 rounded-full bg-[conic-gradient(from_0deg,#9dfab0,#8bd3ff,#0c5b86,#12866f,#8bd3ff,#9dfab0)] opacity-70 blur-xl motion-safe:animate-[spin_14s_linear_infinite] ${busy ? 'opacity-100' : ''}`} />
       <div className="absolute inset-0 rounded-full bg-[conic-gradient(from_140deg,#9dfab0,#0c5b86,#8bd3ff,#12866f,#9dfab0)] p-[2px] motion-safe:animate-[spin_22s_linear_infinite_reverse]">
         <div className="h-full w-full rounded-full bg-[radial-gradient(circle_at_32%_28%,rgba(255,255,255,0.28),transparent_34%),radial-gradient(circle_at_70%_78%,rgba(139,211,255,0.35),transparent_45%),radial-gradient(circle_at_50%_50%,#0e2a24,#050606_72%)]" />
       </div>

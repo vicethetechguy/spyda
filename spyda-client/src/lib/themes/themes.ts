@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { supabase } from '../supabase'
 import { devPreviewEnabled } from '../dev-preview'
-import { hexToRgb, recolor, type PaletteId } from './palette.js'
+import { hexToRgb, recolor, spydaGreen, type PaletteId } from './palette.js'
 import { isFreePeriod } from '../free-period'
 
 export type ThemeId = 'spyda' | PaletteId
@@ -91,7 +91,7 @@ export const useThemes = () => useSyncExternalStore(subscribe, () => state)
 /** A Spyda colour as the theme on screen shows it, for colours drawn by script. */
 export function themeColor(hex: string, alpha?: number) {
   const rgb = hexToRgb(hex)
-  const next = (state.shown !== 'spyda' && recolor(state.shown, rgb)) || rgb
+  const next = (state.shown === 'spyda' ? spydaGreen(rgb) : recolor(state.shown, rgb)) || rgb
   return alpha === undefined ? `rgb(${next.join(', ')})` : `rgba(${next.join(', ')}, ${alpha})`
 }
 export function useThemeColor(hex: string, alpha?: number) {

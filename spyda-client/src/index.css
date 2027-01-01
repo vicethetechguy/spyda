@@ -374,7 +374,7 @@
   position: absolute;
   inset: -14px;
   border-radius: 999px;
-  background: conic-gradient(from 0deg, #9dfab0, #8bd3ff, #0c5b86, #12866f, #ffab84, #9dfab0);
+  background: conic-gradient(from 0deg, #9dfab0, #8bd3ff, #0c5b86, #12866f, #8bd3ff, #9dfab0);
   filter: blur(22px);
   opacity: 0.7;
   animation: spyda-spin 9s linear infinite, spyda-halo-breathe 2.8s ease-in-out infinite;

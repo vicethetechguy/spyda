@@ -21,15 +21,15 @@ export default function AmbientField({ intensity = 1, className = '' }: AmbientF
     <div aria-hidden="true" className={`spyda-ambient pointer-events-none absolute inset-0 overflow-hidden ${className}`}>
       <div
         className="absolute -left-[22%] -top-[34%] h-[78vh] w-[64vw] rounded-full"
-        style={{ background: `radial-gradient(closest-side, rgba(34, 197, 94, ${0.16 * intensity}), rgba(34, 197, 94, 0) 72%)` }}
+        style={{ background: `radial-gradient(closest-side, rgba(92, 246, 124, ${0.14 * intensity}), rgba(92, 246, 124, 0) 72%)` }}
       />
       <div
         className="absolute -right-[18%] top-[4%] h-[64vh] w-[56vw] rounded-full"
-        style={{ background: `radial-gradient(closest-side, rgba(139, 211, 255, ${0.11 * intensity}), rgba(139, 211, 255, 0) 70%)` }}
+        style={{ background: `radial-gradient(closest-side, rgba(92, 246, 124, ${0.07 * intensity}), rgba(92, 246, 124, 0) 70%)` }}
       />
       <div
         className="absolute -bottom-[28%] left-[24%] h-[58vh] w-[58vw] rounded-full"
-        style={{ background: `radial-gradient(closest-side, rgba(255, 143, 92, ${0.055 * intensity}), rgba(255, 143, 92, 0) 72%)` }}
+        style={{ background: `radial-gradient(closest-side, rgba(92, 246, 124, ${0.05 * intensity}), rgba(92, 246, 124, 0) 72%)` }}
       />
     </div>
   )

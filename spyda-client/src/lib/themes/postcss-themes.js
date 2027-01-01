@@ -1,4 +1,4 @@
-import { PALETTES, hexToRgb, recolor, recolorToken, rgbToHex } from './palette.js'
+import { PALETTES, hexToRgb, recolor, recolorToken, rgbToHex, spydaGreen, spydaToken } from './palette.js'
 
 const IDS = Object.keys(PALETTES)
 const HEX = /#[0-9a-fA-F]{6}(?![0-9a-fA-F])/g
@@ -9,8 +9,8 @@ const TOKENS = new Set(['background', 'foreground', 'card', 'card-foreground', '
 
 /**
  * Runs after Tailwind. Each colour a theme changes becomes a variable whose
- * fallback is the original, and every theme gets a rule that sets them. With no
- * theme on the page nothing is set, so the free look is exactly what it was.
+ * fallback is the free look, and every theme gets a rule that sets them. With no
+ * theme on the page nothing is set, so the fallbacks show.
  */
 export default function spydaThemes() {
   return {
@@ -19,16 +19,20 @@ export default function spydaThemes() {
       const used = new Map(), tokens = new Map()
       const swap = (rgb, alpha) => {
         const hex = rgbToHex(rgb)
-        if (!used.has(hex)) used.set(hex, IDS.some(id => recolor(id, rgb)))
+        if (!used.has(hex)) used.set(hex, Boolean(spydaGreen(rgb)) || IDS.some(id => recolor(id, rgb)))
         if (!used.get(hex)) return null
-        return `rgb(var(--c-${hex.slice(1)}, ${rgb.join(' ')})${alpha ? ` / ${alpha}` : ''})`
+        return `rgb(var(--c-${hex.slice(1)}, ${(spydaGreen(rgb) ?? rgb).join(' ')})${alpha ? ` / ${alpha}` : ''})`
       }
       root.walkDecls(decl => {
         const selector = decl.parent?.selector ?? ''
         if (decl.parent?.type === 'atrule' && decl.parent.name === 'property') return
         if (SKIP.test(selector) || decl.value.includes('url(')) return
         const token = decl.prop.slice(2)
-        if (selector === '.dark' && TOKENS.has(token)) { tokens.set(token, decl.value); return }
+        if ((selector === '.dark' || selector === ':root') && decl.prop.startsWith('--') && TOKENS.has(token)) {
+          if (selector === '.dark') tokens.set(token, decl.value)
+          decl.value = spydaToken(decl.value)
+          return
+        }
         if (!decl.value.includes('#') && !decl.value.includes('rgb')) return
         decl.value = decl.value
           .replace(RGB, (all, r, g, b, alpha) => swap([+r, +g, +b], alpha) ?? all)
@@ -39,10 +43,10 @@ export default function spydaThemes() {
       // "spyda" is the free look, for its picture in the theme shop while another theme is on.
       for (const id of ['spyda', ...IDS]) {
         const rule = new Rule({ selector: `[data-theme="${id}"]` })
-        for (const [name, value] of tokens) rule.append({ prop: `--${name}`, value: id === 'spyda' ? value : recolorToken(id, value) })
+        for (const [name, value] of tokens) rule.append({ prop: `--${name}`, value: id === 'spyda' ? spydaToken(value) : recolorToken(id, value) })
         for (const hex of hexes) {
           const rgb = hexToRgb(hex)
-          rule.append({ prop: `--c-${hex.slice(1)}`, value: ((id !== 'spyda' && recolor(id, rgb)) || rgb).join(' ') })
+          rule.append({ prop: `--c-${hex.slice(1)}`, value: ((id === 'spyda' ? spydaGreen(rgb) : recolor(id, rgb)) || rgb).join(' ') })
         }
         root.append(rule)
       }
