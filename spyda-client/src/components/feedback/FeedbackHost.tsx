@@ -89,9 +89,10 @@ function FeedbackEdgeTab({ onOpen }: { onOpen: () => void }) {
 
 export function FeedbackHost() {
   const { user: account } = useAuth()
-  // Signed-in testers only; the local dev preview stands in for a sign-in.
-  const user = account ?? (devPreviewEnabled() ? 'preview' : null)
   const location = useLocation()
+  // Signed-in testers only; the local dev preview stands in for a sign-in.
+  // Not over the sign-in page, where a code or a new password may still be due.
+  const user = location.pathname === '/auth' ? null : account ?? (devPreviewEnabled() ? 'preview' : null)
   const [open, setOpen] = useState(false)
   const [kind, setKind] = useState<FeedbackKind>('idea')
   const [mood, setMood] = useState<number | null>(null)

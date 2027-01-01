@@ -1,3 +1,5 @@
+// First: it reads the address bar before the client below clears it.
+import './recovery'
 import { createClient } from '@supabase/supabase-js'
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
