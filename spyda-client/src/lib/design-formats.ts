@@ -59,8 +59,8 @@ const studio = (id: string, name: string, width: number, height: number, group: 
 export const EXPLORE: ExploreItem[] = [
   canvas('ig-post', 'flyer'), canvas('biz-card'), canvas('a4', 'event party church'), canvas('story', 'instagram whatsapp status'), canvas('logo', 'brand'), canvas('poster', 'event'),
   studio('presentation', 'Presentation', 1920, 1080, 'business', '/studio', 'slides pitch deck powerpoint'), canvas('invite', 'wedding birthday'),
-  studio('video', 'Mobile video', 1080, 1920, 'video', '/video', 'reel tiktok edit'), canvas('yt-thumb'), canvas('collage', 'photos memories'), canvas('resume', 'cv'),
-  canvas('square'), canvas('menu', 'restaurant food'), studio('wide-video', 'Landscape video', 1920, 1080, 'video', '/video', 'youtube edit'), canvas('fb-post'),
+  studio('video', 'Mobile video', 1080, 1920, 'video', '/video?new=portrait', 'reel tiktok edit'), canvas('yt-thumb'), canvas('collage', 'photos memories'), canvas('resume', 'cv'),
+  canvas('square'), canvas('menu', 'restaurant food'), studio('wide-video', 'Landscape video', 1920, 1080, 'video', '/video?new=landscape', 'youtube edit'), canvas('fb-post'),
   canvas('certificate', 'award'), studio('motion', 'Motion design', 1080, 1350, 'video', '/motion/animator', 'animate animated flyer'), canvas('pin'), canvas('brochure', 'leaflet'),
   canvas('tiktok', 'video shorts'), studio('ebook', 'Ebook', 1240, 1754, 'business', '/studio', 'book pages guide'), canvas('invoice', 'receipt bill'), canvas('web-banner', 'website'),
   canvas('bio', 'linktree'), canvas('phone-wallpaper'), canvas('x-post', 'twitter'), canvas('desktop-wallpaper'), canvas('email-header', 'newsletter'), canvas('fb-cover'),

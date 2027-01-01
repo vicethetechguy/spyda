@@ -82,6 +82,31 @@ export function newVideoProjectId() {
   return typeof crypto !== 'undefined' && 'randomUUID' in crypto ? `video-${crypto.randomUUID()}` : `video-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
 }
 
+/** A project nobody has put anything into or named: not worth a card of its own. */
+export function isUntouched(item: SavedVideoProject) {
+  const { clips, titles, audio, overlays } = item.project ?? {}
+  return !item.media?.length && !clips?.length && !titles?.length && !audio?.length && !overlays?.length && /^Untitled video( \d+)?$/.test(item.name)
+}
+
+/** The project a "New video" press opens: an untouched one again when there is one, so they do not pile up. */
+export function startVideoProject(format?: { id: string; width: number; height: number }) {
+  const all = listVideoProjects()
+  const spare = all.find(isUntouched)
+  const taken = all.filter(item => !isUntouched(item)).length
+  const project = spare ?? blankVideoProject(taken ? `Untitled video ${taken + 1}` : 'Untitled video')
+  const next = format ? { ...project, format: format.id, project: { ...project.project, width: format.width, height: format.height } } : project
+  saveVideoProject({ ...next, updatedAt: new Date().toISOString() })
+  return project.id
+}
+
+/** A second copy of a project. Both use the same files, which stay until neither needs them. */
+export function copyVideoProject(id: string) {
+  const original = readVideoProject(id)
+  if (!original) return false
+  const now = new Date().toISOString()
+  return saveVideoProject({ ...original, id: newVideoProjectId(), name: `${original.name} copy`, createdAt: now, updatedAt: now })
+}
+
 export function blankVideoProject(name = 'Untitled video'): SavedVideoProject {
   const now = new Date().toISOString()
   return {

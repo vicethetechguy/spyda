@@ -18,7 +18,7 @@ import { TITLE_LOOKS } from '../../lib/video/title-looks'
 export type PreviewOf =
   | { kind: 'transition'; id: TransitionId }
   | { kind: 'effect'; id: EffectId; thumbnail?: string | null }
-  | { kind: 'title'; patch: Partial<Title> }
+  | { kind: 'title'; patch: Partial<Title>; thumbnail?: string | null }
 
 const WIDTH = 256, HEIGHT = 144
 /** Time between frames, and how much of one the tiles may use; the rest wait for the next one. */
@@ -74,11 +74,11 @@ const layer = (source: HTMLCanvasElement | HTMLImageElement, effect: EffectId, t
   transform: { scale: 1.1 + 0.06 * Math.sin(drift * 1.1), x: 0.025 * Math.sin(drift * 0.8), y: 0, rotate: 0, flipX: false, flipY: false },
 })
 
-/** Large enough to read in a tile, small enough for its longest line to fit. */
-function tileTitle(patch: Partial<Title>): Title {
+/** Large enough to read in a tile (`big`: on a small card), small enough for its longest line to fit. */
+function tileTitle(patch: Partial<Title>, big = false): Title {
   const text = patch.text ?? 'Title'
   const longest = Math.max(...text.split('\n').map(line => line.length))
-  const size = Math.min((patch.size ?? 0.1) * 2, (0.82 * WIDTH) / (longest * 0.64 * (1 + (patch.letterSpacing ?? 0)) * HEIGHT))
+  const size = Math.min(big ? 0.4 : (patch.size ?? 0.1) * 2, ((big ? 0.94 : 0.82) * WIDTH) / (longest * 0.64 * (1 + (patch.letterSpacing ?? 0)) * HEIGHT))
   return { ...TITLE_DEFAULTS, ...patch, id: 'preview', text, size, x: 0.5, y: 0.5, start: 0, duration: 2.6, maxWidth: 0.96 }
 }
 
@@ -93,13 +93,21 @@ function paint(tile: Tile, t: number): boolean {
     backdrop.addColorStop(0, '#2b2352'); backdrop.addColorStop(1, '#10283c')
     context.fillStyle = backdrop
     context.fillRect(0, 0, WIDTH, HEIGHT)
+    const behind = pictureOf(of.thumbnail)
+    if (behind) {
+      const fill = Math.max(WIDTH / behind.naturalWidth, HEIGHT / behind.naturalHeight), w = behind.naturalWidth * fill, h = behind.naturalHeight * fill
+      context.drawImage(behind, (WIDTH - w) / 2, (HEIGHT - h) / 2, w, h)
+      // Darker, so the words stand out at this size.
+      context.fillStyle = 'rgba(0,0,0,0.42)'
+      context.fillRect(0, 0, WIDTH, HEIGHT)
+    }
     // The whole tile breathes, so the plainer styles keep moving after they arrive.
     const scale = 1 + 0.045 * Math.sin(t * 2.4)
     context.save()
     context.translate(WIDTH / 2, HEIGHT / 2 + 2.5 * Math.sin(t * 1.7)); context.scale(scale, scale); context.translate(-WIDTH / 2, -HEIGHT / 2)
-    drawTitle(context, tileTitle(of.patch), t % 2.6, WIDTH, HEIGHT)
+    drawTitle(context, tileTitle(of.patch, of.thumbnail !== undefined), t % 2.6, WIDTH, HEIGHT)
     context.restore()
-    return true
+    return !of.thumbnail || Boolean(behind)
   }
   const { canvas, renderer } = open()
   if (!renderer) { context.drawImage(warm, 0, 0, WIDTH, HEIGHT); return true }
@@ -146,15 +154,15 @@ const wake = () => { if (!frame && tiles.size) frame = requestAnimationFrame(loo
 /** Draws the tiles less often while the project plays or exports, to leave it the room. */
 export function easePreviews(value: boolean) { pace = value ? LIGHT : FULL; wake() }
 
-function MotionPreview({ of, index }: { of: PreviewOf; index: number }) {
+export function MotionPreview({ of, index }: { of: PreviewOf; index: number }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const { kind } = of
   const id = of.kind === 'title' ? JSON.stringify(of.patch) : of.id
-  const thumbnail = of.kind === 'effect' ? of.thumbnail : undefined
+  const thumbnail = of.kind === 'transition' ? undefined : of.thumbnail
 
   useEffect(() => {
     const canvas = ref.current!
-    const what = (kind === 'title' ? { kind, patch: JSON.parse(id) } : { kind, id, thumbnail }) as PreviewOf
+    const what = (kind === 'title' ? { kind, patch: JSON.parse(id), thumbnail } : { kind, id, thumbnail }) as PreviewOf
     const entry: Tile = { canvas, of: what, offset: index * 0.17, visible: false, drawn: false }
     tiles.add(entry)
     clearTimeout(closing)

@@ -113,7 +113,7 @@ const video: Adapter<SavedVideoProject> = {
     const named = data.media.filter(item => !item.sfx).map(item => `vmedia-${item.id}`)
     return [...new Set([...named, ...[...localMedia].filter(id => json.includes(id.slice('vmedia-'.length)))])]
   },
-  isOpen: id => window.location.pathname === '/video' && currentVideoProjectId() === id,
+  isOpen: id => window.location.pathname === '/video' && window.location.search.length > 1 && currentVideoProjectId() === id,
 }
 
 export const adapters: Adapter[] = [flyers, studio, drive, video]
