@@ -1228,8 +1228,18 @@
 .timeline-join:hover > span:first-child { transform: rotate(45deg) scale(1.3); }
 .timeline-join.has-transition > span:first-child { background: #9dfab0; }
 .timeline-join.is-selected > span:first-child { background: #fff; box-shadow: 0 0 0 2px #9dfab0; }
-.timeline-playhead { position: absolute; top: 0; bottom: 0; z-index: 30; width: 2px; margin-left: -1px; border-radius: 2px; background: #fff; box-shadow: 0 0 12px rgba(255, 255, 255, 0.65); pointer-events: none; }
-.timeline-playhead > span { position: absolute; top: 2px; left: -6px; width: 14px; height: 14px; border-radius: 5px; background: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5); }
+.timeline-playhead { position: absolute; top: 0; left: 0; z-index: 30; width: 2px; margin-left: -1px; pointer-events: none; will-change: transform; }
+/* The line starts inside its head, so nothing sticks out above it. */
+.timeline-playhead::before { content: ""; position: absolute; top: 10px; bottom: 0; left: 0; width: 2px; border-radius: 2px; background: #fff; box-shadow: 0 0 12px rgba(255, 255, 255, 0.65); }
+.timeline-playhead > span { position: absolute; top: 2px; left: -6px; width: 14px; height: 14px; border-radius: 5px; background: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5); transition: transform 140ms ease-out; }
+.timeline-playhead.is-held > span { transform: scale(1.3); }
+.timeline-playhead-grab { position: absolute; bottom: 0; left: -4px; width: 10px; cursor: ew-resize; pointer-events: auto; touch-action: none; }
+.timeline-playhead.is-passive > .timeline-playhead-grab { pointer-events: none; }
+@media (pointer: coarse) {
+  .timeline-playhead::before { top: 14px; }
+  .timeline-playhead > span { top: 5px; left: -8px; width: 18px; height: 18px; border-radius: 7px; }
+  .timeline-playhead-grab { left: -11px; width: 24px; }
+}
 
 .studio-wheels > :first-child { margin-left: auto; }
 .studio-wheels > :last-child { margin-right: auto; }
@@ -1281,7 +1291,7 @@
   /* Play first, then the tools; the rest is a swipe away. */
   .studio-card .video-transport { height: var(--bar); gap: 6px; }
   .transport-tools, .transport-view { flex: none; }
-  .transport-play { position: sticky; left: 0; z-index: 2; order: -1; padding-right: 6px; background: linear-gradient(90deg, #111714 88%, transparent); }
+  .transport-play { position: sticky; left: 0; z-index: 2; order: -1; padding-right: 18px; background: linear-gradient(90deg, #111714 calc(100% - 14px), transparent); }
   .studio-card .transport-tools button { min-width: 38px; height: 38px; }
   .studio-wheels > :first-child { margin-left: 0; }
 }

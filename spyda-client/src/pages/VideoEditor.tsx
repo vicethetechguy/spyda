@@ -8,6 +8,7 @@ import { MATTE_TYPE, matteIds, openMatte, type Matte } from '../lib/video/cutout
 import CaptionStudio from '../components/video/CaptionStudio'
 import { drawTitle, titleBounds } from '../lib/video/draw-title'
 import { clipBox, type StageItem, type StageMove } from '../lib/video/stage'
+import { edgeScroll } from '../lib/video/scrub'
 import StageHandles from '../components/video/StageHandles'
 import { PREMIUM_EFFECTS, PREMIUM_TRANSITIONS, isPremiumEffect, isPremiumTransition } from '../lib/video/premium-fx'
 import { TITLE_LOOKS, titleLook } from '../lib/video/title-looks'
@@ -171,7 +172,7 @@ const MAX_ZOOM = 400
 const TRACK_HEAD = 40
 /** Track heights on the timeline: slim on computers, so the picture gets the room; easier to touch on phones. */
 const SLIM_LANES = { ruler: 19, overlay: 30, video: 58, titles: 27, sound: 30, sfx: 26, foot: 26 }
-const TOUCH_LANES = { ruler: 24, overlay: 36, video: 72, titles: 34, sound: 40, sfx: 34, foot: 26 }
+const TOUCH_LANES = { ruler: 30, overlay: 36, video: 72, titles: 34, sound: 40, sfx: 34, foot: 26 }
 /** Space before 0:00 and after the end, shared by the timeline and its scrubber so both start in line. */
 const GUTTER = 12
 
@@ -391,9 +392,8 @@ function waitSeek(element: HTMLMediaElement, time: number) {
  * in green, music in amber, the playhead in pink) under a glowing Spyda-green
  * lens showing the part in view. Drag the lens to scroll; click to jump.
  */
-function TimelineScrubber({ scroller, left, view, content, lane, zoom, time, placed, music }: {
+function TimelineScrubber({ scroller, view, content, lane, zoom, time, placed, music }: {
   scroller: { current: HTMLDivElement | null }
-  left: number
   view: number
   content: number
   /** Width of the timeline itself (without its gutters): the mini-map's scale. */
@@ -406,6 +406,16 @@ function TimelineScrubber({ scroller, left, view, content, lane, zoom, time, pla
   const track = useRef<HTMLDivElement | null>(null)
   const [width, setWidth] = useState(0)
   const [dragging, setDragging] = useState(false)
+  // Kept here, so scrolling redraws this bar and not the whole editor.
+  const [left, setLeft] = useState(0)
+  useEffect(() => {
+    const node = scroller.current
+    if (!node) return
+    const read = () => setLeft(node.scrollLeft)
+    read()
+    node.addEventListener('scroll', read, { passive: true })
+    return () => node.removeEventListener('scroll', read)
+  }, [scroller])
   useEffect(() => {
     const node = track.current
     if (!node) return
@@ -545,7 +555,6 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
   const [quality, setQuality] = useState<(typeof QUALITIES)[number]['value']>(() => QUALITIES.find(item => item.value === initial.quality)?.value ?? 'high')
   const [fps, setFps] = useState<(typeof FRAME_RATES)[number]>(() => FRAME_RATES.find(rate => rate === initial.fps) ?? 30)
   const [, setHistoryTick] = useState(0)
-  const [scrollLeft, setScrollLeft] = useState(0)
 
   const outputRef = useRef<HTMLCanvasElement | null>(null)
   const previewRef = useRef<HTMLDivElement | null>(null)
@@ -624,7 +633,11 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
   const mediaRef = useRef(media)
   mediaRef.current = media
   const timeRef = useRef(time)
-  timeRef.current = time
+  /** The playhead is held: it moves by itself and the editor hears the time when it is let go. */
+  const scrubbing = useRef(false)
+  if (!scrubbing.current) timeRef.current = time
+  const playheadRef = useRef<HTMLDivElement | null>(null)
+  const clockText = useRef<HTMLSpanElement | null>(null)
 
   pageRef.current = page
   const { placed, total } = useMemo(() => layout(project.clips), [project.clips])
@@ -1116,6 +1129,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
     let frame = 0
     let lastFrame = -1
     const tick = () => {
+      if (scrubbing.current) return
       const t = clock.current.from + (performance.now() - clock.current.startedAt) / 1000
       if (t >= end) {
         setTime(end)
@@ -1138,7 +1152,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
 
   // Still: every change of time or of the project redraws the exact frame.
   useEffect(() => {
-    if (playing || exporting != null || exportingRef.current) return
+    if (playing || exporting != null || exportingRef.current || scrubbing.current) return
     let cancelled = false
     void sync(time, false).then(() => { if (!cancelled) draw(time) })
     return () => { cancelled = true }
@@ -2122,6 +2136,113 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
     window.addEventListener('pointerup', up)
     window.addEventListener('pointercancel', up)
   }
+  /**
+   * Holds the playhead. Only the line and the clock move with the finger; the picture
+   * follows as fast as the video can, always to the newest moment. At the edges the
+   * timeline scrolls along. `from` is where the line jumps first (a press on the ruler);
+   * without it the line is picked up where it stands, and a plain tap calls `onTap`.
+   */
+  const scrub = (event: ReactPointerEvent, from?: number, onTap?: () => void) => {
+    const scroller = scrollerRef.current
+    if (!scroller || scrubbing.current || event.button > 0) return
+    event.preventDefault()
+    event.stopPropagation()
+    const pointer = event.pointerId, x0 = event.clientX, resume = playing
+    const box = scroller.getBoundingClientRect()
+    const limit = Math.max(end, rulerEnd)
+    const timeAt = (x: number) => (scroller.scrollLeft + x - box.left - GUTTER) / zoomRef.current
+    let x = x0, offset = 0, frame = 0, held = false
+    /** Which edges may scroll: not the one the line was picked up at, until it is pushed further out. */
+    let edge = 0
+    /** Part of a pixel still to scroll: the browser only keeps whole ones. */
+    let rest = 0
+    let busy = false, pictured = -1
+
+    const follow = async () => {
+      if (busy) return
+      busy = true
+      while (scrubbing.current && pictured !== timeRef.current) {
+        const t = timeRef.current
+        await sync(t, false)
+        if (!scrubbing.current) break
+        draw(t)
+        pictured = t
+        await new Promise(resolve => requestAnimationFrame(resolve))
+      }
+      busy = false
+    }
+    const show = () => {
+      const t = clamp(timeAt(x) + offset, 0, limit)
+      if (t === timeRef.current && pictured >= 0) return
+      timeRef.current = t
+      if (playheadRef.current) playheadRef.current.style.transform = `translateX(${t * zoomRef.current}px)`
+      if (clockText.current?.firstChild) clockText.current.firstChild.nodeValue = formatTime(t)
+      void follow()
+    }
+    const roll = () => {
+      const step = edgeScroll(x, box.left, box.right)
+      if (step && Math.sign(step) === edge) {
+        rest += step
+        const whole = Math.trunc(rest), before = scroller.scrollLeft
+        rest -= whole
+        if (whole) scroller.scrollLeft += whole
+        if (scroller.scrollLeft !== before) show()
+      } else rest = 0
+      frame = requestAnimationFrame(roll)
+    }
+    const hold = (at: number) => {
+      held = true
+      scrubbing.current = true
+      offset = at - timeAt(x0)
+      if (resume) stop()
+      playheadRef.current?.classList.add('is-held')
+      show()
+      frame = requestAnimationFrame(roll)
+    }
+    const move = (moveEvent: PointerEvent) => {
+      if (moveEvent.pointerId !== pointer) return
+      const dx = moveEvent.clientX - x
+      if (!held) {
+        // A tap that trembles is still a tap.
+        if (Math.abs(moveEvent.clientX - x0) < 3) return
+        hold(timeRef.current)
+      }
+      x = moveEvent.clientX
+      if (dx) edge = Math.sign(dx)
+      show()
+    }
+    const up = (upEvent: PointerEvent) => {
+      if (upEvent.pointerId !== pointer) return
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
+      if (!held) { if (upEvent.type === 'pointerup') onTap?.(); return }
+      cancelAnimationFrame(frame)
+      playheadRef.current?.classList.remove('is-held')
+      scrubbing.current = false
+      const t = timeRef.current
+      setTime(t)
+      if (resume && t < end - 0.05) play()
+      else void sync(t, false).then(() => { if (timeRef.current === t) draw(t) })
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
+    if (from != null) hold(from)
+  }
+
+  /** The line itself, over the tracks: drag it from anywhere; a tap goes to what is under it. */
+  const grabPlayhead = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const { clientX: x, clientY: y, pointerId, pointerType } = event
+    const strip = event.currentTarget
+    const under = document.elementsFromPoint(x, y).find(node => node !== strip && scrollerRef.current?.contains(node))
+    const pass = (type: 'pointerdown' | 'pointerup') => under?.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId, pointerType, isPrimary: true }))
+    // The edge of the selected clip stays within reach when the line stands next to it.
+    const box = strip.getBoundingClientRect()
+    if (under?.matches('.is-selected > .timeline-grip') && Math.abs(x - (box.left + box.width / 2)) > 4) { event.stopPropagation(); event.preventDefault(); pass('pointerdown'); return }
+    scrub(event, undefined, () => { pass('pointerdown'); pass('pointerup'); if (under instanceof HTMLElement) under.click() })
+  }
+
   /** Brings the playhead to something tapped on the timeline, so it is on the picture, ready to move. */
   const showOnPicture = (start: number, length: number) => {
     if (playing || (timeRef.current >= start + Math.min(0.3, length / 3) && timeRef.current < start + length)) return
@@ -3135,7 +3256,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
               </button>
               <button type="button" onClick={() => seek(time + 1 / 30)} aria-label="Forward one frame" title="Forward one frame (→)" className={`${transportButton} max-sm:hidden`}><TransportGlyph name="forward" /></button>
               <button type="button" onClick={() => seek(end)} aria-label="Go to end" title="Go to end (End)" className={`${transportButton} transport-extra`}><TransportGlyph name="end" /></button>
-              <span className="ml-1 shrink-0 font-mono text-[11px] tabular-nums leading-none"><span className="text-foreground">{formatTime(time)}</span><span className="text-muted-foreground"> / {formatTime(end)}</span></span>
+              <span className="ml-1 shrink-0 font-mono text-[11px] tabular-nums leading-none"><span ref={clockText} className="text-foreground">{formatTime(time)}</span><span className="text-muted-foreground"> / {formatTime(end)}</span></span>
             </div>
             <div className="transport-view">
               {previewMode === 'proxy' && <span className="mr-1 text-[10px] text-muted-foreground" title="Temporary copies on this device. Export always uses the originals.">{proxies.status}</span>}
@@ -3664,7 +3785,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
             {soundLanes.map(lane => <span key={lane} style={{ height: soundHeight(lane) }} title={lane === 'voice' ? 'Voice' : lane === 'music' ? 'Music' : 'Sound effects'}>{lane === 'voice' ? <Mic className="h-3.5 w-3.5" /> : lane === 'music' ? <MusicNote className="h-3.5 w-3.5" /> : <Zap className="h-3.5 w-3.5" />}</span>)}
           </div>
           <div className="flex min-w-0 flex-1 flex-col">
-          <div ref={scrollerRef} id="spyda-timeline" onScroll={event => setScrollLeft(event.currentTarget.scrollLeft)} className="relative min-h-0 min-w-0 flex-1 overflow-x-auto overflow-y-hidden overscroll-x-contain">
+          <div ref={scrollerRef} id="spyda-timeline" className="relative min-h-0 min-w-0 flex-1 overflow-x-auto overflow-y-hidden overscroll-x-contain">
             <div className="h-full" style={{ width: timelineWidth + GUTTER * 2, paddingLeft: GUTTER, paddingRight: GUTTER }}>
             <div data-tracks className="relative h-full" style={{ width: timelineWidth }}>
               {dropAt ? (
@@ -3677,22 +3798,24 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
               {page === 'cut' && cutPreview?.length ? cutPreview.map(cut => (
                 <div key={`${cut.start}-${cut.end}`} aria-hidden="true" className="pointer-events-none absolute bottom-0 top-0 z-20 border-x border-red-400/70 bg-[repeating-linear-gradient(135deg,rgba(248,113,113,0.28)_0_6px,rgba(248,113,113,0.12)_6px_12px)]" style={{ left: cut.start * zoom, width: Math.max(2, (cut.end - cut.start) * zoom) }} />
               )) : null}
-              {/* Ruler: click or drag to move the playhead. */}
+              {/* Ruler: click or drag to move the playhead. It reaches over the space at both ends, so the line is never out of reach. */}
               <div
                 className="sticky top-0 cursor-pointer touch-none overflow-hidden"
-                style={{ height: LANE.ruler }}
+                style={{ height: LANE.ruler, marginLeft: -GUTTER, marginRight: -GUTTER }}
                 onPointerDown={event => {
-                  const rect = event.currentTarget.getBoundingClientRect()
-                  const at = (event.clientX - rect.left) / zoom
-                  seek(at)
-                  dragStart(event, dx => seek(at + dx), 'seek')
+                  const at = (event.clientX - event.currentTarget.getBoundingClientRect().left - GUTTER) / zoom
+                  // On or beside the head: pick it up without a jump.
+                  const near = Math.abs(at - timeRef.current) * zoom <= (event.pointerType === 'mouse' ? 8 : 24)
+                  if (near) scrub(event)
+                  else scrub(event, clamp(at, 0, Math.max(end, rulerEnd)))
                 }}
               >
+              <div className="absolute inset-y-0" style={{ left: GUTTER, right: GUTTER }}>
                 {(project.markers ?? []).map(marker => (
                   <button
                     key={marker.id}
                     type="button"
-                    onPointerDown={event => { event.stopPropagation(); seek(marker.t) }}
+                    onPointerDown={event => scrub(event, marker.t)}
                     onContextMenu={event => { event.preventDefault(); removeMarker(marker.id) }}
                     title={`${marker.label} · ${formatTime(marker.t)} (right-click to remove)`}
                     aria-label={`Go to ${marker.label}`}
@@ -3710,6 +3833,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
                     </span>
                   )
                 })}
+              </div>
               </div>
 
               {/* Overlay tracks: drawn on top of the main track, highest first. */}
@@ -3910,11 +4034,14 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
               })}
 
               {/* Playhead */}
-              <div className="timeline-playhead" style={{ left: time * zoom }}><span /></div>
+              <div ref={playheadRef} className={`timeline-playhead ${carrying || dropAt || dropMarker ? 'is-passive' : ''}`} style={{ height: tracksHeight - (zoomState.fit ? 6 : LANE.foot), transform: `translateX(${time * zoom}px)` }}>
+                <span />
+                <div onPointerDown={grabPlayhead} title="Drag to move through your video" className="timeline-playhead-grab" style={{ top: LANE.ruler }} />
+              </div>
             </div>
             </div>
           </div>
-          {zoomState.fit ? null : <TimelineScrubber scroller={scrollerRef} left={scrollLeft} view={viewWidth} content={timelineWidth + GUTTER * 2} lane={timelineWidth} zoom={zoom} time={time} placed={placed} music={project.audio} />}
+          {zoomState.fit ? null : <TimelineScrubber scroller={scrollerRef} view={viewWidth} content={timelineWidth + GUTTER * 2} lane={timelineWidth} zoom={zoom} time={time} placed={placed} music={project.audio} />}
           </div>
         </div>
       </div>
