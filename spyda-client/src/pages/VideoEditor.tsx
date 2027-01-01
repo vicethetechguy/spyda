@@ -3,6 +3,8 @@ import ElementsButton from '../components/editor/ElementsButton'
 import AiDirector from '../components/video/AiDirector'
 import { PanelHead, StudioDock, useStudioPanels, type DockItem } from '../components/video/StudioShell'
 import Waveform from '../components/video/Waveform'
+import { ApplyAll, ApplyAllRow } from '../components/video/ApplyAll'
+import { applyClipPart, applySoundPart, applyTitlePart, clipReach, soundReach, titleReach, type ClipPart, type SoundPart, type TitlePart } from '../lib/video/apply-all'
 import { CardArt, Filmstrip, type Art } from '../components/video/ClipPictures'
 import { isDull, pickPicture, pictureAt, restFrames, stillOf } from '../lib/video/frames'
 import VideoCutout from '../components/video/VideoCutout'
@@ -1966,6 +1968,37 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
       setNotice('This clip could not be read for balancing.')
     }
   }
+  /* ── One clip's, text's or sound's settings for all the others ── */
+  const CLIP_PARTS: Record<ClipPart, string> = { speed: 'This speed', sound: 'This volume', fades: 'These fades', framing: 'This framing', colour: 'This colour', effect: 'This effect', transition: 'This transition', frame: 'This frame', moves: 'These animations' }
+  const reachOf = (clip: Clip, part: ClipPart) => {
+    const count = clipReach(project, clip.id, part)
+    const over = (part === 'framing' || part === 'frame' || part === 'moves') && project.overlays?.some(item => item.id === clip.id)
+    return { count, words: part === 'transition' ? `all ${count} cuts` : over ? `all ${count} clips on top` : `all ${count} clips` }
+  }
+  const clipToAll = (clip: Clip, part: ClipPart) => {
+    change(current => applyClipPart(current, clip.id, part))
+    setNotice(`${part === 'effect' && clip.effect === 'none' ? 'No effect' : CLIP_PARTS[part]}: on ${reachOf(clip, part).words}. Undo takes it back.`)
+  }
+  /** The button for a section's header. Nothing when there is no other clip to give it to. */
+  const allClipsButton = (clip: Clip, part: ClipPart, big = false) => {
+    const { count, words } = reachOf(clip, part)
+    return count < 2 ? null : <ApplyAll key={`${clip.id}:${part}`} big={big} label={part === 'transition' ? 'Apply to all cuts' : 'Apply to all'} hint={`Use it on ${words}`} onApply={() => clipToAll(clip, part)} />
+  }
+  const allClipsRow = (clip: Clip, parts: Array<[string, ClipPart]>) => (reachOf(clip, parts[0][1]).count < 2 ? null
+    : <ApplyAllRow key={clip.id} title="Apply to all clips" parts={parts.map(([label, part]) => ({ label, hint: `Use it on ${reachOf(clip, part).words}`, onApply: () => clipToAll(clip, part) }))} />)
+  const allTitlesRow = (title: Title) => {
+    const count = titleReach(project, title), words = `all ${count} ${title.caption ? 'captions' : 'texts'}`
+    const give = (part: TitlePart) => { change(current => applyTitlePart(current, title.id, part)); setNotice(`This ${part === 'style' ? 'style' : 'position'} is on ${words}. Undo takes it back.`) }
+    return count < 2 ? null : <ApplyAllRow key={title.id} title={`Apply to ${words}`} parts={[{ label: 'Style', hint: `Same font, colours, size and animation on ${words}`, onApply: () => give('style') }, { label: 'Position', hint: `Same place on ${words}`, onApply: () => give('place') }]} />
+  }
+  const allSoundsRow = (track: AudioTrackItem) => {
+    const count = soundReach(project, track), words = `all ${count} ${track.lane === 'voice' ? 'voice clips' : track.lane === 'sfx' ? 'sound effects' : 'songs'}`
+    const give = (part: SoundPart) => { change(current => applySoundPart(current, track.id, part)); setNotice(`${part === 'volume' ? 'This volume is' : 'These fades are'} on ${words}. Undo takes it back.`) }
+    return count < 2 ? null : <ApplyAllRow key={track.id} title={`Apply to ${words}`} parts={[{ label: 'Volume', hint: `Same volume on ${words}`, onApply: () => give('volume') }, { label: 'Fades', hint: `Same fades on ${words}`, onApply: () => give('fades') }]} />
+  }
+  /** An effect placed on the timeline reaches every clip by covering the whole video. */
+  const wholeVideoButton = (item: TimedEffect) => (item.start <= 0.01 && item.duration >= end - 0.01 ? null
+    : <ApplyAll key={item.id} big label="Apply to the whole video" hint="Stretch it from the first second to the last" onApply={() => { updateEffect(item.id, { start: 0, duration: end }); setNotice('This effect now covers the whole video. Undo takes it back.') }} />)
   const applyLookToAll = (look: { grade: Grade; color: ClipColor }) => change(current => ({
     ...current,
     clips: current.clips.map(clip => ({ ...clip, grade: { ...look.grade }, color: structuredClone(look.color) })),
@@ -3216,6 +3249,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
                       <span className="font-mono text-[10px] text-muted-foreground">{formatTime(selectedEffect.start)} – {formatTime(selectedEffect.start + selectedEffect.duration)}</span>
                     </div>
                     <Slider label="Intensity" value={selectedEffect.amount} min={0} max={1} step={0.01} reset={0.8} onChange={amount => updateEffect(selectedEffect.id, { amount })} format={value => `${Math.round(value * 100)}%`} />
+                    {wholeVideoButton(selectedEffect)}
                     <p className="text-[10px] text-muted-foreground">Tap another effect to swap it.</p>
                     <div className="grid grid-cols-2 gap-1.5">
                       <button type="button" onClick={removeSelected} className="h-8 rounded-md bg-white/[0.06] text-[11px] font-semibold hover:bg-red-500/20">Remove</button>
@@ -3228,7 +3262,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
             ) : tab === 'transitions' ? (
               <div>
                 <p className="mb-2 text-[10px] text-muted-foreground">{target ? 'Sets how the selected clip hands over to the next. Click a ◆ on the timeline to pick a cut.' : 'Add two clips first.'}</p>
-                <button type="button" disabled={project.clips.length < 2 || !target} onClick={() => target && change(current => ({ ...current, clips: current.clips.map(clip => ({ ...clip, transition: { ...target.transition } })) }))} className="mb-3 h-8 w-full rounded-md bg-white/[0.06] text-[11px] font-semibold hover:bg-white/[0.1] disabled:opacity-40">Use on every cut</button>
+                {target && allClipsButton(target, 'transition', true) ? <div className="mb-3">{allClipsButton(target, 'transition', true)}</div> : null}
                 <PreviewPanel groups={TRANSITION_GROUPS} active={target?.transition.type ?? ''} disabled={!target} onPick={pickTransition} />
               </div>
             ) : (
@@ -3244,6 +3278,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
                       {look ? <ColourRow label="Second colour" value={second} onChange={accent => updateTitle(title.id, { accent })} /> : null}
                       <SpydaSelect ariaLabel="Font" onOpen={loadFontPreviews} value={title.font} onChange={font => updateTitle(title.id, { font })} options={fontOptions} menuWidth={220} className="flex h-8 w-full rounded-md bg-white/[0.06] px-2 text-[11px] hover:bg-white/[0.1]" />
                       <Slider label="Size" value={title.size} min={0.02} max={0.25} step={0.005} reset={0.085} onChange={size => updateTitle(title.id, { size })} format={value => `${Math.round(value * 100)}%`} />
+                      {allTitlesRow(title)}
                       <p className="text-[10px] text-muted-foreground">Tap a style below to change this text.</p>
                       <div className="grid grid-cols-3 gap-1.5">
                         <button type="button" onClick={removeSelected} className="h-8 rounded-md bg-white/[0.06] text-[11px] font-semibold hover:bg-red-500/20">Remove</button>
@@ -3429,6 +3464,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
                     <p className="text-[9px] leading-4 text-muted-foreground">Screen and Add make black disappear (light leaks, sparks, smoke). Multiply makes white disappear (paper textures, ink).</p>
                   </Section>
                   <Section title="Picture-in-picture" action={clip.style ? <button type="button" onClick={() => updateClip(clip.id, { style: undefined })} className="text-[10px] text-muted-foreground hover:text-foreground">Reset</button> : null}>
+                    {reachOf(clip, 'frame').count > 1 ? <ApplyAllRow key={clip.id} title="Apply to all on top" parts={[{ label: 'Place', hint: `Same size and place on ${reachOf(clip, 'framing').words}`, onApply: () => clipToAll(clip, 'framing') }, { label: 'Frame', hint: `Same corners, border and shadow on ${reachOf(clip, 'frame').words}`, onApply: () => clipToAll(clip, 'frame') }]} /> : null}
                     <div className="grid grid-cols-4 gap-1">
                       {([['Top left', 0.3, -0.27, -0.27], ['Top right', 0.3, 0.27, -0.27], ['Bottom left', 0.3, -0.27, 0.27], ['Bottom right', 0.3, 0.27, 0.27], ['Centre', 0.6, 0, 0], ['Full frame', 1, 0, 0], ['Left half', 0.5, -0.25, 0], ['Right half', 0.5, 0.25, 0]] as const).map(([label, scale, x, y]) => (
                         <button key={label} type="button" onClick={() => updateTransform(clip, { scale, x, y })} className="h-8 rounded-md bg-white/[0.05] px-0.5 text-[9px] font-semibold leading-3 hover:bg-white/[0.1]">{label}</button>
@@ -3440,7 +3476,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
                     <Slider label="Shadow" value={withStyle(clip.style).shadow} min={0} max={1} step={0.01} reset={0} onChange={shadow => updateClip(clip.id, current => ({ style: { ...withStyle(current.style), shadow } }), `style:${clip.id}:shadow`)} format={value => `${Math.round(value * 100)}%`} />
                     {withStyle(clip.style).shadow > 0 ? <Slider label="Shadow blur" value={withStyle(clip.style).shadowSoftness} min={0.005} max={0.3} step={0.005} reset={DEFAULT_STYLE.shadowSoftness} onChange={shadowSoftness => updateClip(clip.id, current => ({ style: { ...withStyle(current.style), shadowSoftness } }), `style:${clip.id}:shadowsoft`)} format={value => `${Math.round(value * 100)}`} /> : null}
                   </Section>
-                  <Section title="Animate in and out">
+                  <Section title="Animate in and out" action={allClipsButton(clip, 'moves')}>
                     {(['enter', 'exit'] as const).map(side => {
                       const move = clip[side]
                       return (
@@ -3454,7 +3490,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
                       )
                     })}
                   </Section>
-                  <Section title="Look">
+                  <Section title="Look" action={allClipsButton(clip, 'effect')}>
                     <SpydaSelect ariaLabel="Effect" value={clip.effect} onChange={(effect: EffectId) => updateClip(clip.id, { effect })} options={EFFECTS.map(effect => ({ value: effect.id as EffectId, label: effect.name }))} className="flex h-7 w-full rounded-md bg-white/[0.05] px-2 text-[11px] hover:bg-white/[0.08]" />
                     {clip.effect !== 'none' ? <Slider label="Intensity" value={clip.amount} min={0} max={1} step={0.01} reset={0.7} onChange={amount => updateClip(clip.id, { amount }, `clip:${clip.id}:amount`)} format={value => `${Math.round(value * 100)}%`} /> : null}
                     <p className="text-[9px] leading-4 text-muted-foreground">Glow, glitch, VHS, neon edges, film grain and more, on this layer only. Colour it on the Color page.</p>
@@ -3587,6 +3623,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
                   ) : null}
                   <Slider label="Fade in" value={clip.fadeIn ?? 0} min={0} max={Math.min(5, clipLength(clip) / 2)} step={0.05} onChange={fadeIn => updateClip(clip.id, { fadeIn })} format={value => `${value.toFixed(1)}s`} />
                   <Slider label="Fade out" value={clip.fadeOut ?? 0} min={0} max={Math.min(5, clipLength(clip) / 2)} step={0.05} onChange={fadeOut => updateClip(clip.id, { fadeOut })} format={value => `${value.toFixed(1)}s`} />
+                  {allClipsRow(clip, [['Speed', 'speed'], ['Sound', 'sound'], ['Fades', 'fades']])}
                 </Section>
                 {info?.kind === 'video' && (
                   <Section title="AI background removal">
@@ -3625,6 +3662,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
                   </Section>
                 )}
                 <Section title="Framing & transform" action={<button type="button" onClick={() => updateClip(clip.id, { transform: { ...IDENTITY_TRANSFORM }, motion: 'none' })} className="text-[10px] text-muted-foreground hover:text-foreground">Reset</button>}>
+                  {allClipsButton(clip, 'framing') ? <div className="flex justify-end">{allClipsButton(clip, 'framing')}</div> : null}
                   <div className="flex gap-1">
                     {FITS.map(fit => <button key={fit.id} type="button" onClick={() => updateClip(clip.id, { fit: fit.id })} className={`h-7 flex-1 rounded text-[10px] ${clip.fit === fit.id ? 'bg-primary text-primary-foreground' : 'bg-white/[0.05] hover:bg-white/[0.1]'}`}>{fit.name}</button>)}
                   </div>
@@ -3664,15 +3702,15 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
                   {GRADE_CONTROLS.map(control => (
                     <Slider key={control.key} label={control.label} value={clip.grade[control.key]} min={control.min} max={control.max} step={control.step} onChange={value => updateClip(clip.id, current => ({ grade: { ...current.grade, [control.key]: value } }), `grade:${clip.id}:${control.key}`)} />
                   ))}
-                  <button type="button" disabled={project.clips.length < 2} onClick={() => change(current => ({ ...current, clips: current.clips.map(item => ({ ...item, grade: { ...clip.grade } })) }))} className="mt-1 h-7 w-full rounded-md bg-white/[0.05] text-[10px] font-semibold hover:bg-white/[0.1] disabled:opacity-40">Apply this colour to every clip</button>
+                  {allClipsButton(clip, 'colour', true)}
                   <p className="text-[9px] text-muted-foreground">Double-click a slider to reset it.</p>
                 </Section>
-                <Section title="Effect">
+                <Section title="Effect" action={allClipsButton(clip, 'effect')}>
                   <SpydaSelect ariaLabel="Effect" value={clip.effect} onChange={(effect: EffectId) => updateClip(clip.id, { effect })} options={EFFECTS.map(effect => ({ value: effect.id as EffectId, label: effect.name }))} className="flex h-7 w-full rounded-md bg-white/[0.05] px-2 text-[11px] hover:bg-white/[0.08]" />
                   {clip.effect !== 'none' ? <Slider label="Intensity" value={clip.amount} min={0} max={1} step={0.01} reset={0.7} onChange={amount => updateClip(clip.id, { amount })} format={value => `${Math.round(value * 100)}%`} /> : null}
                 </Section>
                 {!isOverlay && index < project.clips.length - 1 ? (
-                  <Section title="Transition to next">
+                  <Section title="Transition to next" action={allClipsButton(clip, 'transition')}>
                     <SpydaSelect ariaLabel="Transition" value={clip.transition.type} onChange={(type: TransitionId) => updateClip(clip.id, current => ({ transition: { type, duration: type === 'cut' ? 0 : current.transition.duration || 0.6 } }))} options={TRANSITIONS.map(transition => ({ value: transition.id as TransitionId, label: transition.name }))} className="flex h-7 w-full rounded-md bg-white/[0.05] px-2 text-[11px] hover:bg-white/[0.08]" />
                     {clip.transition.type !== 'cut' ? <Slider label="Duration" value={clip.transition.duration} min={0.1} max={2.5} step={0.05} reset={0.6} onChange={duration => updateClip(clip.id, current => ({ transition: { ...current.transition, duration } }), `transition:${clip.id}`)} format={value => `${value.toFixed(2)}s`} /> : null}
                   </Section>
@@ -3700,7 +3738,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
               </>
             )
           })() : selectedClip && selection?.kind === 'transition' ? (
-            <Section title="Transition">
+            <Section title="Transition" action={allClipsButton(selectedClip, 'transition')}>
               <p className="text-[11px] text-muted-foreground">Between clip {project.clips.findIndex(clip => clip.id === selectedClip.id) + 1} and the next.</p>
               {selectedClip.transition.type !== 'cut' ? <Slider label="Duration" value={selectedClip.transition.duration} min={0.1} max={2.5} step={0.05} reset={0.6} onChange={duration => updateClip(selectedClip.id, current => ({ transition: { ...current.transition, duration } }), `transition:${selectedClip.id}`)} format={value => `${value.toFixed(2)}s`} /> : null}
               <PreviewPanel groups={TRANSITION_GROUPS} active={selectedClip.transition.type} onPick={pickTransition} />
@@ -3711,6 +3749,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
               <Slider label="Intensity" value={selectedEffect.amount} min={0} max={1} step={0.01} reset={0.8} onChange={amount => updateEffect(selectedEffect.id, { amount })} format={value => `${Math.round(value * 100)}%`} />
               <Slider label="Starts at" value={selectedEffect.start} min={0} max={Math.max(EFFECT_MIN, end - EFFECT_MIN)} step={0.05} onChange={start => { updateEffect(selectedEffect.id, fitEffect({ start, duration: selectedEffect.duration }, end)); seek(start) }} format={formatTime} />
               <Slider label="Lasts" value={selectedEffect.duration} min={EFFECT_MIN} max={Math.max(EFFECT_MIN, end - selectedEffect.start)} step={0.05} reset={EFFECT_LENGTH} onChange={duration => updateEffect(selectedEffect.id, fitEffect({ start: selectedEffect.start, duration }, end))} format={value => `${value.toFixed(1)}s`} />
+              {wholeVideoButton(selectedEffect)}
               <div className="grid grid-cols-2 gap-1.5 pt-1">
                 <button type="button" onClick={duplicateSelected} className="inline-flex h-8 items-center justify-center gap-1.5 rounded-md bg-white/[0.05] text-[11px] hover:bg-white/[0.1]"><Copy className="h-3.5 w-3.5" /> Duplicate</button>
                 <button type="button" onClick={removeSelected} className="inline-flex h-8 items-center justify-center gap-1.5 rounded-md bg-white/[0.05] text-[11px] hover:bg-red-500/20"><Trash2 className="h-3.5 w-3.5" /> Delete</button>
@@ -3757,6 +3796,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
                   <label className="flex items-center gap-2 text-[10px] text-muted-foreground"><span className="w-[72px]">Colour</span><ColorInput label="Title colour" value={title.color} onChange={color => set({ color })} /></label>
                   {titleLook(title.look) ? <label className="flex items-center gap-2 text-[10px] text-muted-foreground"><span className="w-[72px]">Second colour</span><ColorInput label="Second colour" value={title.accent ?? titleLook(title.look)!.patch.accent ?? null} onChange={accent => set({ accent })} /></label> : null}
                   <Slider label="Size" value={title.size} min={0.02} max={0.25} step={0.005} reset={0.085} onChange={size => set({ size })} format={value => `${Math.round(value * 100)}%`} />
+                  {allTitlesRow(title)}
                 </Section>
                 <Section title="Spacing">
                   <Slider label="Line spacing" value={title.lineHeight} min={0.7} max={3} step={0.05} reset={1.2} onChange={lineHeight => set({ lineHeight })} format={value => `${value.toFixed(2)}×`} />
@@ -3808,6 +3848,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
                 <Slider label="Trim end" value={selectedAudio.out} min={selectedAudio.in + 0.3} max={info?.duration ?? selectedAudio.out} step={0.05} reset={info?.duration ?? selectedAudio.out} onChange={value => updateAudio(selectedAudio.id, { out: value })} format={formatTime} />
                 <Slider label="Fade in" value={selectedAudio.fadeIn} min={0} max={Math.min(10, length / 2)} step={0.1} onChange={fadeIn => updateAudio(selectedAudio.id, { fadeIn })} format={value => `${value.toFixed(1)}s`} />
                 <Slider label="Fade out" value={selectedAudio.fadeOut} min={0} max={Math.min(10, length / 2)} step={0.1} onChange={fadeOut => updateAudio(selectedAudio.id, { fadeOut })} format={value => `${value.toFixed(1)}s`} />
+                {allSoundsRow(selectedAudio)}
                 <button type="button" onClick={() => end > 0 && updateAudio(selectedAudio.id, { start: 0, out: Math.min(info?.duration ?? selectedAudio.out, selectedAudio.in + total), fadeOut: Math.max(selectedAudio.fadeOut, 1.5) })} disabled={!total} className="h-7 w-full rounded-md bg-white/[0.05] text-[10px] font-semibold hover:bg-white/[0.1] disabled:opacity-40">Fit to the video, with a fade out</button>
                 {info && !info.sfx ? (
                   <NoiseRemover
