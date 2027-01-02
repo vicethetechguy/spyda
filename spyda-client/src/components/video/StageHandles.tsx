@@ -294,7 +294,6 @@ export default function StageHandles({ items: still, selected, width, aspect, pl
           ? <line key={'x' + guide.at} x1={guide.at * width} x2={guide.at * width} y1={0} y2={height} className="stage-guide" />
           : <line key={'y' + guide.at} y1={guide.at * height} y2={guide.at * height} x1={0} x2={width} className="stage-guide" />)}
         {hovered ? <rect x={-hovered.width * width / 2} y={-hovered.height * height / 2} width={hovered.width * width} height={hovered.height * height} rx={4} transform={`translate(${hovered.x * width} ${hovered.y * height}) rotate(${hovered.rotate})`} className="stage-hover" /> : null}
-        {box ? <rect x={-box.w / 2} y={-box.h / 2} width={box.w} height={box.h} rx={3} transform={`translate(${box.cx} ${box.cy}) rotate(${chosen!.rotate})`} className="stage-frame" /> : null}
       </svg>
 
       {box && chosen && busy !== 'move' && busy !== 'pinch' ? (
