@@ -167,6 +167,18 @@ export function paintWatermark(ctx: CanvasRenderingContext2D, width: number, hei
   ctx.restore()
 }
 
+/** The watermark by itself on a clear canvas, to lay over every frame of a video as it is made. */
+export async function watermarkLayer(width: number, height: number) {
+  const { bitmap } = await watermarkLogo()
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('This browser cannot add the watermark.')
+  paintWatermark(ctx, width, height, bitmap)
+  return canvas
+}
+
 /** A free download: the picture with the watermark baked in, as a PNG (the card converts it to the picked format). */
 export async function watermarkImage(blob: Blob): Promise<Blob> {
   const [picture, { bitmap }] = await Promise.all([createImageBitmap(blob), watermarkLogo()])

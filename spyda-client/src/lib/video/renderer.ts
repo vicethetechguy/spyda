@@ -646,6 +646,8 @@ export class VideoRenderer {
   private matteTextures: WebGLTexture[]
   private source: WebGLTexture
   private curveTexture: WebGLTexture
+  /** Photos already on the GPU: sent once, not on every frame. Oldest first. */
+  private stills = new Map<HTMLImageElement, { src: string; texture: WebGLTexture }>()
   /** Finished clips A and B, each with its framebuffer. */
   private layers: Array<{ texture: WebGLTexture; framebuffer: WebGLFramebuffer }>
   /** Where a premium effect draws; it then trades places with the clip's own layer. */
@@ -756,6 +758,30 @@ export class VideoRenderer {
     return texture
   }
 
+  /** A photo's texture, kept while it is in use (a still picture never changes). */
+  private still(image: HTMLImageElement) {
+    if (!image.complete || !image.naturalWidth) return null
+    const gl = this.gl, kept = this.stills.get(image)
+    if (kept) this.stills.delete(image)
+    if (kept?.src === image.src) { this.stills.set(image, kept); return kept.texture }
+    if (kept) gl.deleteTexture(kept.texture)
+    const texture = this.makeTexture()
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
+    try {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image)
+      gl.generateMipmap(gl.TEXTURE_2D)
+    } catch { gl.deleteTexture(texture); return null }
+    finally { gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false) }
+    this.stills.set(image, { src: image.src, texture })
+    for (const [old, { texture: unused }] of this.stills) {
+      if (this.stills.size <= 4) break
+      gl.deleteTexture(unused)
+      this.stills.delete(old)
+    }
+    return texture
+  }
+
   /** Clip textures follow the frame size. */
   private fitLayers() {
     const gl = this.gl
@@ -778,9 +804,10 @@ export class VideoRenderer {
     const program = this.clipProgram
     gl.useProgram(program)
     gl.activeTexture(gl.TEXTURE0)
-    gl.bindTexture(gl.TEXTURE_2D, this.source)
+    const still = layer.source instanceof HTMLImageElement ? this.still(layer.source) : null
+    gl.bindTexture(gl.TEXTURE_2D, still ?? this.source)
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
-    if (layer.source) try {
+    if (layer.source && !still) try {
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, layer.source)
       gl.generateMipmap(gl.TEXTURE_2D)
     } catch {

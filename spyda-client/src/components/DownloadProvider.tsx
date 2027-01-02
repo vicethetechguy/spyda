@@ -32,8 +32,10 @@ export type DownloadRequest = {
   kind: DownloadKind
   /** What is being downloaded, for the card's title. */
   title?: string
-  /** Builds the file. `report` updates the card's progress (0..1). */
-  produce: (report: (progress: number, label?: string) => void) => Promise<Blob>
+  /** Builds the file. `report` updates the card's progress (0..1). `watermark` is only asked of a file that `marksItself`. */
+  produce: (report: (progress: number, label?: string) => void, watermark?: boolean) => Promise<Blob>
+  /** `produce` can put the watermark in as it builds the file, so a free video is not made twice. */
+  marksItself?: boolean
   /** Offer the compressor (images and video). Defaults to true for those kinds. */
   compressible?: boolean
   /** The project this belongs to, the same on every device (`flyer:<id>`). Once paid for, it downloads free. */
@@ -244,10 +246,11 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
     try {
       setPhase({ step: 'working', label: request.kind === 'video' ? 'Rendering your video…' : 'Preparing your file…', progress: 0 })
       const report = (progress: number, label?: string) => { check(); setPhase(current => (current.step === 'working' ? { step: 'working', label: label ?? current.label, progress: progress * 0.4 } : current)) }
-      let blob = motion ? await motion.produce(motion.format, (progress, label) => report(progress * 2.4, label), true) : await request.produce(report)
+      let blob = motion ? await motion.produce(motion.format, (progress, label) => report(progress * 2.4, label), true)
+        : request.marksItself ? await request.produce((progress, label) => report(progress * 2.4, label), true) : await request.produce(report)
       check()
       let name = fileName
-      if (motion) name = named(name, blob)
+      if (motion || request.marksItself) name = named(name, blob)
       else if (isImage && !isMotion(format)) {
         setPhase({ step: 'working', label: 'Adding the Spyda watermark…', progress: 0.5 })
         blob = await watermarkImage(blob)
@@ -427,7 +430,7 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
                     <button type="button" onClick={() => { void startFree() }} className="spyda-glass mt-2 inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl text-[13px] font-semibold transition-colors hover:bg-white/[0.06] active:scale-[0.98]">
                       <img src="/assets/spyda-logo.png" alt="" className="h-4 w-4 object-contain" /> Download free · with watermark
                     </button>
-                    <p className="mt-1.5 text-center text-[10px] leading-4 text-muted-foreground">No credits used. The Spyda logo is added across the {motion ? (motion.format === 'gif' ? 'GIF' : 'video') : request.kind === 'video' ? 'video' : 'picture'}{request.kind === 'video' ? ', which plays through once while it is made' : ''}.</p>
+                    <p className="mt-1.5 text-center text-[10px] leading-4 text-muted-foreground">No credits used. The Spyda logo is added across the {motion ? (motion.format === 'gif' ? 'GIF' : 'video') : request.kind === 'video' ? 'video' : 'picture'}{request.kind === 'video' && !request.marksItself ? ', which plays through once while it is made' : ''}.</p>
                   </>
                 ) : null}
               </>

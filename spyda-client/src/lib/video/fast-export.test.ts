@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { exportBitrate, frameTimes, onAt, timeStretch } from './fast-export'
+import { exportBitrate, frameTimes, joinRanges, onAt, timeStretch } from './fast-export'
 import { layout, makeClip, type MediaItem } from './timeline'
 
 const video = (id: string, duration: number): MediaItem => ({ id, name: id, kind: 'video', url: '', duration, width: 1920, height: 1080, thumbnail: null })
@@ -51,5 +51,12 @@ describe('timeStretch', () => {
     const stereo = timeStretch([tone, tone.map(v => v * 0.5)], 2)
     expect(stereo).toHaveLength(2)
     expect(stereo[1].length).toBe(stereo[0].length)
+  })
+})
+
+describe('the sound an export reads', () => {
+  it('joins the parts that touch and leaves out the long silences between', () => {
+    expect(joinRanges([{ from: 3000, to: 3010 }, { from: 4, to: 9 }, { from: 0, to: 5 }, { from: 12, to: 20 }])).toEqual([{ from: 0, to: 20 }, { from: 3000, to: 3010 }])
+    expect(joinRanges([{ from: 0, to: 30 }, { from: 2, to: 6 }])).toEqual([{ from: 0, to: 30 }])
   })
 })

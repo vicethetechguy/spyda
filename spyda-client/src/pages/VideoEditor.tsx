@@ -4,6 +4,7 @@ import AiDirector from '../components/video/AiDirector'
 import { PanelHead, StudioDock, useStudioPanels, type DockItem } from '../components/video/StudioShell'
 import Waveform from '../components/video/Waveform'
 import MusicLibrary from '../components/video/MusicLibrary'
+import { watermarkLayer, watermarkVideo } from '../lib/watermark'
 import { fetchSong, musicCredits, songCredit, songPlacement, type Song } from '../lib/video/songs'
 import { ApplyAll, ApplyAllRow } from '../components/video/ApplyAll'
 import { applyClipPart, applySoundPart, applyTitlePart, clipReach, soundReach, titleReach, type ClipPart, type SoundPart, type TitlePart } from '../lib/video/apply-all'
@@ -1026,9 +1027,9 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
     return { ...title, x: point.x + title.x - 0.5, y: point.y + title.y - 0.5 }
   }, [mediaFor])
 
-  /** Draws the frame at `t`. An export passes its own decoded `frames` for the video clips. */
-  const draw = useCallback((t: number, frames?: Map<string, FrameSource>) => {
-    const output = outputRef.current
+  /** Draws the frame at `t`. An export passes its own decoded `frames` for the video clips, and the canvas to finish them on. */
+  const draw = useCallback((t: number, frames?: Map<string, FrameSource>, target?: HTMLCanvasElement) => {
+    const output = target ?? outputRef.current
     const gl = renderer.current
     if (!output || !gl || !glCanvas.current) return
     const { a, b, progress } = activeAt(placedRef.current, t)
@@ -1085,6 +1086,8 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
       for (const item of above) { const layer = layerOf(item); if (layer) gl.drawOverlay(layer, item.clip.mix?.blend ?? 'normal') }
       for (const item of effectsAt(projectRef.current.effects, t)) gl.applyEffect(item.effect, item.amount, t - item.start)
     }
+    // Nothing goes over this frame: an export takes it straight from the renderer.
+    if (target && !projectRef.current.titles.some(title => t >= title.start && t <= title.start + title.duration)) return glCanvas.current
     const context = output.getContext('2d')!
     context.drawImage(glCanvas.current, 0, 0, output.width, output.height)
     // Color page: the picture before colour, all of it or on the left of a wipe.
@@ -1105,6 +1108,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
       const shown = followTitle(title, t, output.width / output.height)
       if (shown) drawTitle(context, shown, t, output.width, output.height)
     }
+    if (target) return target
     if (!exportingRef.current) paintAmbient()
     // The scopes read a small copy of the frame, a few times a second.
     if (pageRef.current === 'color') {
@@ -2076,7 +2080,12 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
     const extension = fastExtension ?? (recordType!.includes('mp4') ? 'mp4' : 'webm')
     const fileName = `${fileBase}.${extension}`
 
-    const renderFast = async (report: (share: number, label: string) => void) => {
+    const renderFast = async (report: (share: number, label: string) => void, watermark: boolean) => {
+      // Off screen, so the page is not repainted with every frame.
+      const canvas = Object.assign(document.createElement('canvas'), { width: format.width, height: format.height })
+      if (glCanvas.current) Object.assign(glCanvas.current, { width: format.width, height: format.height })
+      const mark = watermark ? await watermarkLayer(format.width, format.height) : null
+      let told = 0
       // Pictures on the timeline have to be loaded before their frames are drawn.
       const clips = [...placedRef.current, ...overlaysRef.current]
       await Promise.all(clips.map(item => {
@@ -2089,15 +2098,27 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
         media: mediaRef.current,
         clips,
         from, to, fps, bits,
-        canvas: output,
-        drawFrame: (t, frames) => draw(t, frames),
-        onProgress: (share, label) => { setExporting(share); report(share, label) },
+        canvas,
+        drawFrame: (t, frames) => {
+          const picture = draw(t, frames, canvas) ?? canvas
+          if (!mark) return picture
+          const context = canvas.getContext('2d')!
+          if (picture !== canvas) context.drawImage(picture, 0, 0)
+          context.drawImage(mark, 0, 0)
+          return canvas
+        },
+        onProgress: (share, label) => {
+          // The download card shows the progress; the editor behind it is slow to redraw.
+          if (performance.now() - told > 1000) { told = performance.now(); setExporting(share) }
+          report(share, label)
+        },
       })
       return blob
     }
 
     /** The edit played in real time and recorded from the preview. */
     const recordLive = async (report: (share: number, label: string) => void, type: string) => {
+      sizeCanvas(true)
       // Make sure the sound graph exists before recording starts.
       for (const item of placed) { const element = elementFor(item.clip); if (element instanceof HTMLVideoElement) route(element, item.clip.muted ? 0 : item.clip.volume) }
       await sync(from, false)
@@ -2140,7 +2161,8 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
       project: `video:${projectId}`,
       title: 'Download your video',
       preview: () => output.toDataURL('image/jpeg', 0.8),
-      produce: async report => {
+      marksItself: true,
+      produce: async (report, watermark = false) => {
         stop()
         setSelection(null)
         setExporting(0)
@@ -2148,11 +2170,10 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
         const startedAt = performance.now()
         try {
           await fontsLoading.current
-          sizeCanvas(true)
           let result: Blob | null = null
           if (fastExtension) {
             try {
-              result = await renderFast(report)
+              result = await renderFast(report, watermark)
             } catch (error) {
               if (error instanceof DownloadCancelled) throw error
               // Only if the fast render fails, and the recorder can make the same kind of file.
@@ -2160,7 +2181,10 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
               console.warn('[export] fast render failed, recording instead', error)
             }
           }
-          if (!result) result = await recordLive(report, recordType!)
+          if (!result) {
+            result = await recordLive((share, label) => report(watermark ? share / 2 : share, label), recordType!)
+            if (watermark) result = await watermarkVideo(result, share => report(0.5 + share / 2, 'Adding the Spyda watermark…'))
+          }
           const megabytes = result.size / 1024 / 1024
           setExportsDone(current => [{ name: fileName, length, size: megabytes < 1 ? `${Math.max(1, Math.round(result.size / 1024))} KB` : `${megabytes.toFixed(1)} MB`, at: new Date().toISOString() }, ...current].slice(0, 8))
           console.info(`[export] ${formatTime(length)} at ${project.width}×${project.height} ${fps} fps in ${((performance.now() - startedAt) / 1000).toFixed(1)} s`)

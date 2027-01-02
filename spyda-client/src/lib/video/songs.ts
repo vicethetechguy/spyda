@@ -20,7 +20,8 @@ export const songCredit = (title: string) => `"${title}" Kevin MacLeod (incompet
 
 /** Fetches a song, telling how much has arrived (0 to 1). */
 export async function fetchSong(song: Song, progress: (share: number) => void): Promise<File> {
-  const response = await fetch(songUrl(song))
+  // Asked for as a range, the song comes uncompressed and with its size, which the percentage needs.
+  const response = await fetch(songUrl(song), { headers: { Range: 'bytes=0-' } })
   if (!response.ok || !response.body || /text\/html/.test(response.headers.get('content-type') ?? '')) throw new Error('The song did not arrive.')
   const size = Number(response.headers.get('content-length')) || 0
   const parts: BlobPart[] = []

@@ -54,16 +54,31 @@ async function openMedia(item: MediaItem): Promise<Opened> {
 
 /* ── the sound ───────────────────────────────────────────────────── */
 
-/** A whole audio track, decoded, at its own sample rate. */
-async function decodeAudio(track: InputAudioTrack): Promise<AudioBuffer | null> {
+/** Decoded sound, and the moment of the file it starts at. */
+export type Sound = { buffer: AudioBuffer; at: number }
+type Range = { from: number; to: number }
+
+/** The parts of a file the edit uses, joined where they touch or nearly do. An hour-long recording is only read where it is heard. */
+export function joinRanges(ranges: Range[], gap = 5): Range[] {
+  const out: Range[] = []
+  for (const { from, to } of [...ranges].sort((a, b) => a.from - b.from)) {
+    const last = out[out.length - 1]
+    if (last && from <= last.to + gap) last.to = Math.max(last.to, to)
+    else out.push({ from, to })
+  }
+  return out
+}
+
+/** An audio track decoded from `from` to `to`, at its own sample rate. */
+async function decodeAudio(track: InputAudioTrack, from: number, to: number): Promise<Sound | null> {
   const { AudioBufferSink } = await import('mediabunny')
   const sink = new AudioBufferSink(track)
   const pieces: Array<{ buffer: AudioBuffer; timestamp: number }> = []
-  for await (const piece of sink.buffers()) pieces.push(piece)
+  for await (const piece of sink.buffers(from > 0 ? from : undefined, to)) pieces.push(piece)
   if (!pieces.length) return null
   const rate = pieces[0].buffer.sampleRate
   const channels = Math.min(2, Math.max(...pieces.map(piece => piece.buffer.numberOfChannels)))
-  const start = Math.min(0, pieces[0].timestamp)
+  const start = from > 0 ? pieces[0].timestamp : Math.min(0, pieces[0].timestamp)
   const last = pieces[pieces.length - 1]
   const length = Math.ceil((last.timestamp - start) * rate) + last.buffer.length
   const out = new AudioBuffer({ length: Math.max(1, length), numberOfChannels: channels, sampleRate: rate })
@@ -74,7 +89,7 @@ async function decodeAudio(track: InputAudioTrack): Promise<AudioBuffer | null> 
       out.copyToChannel(data.subarray(0, Math.min(data.length, out.length - offset)), channel, offset)
     }
   }
-  return out
+  return { buffer: out, at: start }
 }
 
 /**
@@ -128,6 +143,12 @@ function automate(param: AudioParam, start: number, end: number, value: (t: numb
   param.setValueCurveAtTime(curve, Math.max(0, start), duration)
 }
 
+/** The part of its file a clip is heard in between two moments of the edit. */
+const heard = (item: Placed, start: number, end: number): [number, number] => {
+  const first = sourceTime(item, start)
+  return [first, Math.min(item.clip.out, first + (end - start) * (item.clip.speed || 1))]
+}
+
 /**
  * The edit's sound from `from` to `to`, mixed offline exactly like the
  * preview's live graph: clip sound and tracks into four channels (with voice
@@ -136,7 +157,7 @@ function automate(param: AudioParam, start: number, end: number, value: (t: numb
 export async function mixSound(args: {
   project: VideoProject
   clips: Placed[]
-  audioOf: (mediaId: string) => Promise<AudioBuffer | null>
+  audioOf: (mediaId: string, from: number, to: number) => Promise<Sound | null>
   from: number
   to: number
 }): Promise<AudioBuffer> {
@@ -178,14 +199,15 @@ export async function mixSound(args: {
 
   for (const item of clips) {
     if (item.clip.muted || item.clip.volume <= 0) continue
-    const decoded = await audioOf(item.clip.mediaId)
-    if (!decoded) continue
     const start = Math.max(item.start, from)
     const end = Math.min(item.end, to)
     if (end <= start) continue
     const speed = item.clip.speed || 1
-    const sourceStart = sourceTime(item, start)
-    const sourceEnd = Math.min(item.clip.out, sourceStart + (end - start) * speed)
+    const sound = await audioOf(item.clip.mediaId, ...heard(item, start, end))
+    if (!sound) continue
+    const decoded = sound.buffer
+    const sourceStart = Math.max(0, sourceTime(item, start) - sound.at)
+    const sourceEnd = Math.min(item.clip.out - sound.at, sourceStart + (end - start) * speed)
     let buffer = decoded
     let offset = sourceStart
     if (Math.abs(speed - 1) > 1e-3) {
@@ -202,14 +224,15 @@ export async function mixSound(args: {
   }
 
   for (const track of project.audio) {
-    const decoded = await audioOf(track.mediaId)
-    if (!decoded) continue
     const lane = track.lane ?? 'music'
     const trackEnd = track.start + track.out - track.in
     const start = Math.max(track.start, from)
     const end = Math.min(trackEnd, to)
     if (end <= start) continue
-    place(decoded, start - from, track.in + (start - track.start), end - start, lane,
+    const heardFrom = track.in + (start - track.start)
+    const sound = await audioOf(track.mediaId, heardFrom, heardFrom + end - start)
+    if (!sound) continue
+    place(sound.buffer, start - from, Math.max(0, heardFrom - sound.at), end - start, lane,
       t => track.volume * audioFade(track, t - track.start) * (lane === 'music' ? duckingAt(project, t) : 1))
   }
 
@@ -285,8 +308,8 @@ export type FastExportArgs = {
   bits: number
   /** The canvas the editor draws a finished frame into (the project's full size). */
   canvas: HTMLCanvasElement
-  /** Draws the frame at `t` into `canvas`, using these decoded frames for the video clips. */
-  drawFrame: (t: number, frames: Map<string, FrameSource>) => void
+  /** Draws the frame at `t`, using these decoded frames for the video clips. Gives back the canvas it is on: `canvas`, or the renderer's own when nothing goes over the picture. */
+  drawFrame: (t: number, frames: Map<string, FrameSource>) => HTMLCanvasElement
   onProgress: (share: number, label: string) => void
 }
 
@@ -304,21 +327,34 @@ export async function fastExport(args: FastExportArgs): Promise<{ blob: Blob; ex
   onProgress(0, 'Getting your clips ready…')
   const used = new Set([...clips.map(item => item.clip.mediaId), ...project.audio.map(track => track.mediaId)])
   const opened = new Map<string, Opened>()
-  for (const id of used) {
+  await Promise.all([...used].map(async id => {
     const item = media.find(entry => entry.id === id)
-    if (!item || item.kind === 'image') continue
+    if (!item || item.kind === 'image') return
     opened.set(id, await openMedia(item).catch(() => ({ video: null, audio: null, first: 0 })))
-  }
+  }))
 
-  // The sound, mixed offline.
-  onProgress(0.02, 'Mixing the sound…')
-  const decoded = new Map<string, Promise<AudioBuffer | null>>()
-  const audioOf = (id: string) => {
-    if (!decoded.has(id)) decoded.set(id, (async () => { const track = opened.get(id)?.audio; return track ? decodeAudio(track).catch(() => null) : null })())
-    return decoded.get(id)!
+  // Which parts of each file are heard, so only those are decoded, each once.
+  const ranges = new Map<string, Range[]>()
+  const hear = (id: string, range: Range) => ranges.set(id, [...(ranges.get(id) ?? []), range])
+  for (const item of clips) {
+    const start = Math.max(item.start, from), end = Math.min(item.end, to)
+    if (end <= start || item.clip.muted || item.clip.volume <= 0) continue
+    const [first, last] = heard(item, start, end)
+    hear(item.clip.mediaId, { from: first, to: last })
   }
-  const mix = audioCodec ? await mixSound({ project, clips, audioOf, from, to }) : null
-  decoded.clear()
+  for (const track of project.audio) {
+    const start = Math.max(track.start, from), end = Math.min(track.start + track.out - track.in, to)
+    if (end > start) hear(track.mediaId, { from: track.in + start - track.start, to: track.in + end - track.start })
+  }
+  const decoded = new Map<Range, Promise<Sound | null>>()
+  for (const [id, list] of ranges) ranges.set(id, joinRanges(list))
+  const audioOf = async (id: string, first: number, last: number) => {
+    const track = opened.get(id)?.audio
+    const range = ranges.get(id)?.find(part => first >= part.from - 1e-6 && last <= part.to + 1e-6)
+    if (!track || !range) return null
+    if (!decoded.has(range)) decoded.set(range, decodeAudio(track, range.from, range.to).catch(() => null))
+    return decoded.get(range)!
+  }
 
   const output = new mb.Output({
     format: mp4 ? new mb.Mp4OutputFormat({ fastStart: 'in-memory' }) : new mb.WebMOutputFormat(),
@@ -331,27 +367,37 @@ export async function fastExport(args: FastExportArgs): Promise<{ blob: Blob; ex
   const packets = direct ? new mb.EncodedVideoPacketSource('avc') : null
   const canvasSource = direct ? null : new mb.CanvasSource(canvas, { codec: videoCodec, bitrate, keyFrameInterval: 2, latencyMode: 'quality' })
   output.addVideoTrack((packets ?? canvasSource)!, { frameRate: fps })
-  const sound = audioCodec && mix ? new mb.AudioBufferSource({ codec: audioCodec, bitrate: 192_000 }) : null
+  const sound = audioCodec ? new mb.AudioBufferSource({ codec: audioCodec, bitrate: 192_000 }) : null
   if (sound) output.addAudioTrack(sound)
   await output.start()
-  if (sound && mix) { await sound.add(mix); sound.close() }
 
   let failed: unknown = null
+  // The sound is mixed while the picture renders, not before it.
+  const mixed = sound ? mixSound({ project, clips, audioOf, from, to }).then(async mix => {
+    decoded.clear()
+    await sound.add(mix)
+    sound.close()
+  }).catch(error => { failed ??= error }) : null
   let written = Promise.resolve()
-  const encoder = direct && packets ? new VideoEncoder({
+  const encoder: VideoEncoder | null = direct && packets ? new VideoEncoder({
     output: (chunk, meta) => { written = written.then(() => packets.add(mb.EncodedPacket.fromEncodedChunk(chunk), meta)) },
-    error: error => { failed = error },
+    // An encoder that stops never empties its queue, so whoever waits for it is told.
+    error: error => { failed ??= error; encoder?.dispatchEvent(new Event('dequeue')) },
   }) : null
   encoder?.configure(direct!)
   const keyEvery = Math.max(1, Math.round(fps * 2))
-  const addFrame = async (index: number) => {
+  const addFrame = async (index: number, picture: HTMLCanvasElement) => {
     if (failed) throw failed
-    if (!encoder) { await canvasSource!.add(index / fps, 1 / fps); return }
-    const frame = new VideoFrame(canvas, { timestamp: Math.round((index * 1e6) / fps), duration: Math.round(1e6 / fps), alpha: 'discard' })
+    if (!encoder) {
+      if (picture !== canvas) canvas.getContext('2d')!.drawImage(picture, 0, 0)
+      await canvasSource!.add(index / fps, 1 / fps)
+      return
+    }
+    const frame = new VideoFrame(picture, { timestamp: Math.round((index * 1e6) / fps), duration: Math.round(1e6 / fps), alpha: 'discard' })
     try { encoder.encode(frame, { keyFrame: index % keyEvery === 0 }) }
     finally { frame.close() }
     // Keep a few frames queued so the encoder never waits for the next one.
-    while (encoder.encodeQueueSize > (width * height > 1920 * 1080 ? 2 : 6)) await new Promise(resolve => encoder.addEventListener('dequeue', resolve, { once: true }))
+    while (!failed && encoder.encodeQueueSize > (width * height > 1920 * 1080 ? 2 : 6)) await new Promise(resolve => encoder.addEventListener('dequeue', resolve, { once: true }))
   }
 
   // Each video clip's source times, one per output frame it appears in.
@@ -366,6 +412,7 @@ export async function fastExport(args: FastExportArgs): Promise<{ blob: Blob; ex
 
   try {
     const shown = new Map<string, FrameSource>()
+    let told = 0
     for (let index = 0; index < times.length; index++) {
       const t = times[index]
       shown.clear()
@@ -381,14 +428,23 @@ export async function fastExport(args: FastExportArgs): Promise<{ blob: Blob; ex
           frames.delete(item.clip.id)
         }
       }
-      drawFrame(t, shown)
-      await addFrame(index)
-      if (index % 6 === 0) onProgress(0.05 + (0.93 * index) / times.length, 'Rendering your video…')
+      await addFrame(index, drawFrame(t, shown))
+      // Telling the screen costs more than drawing a frame, so a few times a second is plenty.
+      if (performance.now() - told > 250) {
+        told = performance.now()
+        onProgress(0.05 + (0.93 * index) / times.length, 'Rendering your video…')
+      }
     }
     if (encoder) { await encoder.flush(); encoder.close(); await written; if (failed) throw failed; packets!.close() }
     else canvasSource!.close()
+    await mixed
+    if (failed) throw failed
     onProgress(0.99, 'Finishing the file…')
     await output.finalize()
+  } catch (error) {
+    failed ??= error
+    await output.cancel().catch(() => undefined)
+    throw error
   } finally {
     if (encoder && encoder.state !== 'closed') encoder.close()
     for (const source of frames.values()) await source.close()
