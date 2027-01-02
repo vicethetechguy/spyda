@@ -32,8 +32,8 @@ export type DownloadRequest = {
   kind: DownloadKind
   /** What is being downloaded, for the card's title. */
   title?: string
-  /** Builds the file. `report` updates the card's progress (0..1). `watermark` is only asked of a file that `marksItself`. */
-  produce: (report: (progress: number, label?: string) => void, watermark?: boolean) => Promise<Blob>
+  /** Builds the file. `report` updates the card's progress (0..1). `watermark` is only asked of a file that `marksItself`. `show` plays a frame on the card as it is made. */
+  produce: (report: (progress: number, label?: string) => void, watermark?: boolean, show?: (frame: HTMLCanvasElement) => void) => Promise<Blob>
   /** `produce` can put the watermark in as it builds the file, so a free video is not made twice. */
   marksItself?: boolean
   /** Offer the compressor (images and video). Defaults to true for those kinds. */
@@ -139,6 +139,20 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
   /** The download being made; Cancel turns it over, and whatever it still finishes is thrown away. */
   const run = useRef({ cancelled: false })
   const [preview, setPreview] = useState<Preview | null>(null)
+  // The video plays on the card while it is made: each new frame is painted here, small and not too often.
+  const screen = useRef<HTMLCanvasElement | null>(null)
+  const painted = useRef(0)
+  const [playing, setPlaying] = useState(false)
+  const showFrame = useCallback((frame: HTMLCanvasElement) => {
+    const canvas = screen.current, now = performance.now()
+    if (!canvas || document.hidden || now - painted.current < 50) return
+    painted.current = now
+    const scale = Math.min(1, 640 / Math.max(frame.width, frame.height))
+    const width = Math.max(1, Math.round(frame.width * scale)), height = Math.max(1, Math.round(frame.height * scale))
+    if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height }
+    canvas.getContext('2d')?.drawImage(frame, 0, 0, width, height)
+    setPlaying(true)
+  }, [])
   const [closing, setClosing] = useState(false)
   const madePreview = useRef('')
   const dropPreview = () => { if (madePreview.current) URL.revokeObjectURL(madePreview.current); madePreview.current = '' }
@@ -149,6 +163,7 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
     let picture: string | null = null
     try { picture = (typeof request.preview === 'function' ? request.preview() : request.preview) || null } catch { /* a design with a picture from another site cannot be read */ }
     setPreview(picture ? { url: picture, video: false } : null)
+    setPlaying(false)
     setClosing(false)
     setPhase(request.gratis ? { step: 'working', label: 'Preparing your file…', progress: 0 } : { step: 'confirm' })
     setPaid(request.project && user ? null : false)
@@ -231,7 +246,10 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
       check,
       show: (blob: Blob) => {
         check()
-        if (preview || !/^(image|video)\//.test(blob.type)) return
+        const video = blob.type.startsWith('video/')
+        // A finished video takes the place of its still picture, so the card keeps moving.
+        if ((preview && !video) || !/^(image|video)\//.test(blob.type)) return
+        dropPreview()
         madePreview.current = URL.createObjectURL(blob)
         setPreview({ url: madePreview.current, video: blob.type.startsWith('video/') })
       },
@@ -245,9 +263,9 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
     const { mine, check, show, settle } = begin()
     try {
       setPhase({ step: 'working', label: request.kind === 'video' ? 'Rendering your video…' : 'Preparing your file…', progress: 0 })
-      const report = (progress: number, label?: string) => { check(); setPhase(current => (current.step === 'working' ? { step: 'working', label: label ?? current.label, progress: progress * 0.4 } : current)) }
+      const report = (progress: number, label?: string) => { check(); setPhase(current => (current.step === 'working' ? { step: 'working', label: label ?? current.label, progress: Math.max(current.progress, progress * 0.4) } : current)) }
       let blob = motion ? await motion.produce(motion.format, (progress, label) => report(progress * 2.4, label), true)
-        : request.marksItself ? await request.produce((progress, label) => report(progress * 2.4, label), true) : await request.produce(report)
+        : request.marksItself ? await request.produce((progress, label) => report(progress * 2.4, label), true, showFrame) : await request.produce(report, false, showFrame)
       check()
       let name = fileName
       if (motion || request.marksItself) name = named(name, blob)
@@ -280,8 +298,8 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
     const { mine, check, show, settle } = begin()
     try {
       setPhase({ step: 'working', label: request.kind === 'video' ? 'Rendering your video…' : 'Preparing your file…', progress: 0 })
-      const report = (progress: number, label?: string) => { check(); setPhase(current => (current.step === 'working' ? { step: 'working', label: label ?? current.label, progress: useCompressor ? progress * 0.6 : progress } : current)) }
-      let blob = motion ? await motion.produce(motion.format, report, false) : await request.produce(report)
+      const report = (progress: number, label?: string) => { check(); setPhase(current => (current.step === 'working' ? { step: 'working', label: label ?? current.label, progress: Math.max(current.progress, useCompressor ? progress * 0.6 : progress) } : current)) }
+      let blob = motion ? await motion.produce(motion.format, report, false) : await request.produce(report, false, showFrame)
       check()
       let name = motion ? named(fileName, blob) : fileName
       // The file is made in the picked format, whatever the source was stored as.
@@ -334,8 +352,11 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!working || !('wakeLock' in navigator)) return
     let lock: WakeLockSentinel | null = null, over = false
-    void navigator.wakeLock.request('screen').then(held => { if (over) void held.release(); else lock = held }).catch(() => undefined)
-    return () => { over = true; void lock?.release().catch(() => undefined) }
+    // Leaving Spyda lets go of it, so it is asked for again on every return.
+    const hold = () => { if (!document.hidden) void navigator.wakeLock.request('screen').then(held => { if (over) void held.release(); else lock = held }).catch(() => undefined) }
+    hold()
+    document.addEventListener('visibilitychange', hold)
+    return () => { over = true; document.removeEventListener('visibilitychange', hold); void lock?.release().catch(() => undefined) }
   }, [working])
 
   const percent = phase.step === 'working' ? Math.round(phase.progress * 100) : 0
@@ -360,7 +381,8 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
 
             <div className="min-h-0 flex-1 overflow-y-auto slim-scroll overscroll-contain px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
             <div className={`grid place-items-center overflow-hidden rounded-2xl bg-white/[0.05] p-3 transition-[height] duration-300 motion-reduce:transition-none ${phase.step === 'confirm' ? 'h-[min(17dvh,132px)]' : 'h-[min(34dvh,264px)]'}`}>
-              {preview?.video ? <video src={preview.url} muted autoPlay loop playsInline className="h-full min-h-0 max-w-full rounded-lg object-contain" />
+              {working || playing ? <canvas ref={screen} aria-hidden="true" className={`h-full min-h-0 max-w-full rounded-lg object-contain ${playing && !preview?.video ? '' : 'hidden'}`} /> : null}
+              {playing && !preview?.video ? null : preview?.video ? <video src={preview.url} muted autoPlay loop playsInline className="h-full min-h-0 max-w-full rounded-lg object-contain" />
                 : preview ? <img src={preview.url} alt="" className="h-full min-h-0 max-w-full rounded-lg object-contain drop-shadow-[0_8px_24px_rgba(0,0,0,0.35)]" />
                   : <span className="grid aspect-[4/5] h-full max-h-[150px] place-items-center rounded-xl bg-white/[0.07] font-heading text-[15px] font-semibold uppercase text-muted-foreground">{(fileName.match(/\.([a-z0-9]{2,5})$/i)?.[1] ?? 'File')}</span>}
             </div>
@@ -436,7 +458,7 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
               </>
             ) : phase.step === 'working' ? (
               <div className="mt-1">
-                <p className="text-[13px] leading-relaxed text-muted-foreground">Your download has started. Please don't close Spyda or lock your screen until it finishes.{gift || request.gratis ? '' : ' Nothing is charged until the file is ready.'}</p>
+                <p className="text-[13px] leading-relaxed text-muted-foreground">Your download has started. You can leave for a moment, like for a call: it carries on when you come back. Just don't close Spyda.{gift || request.gratis ? '' : ' Nothing is charged until the file is ready.'}</p>
                 <div role="progressbar" aria-label="Download progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} className="mt-4 h-2.5 overflow-hidden rounded-full bg-white/10">
                   <div className="download-bar h-full rounded-full text-primary" style={{ width: `${Math.max(7, percent)}%` }} />
                 </div>

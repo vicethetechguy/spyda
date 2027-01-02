@@ -781,6 +781,12 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
     const canvas = document.createElement('canvas')
     glCanvas.current = canvas
     try { renderer.current = new VideoRenderer(canvas) } catch (error) { setNotice(error instanceof Error ? error.message : 'The video renderer could not start.') }
+    // A phone can take the graphics away while Spyda is in the background. Everything is set up afresh when they return.
+    canvas.addEventListener('webglcontextlost', event => event.preventDefault())
+    canvas.addEventListener('webglcontextrestored', () => {
+      try { renderer.current = new VideoRenderer(canvas) } catch { return }
+      if (!exportingRef.current) drawAgain.current()
+    })
     const clipElements = elements.current
     const music = musicElements.current
     return () => {
@@ -794,6 +800,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
     setProject(current => ({ ...current, width: format.width, height: format.height }))
   }, [format])
 
+  const drawAgain = useRef(() => {})
   const sizeCanvas = useCallback((full: boolean) => {
     const { width, height } = previewSize(format.width, format.height, previewMode, full)
     for (const canvas of [glCanvas.current, outputRef.current]) {
@@ -804,6 +811,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
     }
   }, [format, previewMode])
   useEffect(() => { if (!exportingRef.current) sizeCanvas(false) }, [sizeCanvas])
+  useEffect(() => { drawAgain.current = () => draw(timeRef.current) })
 
   // Leaving with unsaved work asks first: the editor keeps media in memory only.
   useEffect(() => {
@@ -2080,11 +2088,11 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
     const extension = fastExtension ?? (recordType!.includes('mp4') ? 'mp4' : 'webm')
     const fileName = `${fileBase}.${extension}`
 
-    const renderFast = async (report: (share: number, label: string) => void, watermark: boolean) => {
+    const renderFast = async (report: (share: number, label: string) => void, watermark: boolean, show?: (frame: HTMLCanvasElement) => void) => {
       // Off screen, so the page is not repainted with every frame.
       const canvas = Object.assign(document.createElement('canvas'), { width: format.width, height: format.height })
       if (glCanvas.current) Object.assign(glCanvas.current, { width: format.width, height: format.height })
-      const mark = watermark ? await watermarkLayer(format.width, format.height) : null
+      let mark = watermark ? await watermarkLayer(format.width, format.height) : null
       let told = 0
       // Pictures on the timeline have to be loaded before their frames are drawn.
       const clips = [...placedRef.current, ...overlaysRef.current]
@@ -2099,12 +2107,20 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
         clips,
         from, to, fps, bits,
         canvas,
+        restore: async () => {
+          // The graphics come back a moment after the page does.
+          for (let wait = 0; wait < 40 && renderer.current?.lost; wait++) await new Promise(resolve => window.setTimeout(resolve, 100))
+          if (watermark) mark = await watermarkLayer(format.width, format.height)
+        },
         drawFrame: (t, frames) => {
           const picture = draw(t, frames, canvas) ?? canvas
-          if (!mark) return picture
+          // Without its graphics the page draws nothing and says nothing: that frame must not go in the video.
+          if (!renderer.current || renderer.current.lost || (canvas.getContext('2d') as CanvasRenderingContext2D & { isContextLost?: () => boolean }).isContextLost?.()) throw new Error('The graphics were taken away.')
+          if (!mark) { show?.(picture); return picture }
           const context = canvas.getContext('2d')!
           if (picture !== canvas) context.drawImage(picture, 0, 0)
           context.drawImage(mark, 0, 0)
+          show?.(canvas)
           return canvas
         },
         onProgress: (share, label) => {
@@ -2131,10 +2147,25 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
       recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data) }
       const finished = new Promise<void>(resolve => { recorder.onstop = () => resolve() })
       recorder.start(250)
-      const startedAt = performance.now()
+      let startedAt = performance.now()
+      // Nothing is drawn in the background, so the recording waits there and carries on after.
+      let leftAt = 0
+      const onLeave = () => {
+        if (document.hidden) {
+          leftAt = performance.now()
+          if (recorder.state === 'recording') recorder.pause()
+          stop()
+        } else if (leftAt) {
+          startedAt += performance.now() - leftAt
+          leftAt = 0
+          if (recorder.state === 'paused') recorder.resume()
+        }
+      }
+      document.addEventListener('visibilitychange', onLeave)
       await sync(from, true)
       await new Promise<void>((resolve, reject) => {
         const frame = () => {
+          if (leftAt) { requestAnimationFrame(frame); return }
           const t = from + (performance.now() - startedAt) / 1000
           if (t >= to) { resolve(); return }
           void sync(t, true)
@@ -2147,7 +2178,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
           requestAnimationFrame(frame)
         }
         requestAnimationFrame(frame)
-      })
+      }).finally(() => document.removeEventListener('visibilitychange', onLeave))
       recorder.stop()
       await finished
       for (const track of recorderAudio) stream.removeTrack(track)
@@ -2162,7 +2193,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
       title: 'Download your video',
       preview: () => output.toDataURL('image/jpeg', 0.8),
       marksItself: true,
-      produce: async (report, watermark = false) => {
+      produce: async (report, watermark = false, show) => {
         stop()
         setSelection(null)
         setExporting(0)
@@ -2173,7 +2204,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
           let result: Blob | null = null
           if (fastExtension) {
             try {
-              result = await renderFast(report, watermark)
+              result = await renderFast(report, watermark, show)
             } catch (error) {
               if (error instanceof DownloadCancelled) throw error
               // Only if the fast render fails, and the recorder can make the same kind of file.
@@ -2182,7 +2213,7 @@ function VideoStudio({ projectId, onOpenProject, onNewProject }: { projectId: st
             }
           }
           if (!result) {
-            result = await recordLive((share, label) => report(watermark ? share / 2 : share, label), recordType!)
+            result = await recordLive((share, label) => { show?.(output); report(watermark ? share / 2 : share, label) }, recordType!)
             if (watermark) result = await watermarkVideo(result, share => report(0.5 + share / 2, 'Adding the Spyda watermark…'))
           }
           const megabytes = result.size / 1024 / 1024

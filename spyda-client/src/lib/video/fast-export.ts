@@ -12,6 +12,7 @@
  * - The sound is mixed offline with the same chain as the preview (fades,
  *   ducking, the Sound page's channels, the limiter), then encoded as AAC.
  */
+import { CannotContinue, encodeSteadily, watchLeaving, whenVisible } from './steady-encode'
 import type { InputAudioTrack, InputVideoTrack, VideoSample } from 'mediabunny'
 import { audioFade, channelGain, clipOpacity, duckingAt, sourceTime, withSound, type MediaItem, type Placed, type SoundLane, type VideoProject } from './timeline'
 
@@ -248,7 +249,7 @@ export async function fastExportExtension(width: number, height: number): Promis
 }
 
 /** An H.264 encoder setup this browser supports for the size, at a level that covers it. */
-async function h264Config(width: number, height: number, fps: number, bitrate: number): Promise<VideoEncoderConfig | null> {
+export async function h264Config(width: number, height: number, fps: number, bitrate: number): Promise<VideoEncoderConfig | null> {
   const rate = width * height * fps
   const levels = rate <= 1920 * 1088 * 30 ? ['640028', '4d0028', '42e028'] : rate <= 1920 * 1088 * 60 ? ['64002a', '4d002a'] : rate <= 3840 * 2160 * 30 ? ['640033', '4d0033', '640034'] : ['640034', '4d0034']
   for (const level of levels) {
@@ -276,6 +277,8 @@ class ClipFrames {
       this.iterator = new VideoSampleSink(this.track).samplesAtTimestamps(this.times)
     }
     const { value } = await this.iterator.next()
+    // Closed while it waited: this frame belongs to nobody.
+    if (!this.iterator) { value?.close(); return null }
     if (value) {
       const width = value.displayWidth, height = value.displayHeight
       if (!this.canvas || this.canvas.width !== width || this.canvas.height !== height) {
@@ -291,9 +294,10 @@ class ClipFrames {
   }
 
   async close() {
-    await this.iterator?.return(undefined).catch(() => undefined)
+    const iterator = this.iterator
     this.iterator = null
     this.canvas = null
+    await iterator?.return(undefined).catch(() => undefined)
   }
 }
 
@@ -310,11 +314,31 @@ export type FastExportArgs = {
   canvas: HTMLCanvasElement
   /** Draws the frame at `t`, using these decoded frames for the video clips. Gives back the canvas it is on: `canvas`, or the renderer's own when nothing goes over the picture. */
   drawFrame: (t: number, frames: Map<string, FrameSource>) => HTMLCanvasElement
+  /** Gets the drawing ready again after the page lost its graphics in the background. */
+  restore?: () => Promise<void>
   onProgress: (share: number, label: string) => void
 }
 
 /** Renders the edit to an MP4 (H.264 + AAC; VP9/Opus WebM where H.264 can't be encoded). */
 export async function fastExport(args: FastExportArgs): Promise<{ blob: Blob; extension: 'mp4' | 'webm' }> {
+  // Most interruptions are carried on from. When one can't be (the sound's encoder was taken), it is rendered
+  // again from here, which is still far quicker than recording it in real time.
+  const leaving = watchLeaving()
+  let cancelled = false
+  const onProgress: FastExportArgs['onProgress'] = (share, label) => { try { args.onProgress(share, label) } catch (error) { cancelled = true; throw error } }
+  try {
+    for (let again = 0; ; again++) {
+      try { return await render({ ...args, onProgress }) } catch (error) {
+        if (cancelled || again >= 2 || !(leaving.left() || error instanceof CannotContinue)) throw error
+        console.warn('[export] rendering again', error)
+        await whenVisible()
+        await args.restore?.()
+      }
+    }
+  } finally { leaving.stop() }
+}
+
+async function render(args: FastExportArgs): Promise<{ blob: Blob; extension: 'mp4' | 'webm' }> {
   const { project, media, clips, from, to, fps, bits, canvas, drawFrame, onProgress } = args
   const mb = await import('mediabunny')
   const { width, height } = canvas
@@ -378,65 +402,68 @@ export async function fastExport(args: FastExportArgs): Promise<{ blob: Blob; ex
     await sound.add(mix)
     sound.close()
   }).catch(error => { failed ??= error }) : null
-  let written = Promise.resolve()
-  const encoder: VideoEncoder | null = direct && packets ? new VideoEncoder({
-    output: (chunk, meta) => { written = written.then(() => packets.add(mb.EncodedPacket.fromEncodedChunk(chunk), meta)) },
-    // An encoder that stops never empties its queue, so whoever waits for it is told.
-    error: error => { failed ??= error; encoder?.dispatchEvent(new Event('dequeue')) },
-  }) : null
-  encoder?.configure(direct!)
-  const keyEvery = Math.max(1, Math.round(fps * 2))
-  const addFrame = async (index: number, picture: HTMLCanvasElement) => {
-    if (failed) throw failed
-    if (!encoder) {
-      if (picture !== canvas) canvas.getContext('2d')!.drawImage(picture, 0, 0)
-      await canvasSource!.add(index / fps, 1 / fps)
-      return
-    }
-    const frame = new VideoFrame(picture, { timestamp: Math.round((index * 1e6) / fps), duration: Math.round(1e6 / fps), alpha: 'discard' })
-    try { encoder.encode(frame, { keyFrame: index % keyEvery === 0 }) }
-    finally { frame.close() }
-    // Keep a few frames queued so the encoder never waits for the next one.
-    while (!failed && encoder.encodeQueueSize > (width * height > 1920 * 1080 ? 2 : 6)) await new Promise(resolve => encoder.addEventListener('dequeue', resolve, { once: true }))
-  }
-
   // Each video clip's source times, one per output frame it appears in.
   const times = frameTimes(from, to, fps)
   const frames = new Map<string, ClipFrames>()
-  for (const item of clips) {
-    const open = opened.get(item.clip.mediaId)
-    if (!open?.video) continue
-    const own = times.filter(t => onAt(item, t)).map(t => Math.max(open.first, sourceTime(item, t)))
-    if (own.length) frames.set(item.clip.id, new ClipFrames(open.video, own))
+  /** Decoders for everything from frame `index` on. */
+  const open = (index: number) => {
+    for (const source of frames.values()) void source.close()
+    frames.clear()
+    for (const item of clips) {
+      const file = opened.get(item.clip.mediaId)
+      if (!file?.video) continue
+      const own = times.slice(index).filter(t => onAt(item, t)).map(t => Math.max(file.first, sourceTime(item, t)))
+      if (own.length) frames.set(item.clip.id, new ClipFrames(file.video, own))
+    }
+  }
+  const shown = new Map<string, FrameSource>()
+  const paint = async (index: number) => {
+    const t = times[index]
+    shown.clear()
+    for (const item of clips) {
+      const source = frames.get(item.clip.id)
+      if (!source) continue
+      if (onAt(item, t)) {
+        const frame = await source.next()
+        if (frame) shown.set(item.clip.id, frame)
+      } else if (t >= item.end) {
+        // Done with this clip: free its decoder.
+        await source.close()
+        frames.delete(item.clip.id)
+      }
+    }
+    return drawFrame(t, shown)
+  }
+  let told = 0
+  const onFrame = (index: number) => {
+    if (failed) throw failed
+    // Telling the screen costs more than drawing a frame, so a few times a second is plenty.
+    if (performance.now() - told <= 250) return
+    told = performance.now()
+    onProgress(0.05 + (0.93 * index) / times.length, 'Rendering your video…')
   }
 
   try {
-    const shown = new Map<string, FrameSource>()
-    let told = 0
-    for (let index = 0; index < times.length; index++) {
-      const t = times[index]
-      shown.clear()
-      for (const item of clips) {
-        const source = frames.get(item.clip.id)
-        if (!source) continue
-        if (onAt(item, t)) {
-          const frame = await source.next()
-          if (frame) shown.set(item.clip.id, frame)
-        } else if (t >= item.end) {
-          // Done with this clip: free its decoder.
-          await source.close()
-          frames.delete(item.clip.id)
-        }
+    open(0)
+    if (direct && packets) {
+      await encodeSteadily({
+        config: direct, fps, count: times.length, keyEvery: Math.max(1, Math.round(fps * 2)),
+        queue: width * height > 1920 * 1080 ? 2 : 6,
+        paint,
+        rewind: async index => { await args.restore?.(); open(index) },
+        write: (chunk, meta) => packets.add(mb.EncodedPacket.fromEncodedChunk(chunk), meta),
+        onFrame,
+      })
+      packets.close()
+    } else {
+      for (let index = 0; index < times.length; index++) {
+        const picture = await paint(index)
+        if (picture !== canvas) canvas.getContext('2d')!.drawImage(picture, 0, 0)
+        await canvasSource!.add(index / fps, 1 / fps)
+        onFrame(index)
       }
-      await addFrame(index, drawFrame(t, shown))
-      // Telling the screen costs more than drawing a frame, so a few times a second is plenty.
-      if (performance.now() - told > 250) {
-        told = performance.now()
-        onProgress(0.05 + (0.93 * index) / times.length, 'Rendering your video…')
-      }
+      canvasSource!.close()
     }
-    if (encoder) { await encoder.flush(); encoder.close(); await written; if (failed) throw failed; packets!.close() }
-    else canvasSource!.close()
     await mixed
     if (failed) throw failed
     onProgress(0.99, 'Finishing the file…')
@@ -446,8 +473,7 @@ export async function fastExport(args: FastExportArgs): Promise<{ blob: Blob; ex
     await output.cancel().catch(() => undefined)
     throw error
   } finally {
-    if (encoder && encoder.state !== 'closed') encoder.close()
-    for (const source of frames.values()) await source.close()
+    for (const source of frames.values()) void source.close()
   }
   const buffer = (output.target as InstanceType<typeof mb.BufferTarget>).buffer
   if (!buffer) throw new Error('The video could not be written.')

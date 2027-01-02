@@ -1,5 +1,6 @@
 import { motionDocument, playerConfig, type MotionPlayerConfig, type MotionPlayerMessage } from './motion-harness'
-import { EXPORT_SAMPLE_RATE, exportBitrate } from './video/fast-export'
+import { EXPORT_SAMPLE_RATE, exportBitrate, h264Config } from './video/fast-export'
+import { encodeSteadily } from './video/steady-encode'
 import { SOUND_EFFECTS, renderSoundEffect } from './video/sound-effects'
 import type { SoundCue } from './motion-pipeline'
 
@@ -204,8 +205,11 @@ export async function renderMotionVideo(args: {
       format: mp4 ? new mb.Mp4OutputFormat({ fastStart: 'in-memory' }) : new mb.WebMOutputFormat(),
       target: new mb.BufferTarget(),
     })
-    const source = new mb.CanvasSource(canvas, { codec: videoCodec, bitrate: exportBitrate(size.width, size.height, fps, 1.2), keyFrameInterval: 2, latencyMode: 'quality' })
-    output.addVideoTrack(source, { frameRate: fps })
+    const bitrate = exportBitrate(size.width, size.height, fps, 1.2)
+    const direct = videoCodec === 'avc' ? await h264Config(size.width, size.height, fps, bitrate) : null
+    const packets = direct ? new mb.EncodedVideoPacketSource('avc') : null
+    const source = direct ? null : new mb.CanvasSource(canvas, { codec: videoCodec, bitrate, keyFrameInterval: 2, latencyMode: 'quality' })
+    output.addVideoTrack((packets ?? source)!, { frameRate: fps })
     const sound = audioCodec && mix ? new mb.AudioBufferSource({ codec: audioCodec, bitrate: 192_000 }) : null
     if (sound) output.addAudioTrack(sound)
     await output.start()
@@ -213,8 +217,7 @@ export async function renderMotionVideo(args: {
 
     const total = Math.max(1, Math.round(duration * fps))
     let variety = 0
-    for (let index = 0; index < total; index++) {
-      if (signal?.aborted) throw new Error('Export stopped.')
+    const paint = async (index: number) => {
       if (args.paint) args.paint(context,size.width,size.height,index/fps)
       else {
         const bitmap = await frames!.bitmap(index/fps)
@@ -222,10 +225,24 @@ export async function renderMotionVideo(args: {
         bitmap.close()
       }
       if (index % Math.max(1, Math.round(fps)) === 0) variety = Math.max(variety, frameVariety(canvas))
-      await source.add(index / fps, 1 / fps)
+      return canvas
+    }
+    const onFrame = (index: number) => {
+      if (signal?.aborted) throw new Error('Export stopped.')
       if (index % 5 === 0) onProgress(0.06 + (0.88 * index) / total, `Rendering frame ${index + 1} of ${total}…`)
     }
-    source.close()
+    if (direct && packets) {
+      // Leaving for a call does not start it over.
+      await encodeSteadily({
+        config: direct, fps, count: total, keyEvery: Math.max(1, Math.round(fps * 2)), queue: size.width * size.height > 1920 * 1080 ? 2 : 6,
+        paint, rewind: () => undefined, onFrame,
+        write: (chunk, meta) => packets.add(mb.EncodedPacket.fromEncodedChunk(chunk), meta),
+      })
+      packets.close()
+    } else {
+      for (let index = 0; index < total; index++) { await paint(index); await source!.add(index / fps, 1 / fps); onFrame(index) }
+      source!.close()
+    }
     onProgress(0.96, 'Finishing the file…')
     await output.finalize()
     const buffer = (output.target as InstanceType<typeof mb.BufferTarget>).buffer

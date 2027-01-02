@@ -737,6 +737,9 @@ export class VideoRenderer {
   }
 
   /** Gives the GPU back; the renderer cannot be used afterwards. */
+  /** The page lost its graphics: nothing is drawn until a new renderer is made. */
+  get lost() { return this.gl.isContextLost() }
+
   dispose() { this.gl.getExtension('WEBGL_lose_context')?.loseContext() }
 
   private u(program: WebGLProgram, name: string) {
